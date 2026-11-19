@@ -87,16 +87,6 @@ export function PhotoAnalysisModal({
     reader.readAsDataURL(file);
   };
 
-  const handleLoadSample = (samplePath: string) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.src = samplePath;
-    img.onload = () => {
-      handleProcessImage(img, samplePath);
-      context.setClientPhoto(samplePath, false);
-    };
-  };
-
   const handleApply = () => {
     if (!analysis) return;
     onApplyPredictions(
@@ -183,27 +173,6 @@ export function PhotoAnalysisModal({
                 <span>Analyzing exact hair pixels and undertones...</span>
               </div>
             )}
-          </div>
-
-          {/* Quick Real Client Test Samples */}
-          <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-neutral-950 border border-neutral-800 text-xs">
-            <span className="text-neutral-400 font-medium">Try Salon Client:</span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => handleLoadSample("/avatar/avatar_front_model.jpg")}
-                className="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white text-[11px] font-bold"
-              >
-                Front Client
-              </button>
-              <button
-                type="button"
-                onClick={() => handleLoadSample("/avatar/avatar_back_model.jpg")}
-                className="px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-white text-[11px] font-bold"
-              >
-                Back Client
-              </button>
-            </div>
           </div>
 
           {/* Real Analysis Results */}

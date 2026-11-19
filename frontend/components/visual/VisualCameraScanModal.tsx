@@ -165,18 +165,6 @@ export function VisualCameraScanModal({
     reader.readAsDataURL(file);
   };
 
-  // Select a sample client photo
-  const handleSelectSample = (samplePath: string) => {
-    stopCamera();
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.src = samplePath;
-    img.onload = () => {
-      processImage(img);
-      context.setClientPhoto(samplePath, false);
-    };
-  };
-
   const handleConfirm = () => {
     if (!analysisResult) return;
 
@@ -356,46 +344,6 @@ export function VisualCameraScanModal({
             </div>
           </div>
         )}
-
-        {/* 1-Tap Real Salon Client Presets */}
-        <div className="space-y-1.5">
-          <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider block">
-            Or Test With Salon Client Photos:
-          </span>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => handleSelectSample("/avatar/avatar_front_model.jpg")}
-              className="p-2 rounded-xl bg-neutral-950 border border-neutral-800 hover:border-amber-400 text-left flex items-center gap-2.5 transition-all"
-            >
-              <img
-                src="/avatar/avatar_front_model.jpg"
-                alt="Client Front"
-                className="w-9 h-9 rounded-lg object-cover border border-white/20"
-              />
-              <div className="truncate">
-                <span className="text-xs font-black text-white block truncate">Client Front View</span>
-                <span className="text-[10px] text-amber-400 font-mono">Level 4 Medium Brown</span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSelectSample("/avatar/avatar_back_model.jpg")}
-              className="p-2 rounded-xl bg-neutral-950 border border-neutral-800 hover:border-amber-400 text-left flex items-center gap-2.5 transition-all"
-            >
-              <img
-                src="/avatar/avatar_back_model.jpg"
-                alt="Client Back"
-                className="w-9 h-9 rounded-lg object-cover border border-white/20"
-              />
-              <div className="truncate">
-                <span className="text-xs font-black text-white block truncate">Client Back Mane</span>
-                <span className="text-[10px] text-amber-400 font-mono">Long Wavy Strands</span>
-              </div>
-            </button>
-          </div>
-        </div>
 
         {/* Controls / Actions */}
         <div className="flex flex-col sm:flex-row gap-2.5 pt-2 border-t border-neutral-800">

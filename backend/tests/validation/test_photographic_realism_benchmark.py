@@ -10,7 +10,6 @@ import pytest
 
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 REFERENCE_CATALOG = WORKSPACE_ROOT / "data" / "references" / "clinical_salon_reference_catalog.json"
-FRONTEND_AVATAR_DIR = WORKSPACE_ROOT / "frontend" / "public" / "avatar"
 
 
 def test_clinical_salon_reference_catalog_exists():
@@ -152,49 +151,3 @@ def test_eyebrow_melanin_harmonization_formula():
     assert eb_l2 < 0.35, "Level 2 eyebrows must be dark brunette"
     assert eb_l9 > 0.60, "Level 9 eyebrows must be softened blonde/light brown"
     assert eb_white > 0.65, "100% canities must feature harmonized salt-and-pepper / white brows"
-
-
-def test_production_avatar_realism_assets_exist():
-    """Verify all required anatomical and optical maps exist in public avatar assets."""
-    required_files = [
-        "avatar_front_model.jpg",
-        "avatar_back_model.jpg",
-        "hair_front_alpha.png",
-        "hair_back_alpha.png",
-        "hair_front_zones.png",
-        "hair_back_zones.png",
-        "hair_front_clean_bg.jpg",
-        "hair_back_clean_bg.jpg",
-        "hair_front_flow.png",
-        "hair_back_flow.png",
-        "hair_front_grey_strands.png",
-        "hair_back_grey_strands.png",
-        "hair_front_skin.png",
-        "hair_front_features_protect.png",
-        "hair_front_eyebrows.png",
-        "hair_front_scalp.png",
-        "hair_front_follicles.png",
-    ]
-
-    any_legacy_present = any((FRONTEND_AVATAR_DIR / f).exists() for f in required_files[2:])
-    if not any_legacy_present:
-        pytest.skip("Awaiting new model image ingestion — skipping legacy asset check")
-
-    for fname in required_files:
-        asset_path = FRONTEND_AVATAR_DIR / fname
-        assert asset_path.exists(), f"Essential anatomical realism asset {fname} missing from {FRONTEND_AVATAR_DIR}"
-        assert asset_path.stat().st_size > 500, f"Asset {fname} has suspiciously low size: {asset_path.stat().st_size} bytes"
-
-
-def test_archetype_asset_variants_exist():
-    """Verify all 4 hair archetypes have dedicated flow and coherence maps."""
-    archetypes = ["straight", "wavy", "curly", "coily"]
-    any_arch_present = any((FRONTEND_AVATAR_DIR / "archetypes" / arch).exists() for arch in archetypes)
-    if not any_arch_present:
-        pytest.skip("Awaiting new model image ingestion — skipping archetype asset check")
-
-    for arch in archetypes:
-        flow_path = FRONTEND_AVATAR_DIR / "archetypes" / arch / "hair_front_flow.png"
-        alpha_path = FRONTEND_AVATAR_DIR / "archetypes" / arch / "hair_front_alpha.png"
-        assert flow_path.exists(), f"Flow vector field missing for archetype {arch} at {flow_path}"
-        assert alpha_path.exists(), f"Alpha silhouette missing for archetype {arch} at {alpha_path}"

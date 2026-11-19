@@ -32,7 +32,7 @@ MFG_WELLA = "1a244796-a9b0-4e43-b408-093af964c7c3"
 MFG_LOREAL = "5951c759-55c1-42c3-9f32-f750b809d451"
 MFG_SCHWARZKOPF = "6c6b8845-ba40-447e-8e13-074f100173c1"
 
-# Color utilities matching frontend AvatarColorEngine & hairColorimetryService
+# Color utilities matching frontend hairColorimetryService
 def hex_to_rgb(hex_str: str) -> tuple[int, int, int]:
     h = hex_str.strip().lstrip('#')
     if len(h) == 3:

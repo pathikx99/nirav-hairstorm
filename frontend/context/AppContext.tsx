@@ -2,13 +2,11 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { ApplicationTechnique } from "../types/formulation";
-import { SkinTone } from "../constants/skinTones";
 import { ClientHairPhotoAnalysis } from "../services/clientHairPhotoService";
 
 export type AppMode = "STYLIST" | "CHEMIST";
 export type ConsultationMode = "EXPRESS" | "PRO";
 export type LightingMode = "DAYLIGHT" | "WARM" | "COOL";
-export type ViewAngle = "FRONT" | "BACK";
 export type AppLanguage = "en";
 
 interface AppContextValue {
@@ -20,17 +18,12 @@ interface AppContextValue {
   setActiveTechnique: (tech: ApplicationTechnique) => void;
   lightingMode: LightingMode;
   setLightingMode: (light: LightingMode) => void;
-  skinTone: SkinTone;
-  setSkinTone: (tone: SkinTone) => void;
-  viewAngle: ViewAngle;
-  setViewAngle: (angle: ViewAngle) => void;
   language: AppLanguage;
   setLanguage: (lang: AppLanguage) => void;
   // Exact Customer Hair Photo & Analysis
   clientPhoto: string | null;
-  clientPhotoView: ViewAngle;
   isCustomClientPhoto: boolean;
-  setClientPhoto: (photo: string | null, isCustom?: boolean, view?: ViewAngle) => void;
+  setClientPhoto: (photo: string | null, isCustom?: boolean) => void;
   clientHairAnalysis: ClientHairPhotoAnalysis | null;
   setClientHairAnalysis: (analysis: ClientHairPhotoAnalysis | null) => void;
   // Sound & Speech
@@ -50,13 +43,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [consultationMode, setConsultationModeState] = useState<ConsultationMode>("PRO");
   const [activeTechnique, setActiveTechniqueState] = useState<ApplicationTechnique>("ALL_OVER");
   const [lightingMode, setLightingModeState] = useState<LightingMode>("WARM");
-  const [skinTone, setSkinToneState] = useState<SkinTone>("MEDIUM");
-  const [viewAngle, setViewAngleState] = useState<ViewAngle>("FRONT");
   const [language, setLanguageState] = useState<AppLanguage>("en");
 
   // Client Photo State
   const [clientPhoto, setClientPhotoState] = useState<string | null>(null);
-  const [clientPhotoView, setClientPhotoView] = useState<ViewAngle>("FRONT");
   const [isCustomClientPhoto, setIsCustomClientPhoto] = useState<boolean>(false);
   const [clientHairAnalysis, setClientHairAnalysis] = useState<ClientHairPhotoAnalysis | null>(null);
 
@@ -71,10 +61,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (savedTech) setActiveTechniqueState(savedTech);
       const savedLight = localStorage.getItem("nh_lighting_mode") as LightingMode;
       if (savedLight) setLightingModeState(savedLight);
-      const savedSkin = localStorage.getItem("nh_skin_tone") as SkinTone;
-      if (savedSkin) setSkinToneState(savedSkin);
-      const savedView = localStorage.getItem("nh_view_angle") as ViewAngle;
-      if (savedView === "FRONT" || savedView === "BACK") setViewAngleState(savedView);
 
       // Load saved customer photo
       const savedPhoto = localStorage.getItem("nh_client_photo");
@@ -82,8 +68,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setClientPhotoState(savedPhoto);
         setIsCustomClientPhoto(true);
       } else {
-        // Default to real salon client photo
-        setClientPhotoState("/avatar/avatar_front_model.jpg");
+        setClientPhotoState(null);
         setIsCustomClientPhoto(false);
       }
 
@@ -132,38 +117,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const setSkinTone = (newTone: SkinTone) => {
-    setSkinToneState(newTone);
-    try {
-      localStorage.setItem("nh_skin_tone", newTone);
-    } catch {
-      // ignore
-    }
-  };
-
-  const setViewAngle = (newAngle: ViewAngle) => {
-    setViewAngleState(newAngle);
-    try {
-      localStorage.setItem("nh_view_angle", newAngle);
-      if (!isCustomClientPhoto) {
-        // Switch between front and back client model photo
-        const defaultPath = newAngle === "FRONT" ? "/avatar/avatar_front_model.jpg" : "/avatar/avatar_back_model.jpg";
-        setClientPhotoState(defaultPath);
-        setClientPhotoView(newAngle);
-      }
-    } catch {
-      // ignore
-    }
-  };
-
   const setLanguage = (newLang: AppLanguage) => {
     setLanguageState(newLang);
   };
 
-  const setClientPhoto = (photo: string | null, isCustom: boolean = true, view: ViewAngle = "FRONT") => {
+  const setClientPhoto = (photo: string | null, isCustom: boolean = true) => {
     setClientPhotoState(photo);
     setIsCustomClientPhoto(isCustom);
-    setClientPhotoView(view);
     try {
       if (photo && isCustom) {
         localStorage.setItem("nh_client_photo", photo);
@@ -204,14 +164,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setActiveTechnique,
         lightingMode,
         setLightingMode,
-        skinTone,
-        setSkinTone,
-        viewAngle,
-        setViewAngle,
         language,
         setLanguage,
         clientPhoto,
-        clientPhotoView,
         isCustomClientPhoto,
         setClientPhoto,
         clientHairAnalysis,

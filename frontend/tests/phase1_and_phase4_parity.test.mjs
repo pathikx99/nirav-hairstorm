@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 
 // Phase 1: 360° Virtual Ring Light Math Verification
 function angleToHalfVector(deg, radius = 0.70) {
@@ -65,45 +63,6 @@ test('Phase 1 - 360° Virtual Ring Light Gizmo: Cardinal & Ordinal Half-Vector M
   assert.ok(coolY < -0.45 && coolY > -0.52, `coolY should be ~-0.495, got ${coolY}`);
   const coolRoundTrip = halfVectorToAngle(coolX, coolY);
   assert.equal(coolRoundTrip.angleDeg, 315);
-});
-
-test('Phase 4 - Universal Hair Texture Archetypes: Calibrated Asset Integrity', (t) => {
-  const archetypes = ['straight', 'wavy', 'curly', 'coily'];
-  const publicDir = fs.existsSync(path.resolve('frontend/public/avatar/archetypes'))
-    ? path.resolve('frontend/public/avatar/archetypes')
-    : path.resolve('public/avatar/archetypes');
-
-  if (!fs.existsSync(publicDir)) {
-    t.skip('Awaiting new model image ingestion — skipping archetype asset check');
-    return;
-  }
-
-  archetypes.forEach((arch) => {
-    const archDir = path.join(publicDir, arch);
-    assert.ok(fs.existsSync(archDir), `Archetype directory exists: ${arch}`);
-
-    const requiredAssets = [
-      'hair_front_flow.png',
-      'hair_back_flow.png',
-      'hair_front_grey_strands.png',
-      'hair_back_grey_strands.png',
-      'hair_front_alpha.png',
-      'hair_back_alpha.png',
-      'hair_front_zones.png',
-      'hair_back_zones.png',
-      'hair_front_clean_bg.jpg',
-      'hair_back_clean_bg.jpg',
-      'hair_front_skin.png',
-      'hair_front_features_protect.png',
-    ];
-
-    requiredAssets.forEach((asset) => {
-      const assetPath = path.join(archDir, asset);
-      assert.ok(fs.existsSync(assetPath), `Asset exists for [${arch}]: ${asset}`);
-      const stats = fs.statSync(assetPath);
-      assert.ok(stats.size > 1000, `Asset size is valid (>1KB) for [${arch}]: ${asset} (${stats.size} bytes)`);
-    });
-  });
 });
 
 test('Phase 4 - Biophysical Optical Profiles & Differentiation Matrix', () => {

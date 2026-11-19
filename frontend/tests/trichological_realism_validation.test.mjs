@@ -1,11 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-
-const PUBLIC_AVATAR_DIR = fs.existsSync(path.resolve('frontend', 'public', 'avatar'))
-  ? path.resolve('frontend', 'public', 'avatar')
-  : path.resolve('public', 'avatar');
 
 // Trichological Formulas
 function getEyebrowMelaninOklab(level, greyPercentage, hairL, hairA, hairB) {
@@ -120,29 +114,4 @@ test('Trichological Realism: Scalp Parting Furrow Protection', () => {
   // In central furrow (scalpParting = 0.85, dermal skin L = 0.35):
   const weightInside = computePartingDermisWeight(0.85, 0.35);
   assert.ok(weightInside >= 0.70, `Central furrow must protect scalp dermis from dye staining, got ${weightInside}`);
-});
-
-test('Asset Verification: Anatomical Realism Maps in Public Avatar Directory', (t) => {
-  const expectedFiles = [
-    'hair_front_eyebrows.png',
-    'hair_front_scalp.png',
-    'hair_front_follicles.png',
-    'hair_front_clean_bg.jpg',
-    'hair_back_clean_bg.jpg',
-    'hair_front_flow.png',
-    'hair_front_grey_strands.png',
-  ];
-
-  const anyPresent = expectedFiles.some((f) => fs.existsSync(path.join(PUBLIC_AVATAR_DIR, f)));
-  if (!anyPresent) {
-    t.skip('Awaiting new model image ingestion — skipping legacy asset check');
-    return;
-  }
-
-  for (const file of expectedFiles) {
-    const fullPath = path.join(PUBLIC_AVATAR_DIR, file);
-    assert.ok(fs.existsSync(fullPath), `Required anatomical realism map missing: ${file}`);
-    const stat = fs.statSync(fullPath);
-    assert.ok(stat.size > 1000, `File ${file} has suspiciously small size: ${stat.size} bytes`);
-  }
 });

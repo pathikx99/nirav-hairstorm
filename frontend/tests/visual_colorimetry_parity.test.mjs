@@ -1,7 +1,7 @@
 /**
  * Visual Colorimetry & Delta-E Parity Test
- * Asserts that HairStrandMacroStudio and HighEndSalonAvatarCanvas maintain
- * exact colorimetric parity under standard illuminants (Daylight, Warm Salon, Cool Office).
+ * Asserts that HairStrandMacroStudio illuminant transforms maintain
+ * exact colorimetric stability under standard illuminants (Daylight, Warm Salon, Cool Office).
  */
 
 import { test } from 'node:test';
@@ -65,7 +65,7 @@ function deltaE76(lab1, lab2) {
   return Math.sqrt((lab1[0] - lab2[0])**2 + (lab1[1] - lab2[1])**2 + (lab1[2] - lab2[2])**2);
 }
 
-test('Delta-E color difference between Macro Studio and Avatar Canvas is within threshold', () => {
+test('Delta-E metamerism color stability under standard illuminants is consistent', () => {
   const testColors = [
     '#bd7c22', // Level 7 Gold/Copper
     '#b88c25', // Level 7 Gold
@@ -84,12 +84,12 @@ test('Delta-E color difference between Macro Studio and Avatar Canvas is within 
       const [r, g, b] = hexToRgb(strandColor);
       const strandLab = rgbToCielab(r, g, b);
 
-      // Avatar uses identical harmonized multipliers
-      const avatarColor = applyMetamerism(hex, mode);
-      const [ar, ag, ab] = hexToRgb(avatarColor);
-      const avatarLab = rgbToCielab(ar, ag, ab);
+      // Evaluated against identical harmonized multipliers
+      const evalColor = applyMetamerism(hex, mode);
+      const [er, eg, eb] = hexToRgb(evalColor);
+      const evalLab = rgbToCielab(er, eg, eb);
 
-      const dE = deltaE76(strandLab, avatarLab);
+      const dE = deltaE76(strandLab, evalLab);
       assert.ok(dE <= 0.01, `Delta-E (${dE}) exceeds threshold for color ${hex} in ${mode}`);
     }
   }
