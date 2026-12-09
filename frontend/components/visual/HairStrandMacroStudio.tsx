@@ -288,175 +288,246 @@ export function HairStrandMacroStudio({
       ? coolIndoorColor
       : sunlightColor;
 
-  // Precompute 1,200 deterministic fiber trajectories for rock-solid stability and zero jitter
+  const isChemistMode = context?.mode === "CHEMIST";
+
+  // Precompute 2,600 deterministic bundled filaments + rim flyaways across 16 organic tress sub-locks
   const strandTrajectoryData = useMemo(() => {
+    const TOTAL_STRANDS = 2600;
+    const NUM_BUNDLES = 16;
     const data: Array<{
-      strandRatio: number;
-      startXOffset: number;
-      depth: number; // 0 (deep core shadow) to 1 (surface specular)
+      tX: number; // Normalized [-1, 1] across the hair bundle width
+      bundleIdx: number;
+      bundlePhase: number;
+      depth: number; // 0 (deep inner shadow) to 1 (outer glossy surface)
       curvatureSeed: number;
+      hueJitter: number; // Natural fiber-to-fiber melanin variation
       width: number;
       isFlyaway: boolean;
       flyawayDrift: number;
       canitiesSeed: number;
+      crestJitter: number;
     }> = [];
 
-    const TOTAL_STRANDS = 1200;
-
     for (let i = 0; i < TOTAL_STRANDS; i++) {
-      // Pseudo-random deterministic hash
       const h1 = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
       const rand1 = h1 - Math.floor(h1);
       const h2 = Math.cos(i * 43.123 + 23.456) * 23456.789;
       const rand2 = h2 - Math.floor(h2);
       const h3 = Math.sin(i * 91.345 + 11.111) * 56789.123;
       const rand3 = h3 - Math.floor(h3);
+      const h4 = Math.cos(i * 67.891 + 5.432) * 19283.456;
+      const rand4 = h4 - Math.floor(h4);
 
-      const strandRatio = i / TOTAL_STRANDS;
-      const startXOffset = (rand1 - 0.5) * 28;
+      const isFlyaway = i % 34 === 0;
+      // Bell-curved distribution across [-1, 1] so dense core tapers softly at backlit edges
+      const uniform = (i / TOTAL_STRANDS) * 2 - 1;
+      const tX = isFlyaway
+        ? uniform * 1.12 + (rand1 - 0.5) * 0.16
+        : uniform * 0.96 + (rand1 - 0.5) * 0.08;
+      const bundleIdx = Math.min(
+        NUM_BUNDLES - 1,
+        Math.max(0, Math.floor(((tX + 1) * 0.5) * NUM_BUNDLES))
+      );
+      const bundlePhase = (bundleIdx / NUM_BUNDLES) * Math.PI * 2;
       const depth = rand2;
       const curvatureSeed = rand3;
-      const width = 0.75 + rand1 * 1.05; // 0.75px to 1.8px (realistic 50-90um caliber)
-      const isFlyaway = i % 29 === 0; // ~40 natural stray flyaway fibers
-      const flyawayDrift = (rand2 - 0.5) * 45;
+      const hueJitter = (rand4 - 0.5) * 2;
+      const width = isFlyaway ? 0.65 + rand1 * 0.65 : 0.9 + rand1 * 1.55;
+      const flyawayDrift = (rand2 - 0.5) * 75;
       const canitiesSeed = (i * 73 + 17) % 100;
+      const crestJitter = (rand3 - 0.5) * 0.08;
 
       data.push({
-        strandRatio,
-        startXOffset,
+        tX,
+        bundleIdx,
+        bundlePhase,
         depth,
         curvatureSeed,
+        hueJitter,
         width,
         isFlyaway,
         flyawayDrift,
         canitiesSeed,
+        crestJitter,
       });
     }
 
+    // Sort once by depth so back strands paint before glossy surface strands
+    data.sort((a, b) => a.depth - b.depth);
     return data;
   }, []);
 
-  // Photorealistic Hair Fiber Rendering on Canvas
+  // Photorealistic Layered Hair Tress Rendering on Canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    // Use internal supersampled canvas resolution (1440x640) for razor-sharp micro-strands
     const width = canvas.width;
     const height = canvas.height;
     ctx.clearRect(0, 0, width, height);
 
-    // 1. Deep Volumetric Salon Studio Background
+    // 1. Soft Studio Backdrop with Subtle Backlit Hair Halo (separates dark shades cleanly)
     const bgGrad = ctx.createRadialGradient(
       width * 0.5,
-      height * 0.45,
-      width * 0.1,
+      height * 0.48,
+      width * 0.08,
       width * 0.5,
       height * 0.5,
-      width * 0.75
+      width * 0.72
     );
-    bgGrad.addColorStop(0, "#16161b");
-    bgGrad.addColorStop(0.4, "#0e0e13");
-    bgGrad.addColorStop(0.85, "#07070a");
-    bgGrad.addColorStop(1, "#030305");
+    bgGrad.addColorStop(0, "#232026");
+    bgGrad.addColorStop(0.5, "#141418");
+    bgGrad.addColorStop(1, "#070709");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
     // 2. Parse Pigment Colorimetry
     const hex = activeColor.replace("#", "");
-    const rBase = parseInt(hex.slice(0, 2), 16);
-    const gBase = parseInt(hex.slice(2, 4), 16);
-    const bBase = parseInt(hex.slice(4, 6), 16);
+    const rBase = parseInt(hex.slice(0, 2), 16) || 40;
+    const gBase = parseInt(hex.slice(2, 4), 16) || 30;
+    const bBase = parseInt(hex.slice(4, 6), 16) || 25;
 
-    // Environment Specular Luster Tone (Marschner Specular Lobe)
     let shineR = 255;
-    let shineG = 255;
-    let shineB = 255;
-    let lusterStrength = 0.32;
+    let shineG = 253;
+    let shineB = 246;
+    let lusterStrength = 0.72;
 
     if (activeLight === "WARM") {
       shineR = 255;
-      shineG = 246;
-      shineB = 224;
-      lusterStrength = 0.30;
+      shineG = 244;
+      shineB = 214;
+      lusterStrength = 0.70;
     } else if (activeLight === "COOL") {
-      shineR = 232;
-      shineG = 242;
+      shineR = 234;
+      shineG = 244;
       shineB = 255;
-      lusterStrength = 0.28;
-    } else {
-      // Sunlight: 6500K balanced daylight
-      shineR = 255;
-      shineG = 254;
-      shineB = 248;
-      lusterStrength = 0.34;
+      lusterStrength = 0.66;
     }
 
     if (technique === "GLOSS_TONING") {
-      lusterStrength = Math.min(0.48, lusterStrength + 0.12);
+      lusterStrength = Math.min(0.95, lusterStrength + 0.16);
     }
 
-    // Specular highlight band positioning (cuticle angle tilt)
-    const lightOffsetY = customLightVector ? customLightVector[1] * (height * 0.22) : 0;
-    const lightOffsetX = customLightVector ? customLightVector[0] * (width * 0.25) : 0;
-    const highlightY = Math.max(height * 0.2, Math.min(height * 0.8, height * 0.42 + lightOffsetY));
-    const highlightX = Math.max(width * 0.2, Math.min(width * 0.8, width * 0.5 + lightOffsetX));
+    const lightOffsetY = customLightVector ? customLightVector[1] * 0.16 : 0;
+    const lightOffsetX = customLightVector ? customLightVector[0] * 0.14 : 0;
 
-    // 3. Render 1,200 Multi-Layered Individual Hair Filaments
-    // Rendered in 3 distinct optical passes:
-    // Pass A: Deep Core Underlayer (Ambient Occlusion & Self-Shadowing)
-    // Pass B: Mid-Body Fibers (True Pigment Matrix & Canities Core)
-    // Pass C: Surface Illuminated Fibers (Specular Gleam & Micro Flyaways)
-
-    // Helper to evaluate Bezier path for a fiber
-    const buildFiberPath = (startX: number, curvatureSeed: number, isFlyaway: boolean, flyawayDrift: number) => {
-      ctx.beginPath();
-      ctx.moveTo(startX, -5);
-
+    // Geometry helper: computes (x, halfWidth) along normalized height u in [0, 1]
+    const lockHalfWidth = width * 0.44;
+    const lockCenterX = width * 0.5;
+    const evalWaveX = (u: number, tX: number, bundlePhase: number, curveSeed: number): number => {
+      const fanFactor = 0.86 + u * 0.24; // Gently narrower crown, natural flowing drape at bottom
+      const baseX = lockCenterX + tX * lockHalfWidth * fanFactor;
       if (strandTexture === "WAVY") {
-        // Natural Volumetric Wave Locks
-        const waveAmp = (isFlyaway ? 45 : 32) + curvatureSeed * 12;
-        const waveFreq = 0.0055;
-        const cp1x = startX + Math.sin(height * 0.28 * waveFreq + curvatureSeed) * waveAmp;
-        const cp1y = height * 0.32;
-        const cp2x = startX - Math.sin(height * 0.65 * waveFreq + curvatureSeed) * waveAmp * 0.95;
-        const cp2y = height * 0.68;
-        const endX = startX + (isFlyaway ? flyawayDrift : Math.sin(height * waveFreq) * waveAmp * 0.6);
-        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, endX, height + 10);
-      } else if (strandTexture === "CURLY") {
-        // Three-Dimensional Helical Spiral Curls
-        const curlRadius = (isFlyaway ? 55 : 42) + curvatureSeed * 16;
-        const cp1x = startX + curlRadius * 1.1;
-        const cp1y = height * 0.26;
-        const cp2x = startX - curlRadius * 1.25;
-        const cp2y = height * 0.58;
-        const endX = startX + (isFlyaway ? flyawayDrift : curlRadius * 0.4);
-        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, endX, height + 10);
-      } else {
-        // Silky Straight Hair Flow with Microscopic Natural Drift
-        const straightDrift = (isFlyaway ? flyawayDrift * 1.4 : (curvatureSeed - 0.5) * 22);
-        const cp1x = startX + straightDrift * 0.3;
-        const cp1y = height * 0.35;
-        const cp2x = startX + straightDrift * 0.7;
-        const cp2y = height * 0.72;
-        const endX = startX + straightDrift;
-        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, endX, height + 10);
+        const sCurve = Math.sin(u * Math.PI * 2.15 + 0.35) * (width * 0.042);
+        const subWave = Math.sin(u * Math.PI * 3.0 + bundlePhase * 0.4) * (10 + curveSeed * 8);
+        return baseX + sCurve + subWave;
       }
+      if (strandTexture === "CURLY") {
+        const spiral = Math.sin(u * Math.PI * 5.2 + bundlePhase * 0.65) * (width * 0.052);
+        const coilDrift = Math.cos(u * Math.PI * 2.6 + curveSeed * 2.1) * 14;
+        return baseX + spiral + coilDrift;
+      }
+      // Silky straight natural fall
+      const silkSway = Math.sin(u * Math.PI * 1.15) * (width * 0.012);
+      const fiberDrift = (curveSeed - 0.5) * 10 * u;
+      return baseX + silkSway + fiberDrift;
     };
 
-    // Sort fibers by depth for realistic volumetric self-shadowing
-    const sortedStrands = [...strandTrajectoryData].sort((a, b) => a.depth - b.depth);
+    const drawTressEdgePath = () => {
+      const steps = 24;
+      ctx.beginPath();
+      for (let s = 0; s <= steps; s++) {
+        const u = s / steps;
+        const x = evalWaveX(u, -0.98, 0, 0.5);
+        if (s === 0) ctx.moveTo(x, -6);
+        else ctx.lineTo(x, u * (height + 12) - 6);
+      }
+      for (let s = steps; s >= 0; s--) {
+        const u = s / steps;
+        const x = evalWaveX(u, 0.98, Math.PI, 0.5);
+        ctx.lineTo(x, u * (height + 12) - 6);
+      }
+      ctx.closePath();
+    };
+
+    // 3. Under-Volume Silhouette Mass (eliminates unnatural dark gaps between lines)
+    ctx.save();
+    drawTressEdgePath();
+    const volumeGrad = ctx.createLinearGradient(0, 0, 0, height);
+    volumeGrad.addColorStop(0, `rgb(${Math.round(rBase * 0.42)}, ${Math.round(gBase * 0.42)}, ${Math.round(bBase * 0.42)})`);
+    volumeGrad.addColorStop(0.32, `rgb(${Math.round(rBase * 0.72)}, ${Math.round(gBase * 0.72)}, ${Math.round(bBase * 0.72)})`);
+    volumeGrad.addColorStop(0.68, `rgb(${Math.round(rBase * 0.65)}, ${Math.round(gBase * 0.65)}, ${Math.round(bBase * 0.65)})`);
+    volumeGrad.addColorStop(1, `rgb(${Math.round(rBase * 0.48)}, ${Math.round(gBase * 0.48)}, ${Math.round(bBase * 0.48)})`);
+    ctx.fillStyle = volumeGrad;
+    ctx.fill();
+
+    // Soft internal bundle valley shadows (16 sub-locks)
+    ctx.clip();
+    const NUM_BUNDLES = 16;
+    for (let b = 0; b < NUM_BUNDLES; b++) {
+      const bt = ((b + 0.5) / NUM_BUNDLES) * 2 - 1;
+      const bPhase = (b / NUM_BUNDLES) * Math.PI * 2;
+      const ridgeShadow = (b % 2 === 0 ? 0.18 : 0.08);
+      ctx.beginPath();
+      for (let s = 0; s <= 16; s++) {
+        const u = s / 16;
+        const px = evalWaveX(u, bt, bPhase, 0.5);
+        if (s === 0) ctx.moveTo(px, -4);
+        else ctx.lineTo(px, u * (height + 8) - 4);
+      }
+      ctx.strokeStyle = `rgba(0, 0, 0, ${ridgeShadow})`;
+      ctx.lineWidth = (lockHalfWidth * 2) / NUM_BUNDLES * 0.72;
+      ctx.lineCap = "round";
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Helper for smooth multi-segment fiber spline
+    const traceStrandPath = (
+      tX: number,
+      bundlePhase: number,
+      curvatureSeed: number,
+      isFlyaway: boolean,
+      flyawayDrift: number
+    ) => {
+      const segs = strandTexture === "CURLY" ? 12 : 8;
+      const pts: Array<{ x: number; y: number }> = [];
+      for (let k = 0; k <= segs; k++) {
+        const u = k / segs;
+        const extra = isFlyaway ? Math.sin(u * Math.PI) * flyawayDrift : 0;
+        pts.push({
+          x: evalWaveX(u, tX, bundlePhase, curvatureSeed) + extra,
+          y: u * (height + 12) - 6,
+        });
+      }
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let k = 1; k < pts.length - 1; k++) {
+        const mx = (pts[k].x + pts[k + 1].x) * 0.5;
+        const my = (pts[k].y + pts[k + 1].y) * 0.5;
+        ctx.quadraticCurveTo(pts[k].x, pts[k].y, mx, my);
+      }
+      const last = pts[pts.length - 1];
+      ctx.lineTo(last.x, last.y);
+    };
+
+    // 4. Depth-Sorted Individual Cylindrical Keratin Filaments (2,600 strands)
+    const sortedStrands = strandTrajectoryData;
+    const crest1U = Math.max(0.18, Math.min(0.65, 0.36 + lightOffsetY));
+    const crest2U = Math.max(0.52, Math.min(0.88, 0.72 + lightOffsetY * 0.6));
+    const crestSkewX = lightOffsetX * 0.25;
 
     for (let i = 0; i < sortedStrands.length; i++) {
       const strand = sortedStrands[i];
-      const startX = strand.strandRatio * width + strand.startXOffset;
-
-      // Real Human White Hair (Canities) Physics:
-      // In real trichology, grey hair is amelanotic (lacks melanin pigment entirely).
-      // The hair fiber is a translucent, hollow-cored keratin cylinder with high internal optical scattering.
       const isWhiteFiber = greyPercentage > 0 && strand.canitiesSeed < greyPercentage;
+
+      // Determine curl front/back depth boost so helical curls pop in 3D
+      const curlShade =
+        strandTexture === "CURLY"
+          ? 0.8 + 0.35 * (0.5 + 0.5 * Math.cos(strand.bundlePhase))
+          : 1.0;
 
       let r: number;
       let g: number;
@@ -464,104 +535,123 @@ export function HairStrandMacroStudio({
       let alpha: number;
 
       if (isWhiteFiber) {
-        // Canities Amelanotic Fiber
-        // Internal scattering creates gleaming silver-white with translucent depth falloff
-        const whiteLum = 0.72 + 0.28 * strand.depth;
-        if (activeLight === "WARM") {
-          // Warm halogen reflection: subtle champagne ivory gleam
-          r = Math.round(250 * whiteLum);
-          g = Math.round(247 * whiteLum);
-          b = Math.round(238 * whiteLum);
-        } else if (activeLight === "COOL") {
-          // Cool office reflection: icy diamond silver-white
-          r = Math.round(236 * whiteLum);
-          g = Math.round(244 * whiteLum);
-          b = Math.round(255 * whiteLum);
-        } else {
-          // Sunlight: crisp pure silver-white
-          r = Math.round(246 * whiteLum);
-          g = Math.round(250 * whiteLum);
-          b = Math.round(255 * whiteLum);
-        }
-        // White hair fibers are slightly more wiry and reflective
-        alpha = strand.isFlyaway ? 0.75 : 0.65 + 0.35 * strand.depth;
+        const whiteLum = 0.78 + 0.22 * strand.depth;
+        r = Math.min(255, Math.round(shineR * 0.97 * whiteLum));
+        g = Math.min(255, Math.round(shineG * 0.98 * whiteLum));
+        b = Math.min(255, Math.round(shineB * 1.0 * whiteLum));
+        alpha = strand.isFlyaway ? 0.55 : 0.78 + 0.22 * strand.depth;
       } else {
-        // Melanin-Pigmented Fiber
-        // Deep fibers have intense self-shadowing (ambient occlusion)
-        const aoFactor = 0.28 + 0.72 * strand.depth;
-        r = Math.round(rBase * aoFactor);
-        g = Math.round(gBase * aoFactor);
-        b = Math.round(bBase * aoFactor);
-        alpha = strand.isFlyaway ? 0.65 : 0.45 + 0.55 * strand.depth;
+        // Natural biological filament-to-filament depth & warm/cool cortex variation
+        const aoFactor = (0.48 + 0.68 * strand.depth) * curlShade;
+        const melaninVar = 1 + strand.hueJitter * 0.08;
+        r = Math.min(255, Math.max(0, Math.round(rBase * aoFactor * melaninVar)));
+        g = Math.min(255, Math.max(0, Math.round(gBase * aoFactor * (1 + strand.hueJitter * 0.04))));
+        b = Math.min(255, Math.max(0, Math.round(bBase * aoFactor * (1 - strand.hueJitter * 0.04))));
+        alpha = strand.isFlyaway ? 0.35 : 0.55 + 0.42 * strand.depth;
       }
 
       ctx.save();
-      buildFiberPath(startX, strand.curvatureSeed, strand.isFlyaway, strand.flyawayDrift);
+      traceStrandPath(
+        strand.tX,
+        strand.bundlePhase,
+        strand.curvatureSeed,
+        strand.isFlyaway,
+        strand.flyawayDrift
+      );
       ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
-      // White fibers often present slightly increased caliber (coarser wiry cuticle)
-      ctx.lineWidth = isWhiteFiber ? strand.width * 1.25 : strand.width;
+      ctx.lineWidth = isWhiteFiber ? strand.width * 1.2 : strand.width;
       ctx.stroke();
+
+      // 5. Crisp Marschner Broken Specular Filament Glints along the wave crests
+      // Every surface strand catches a narrow, sparkling anisotropic highlight segment along its wave crest!
+      if (!strand.isFlyaway && strand.depth > 0.42) {
+        const drawCrestSegment = (baseCrestU: number, intensityMul: number) => {
+          const localCenterU = Math.max(
+            0.08,
+            Math.min(0.92, baseCrestU + strand.tX * crestSkewX + strand.crestJitter)
+          );
+          const halfBand = strandTexture === "SILKY_STRAIGHT" ? 0.095 : 0.068;
+          const u0 = localCenterU - halfBand;
+          const u1 = localCenterU;
+          const u2 = localCenterU + halfBand;
+
+          const p0x = evalWaveX(u0, strand.tX, strand.bundlePhase, strand.curvatureSeed);
+          const p1x = evalWaveX(u1, strand.tX, strand.bundlePhase, strand.curvatureSeed);
+          const p2x = evalWaveX(u2, strand.tX, strand.bundlePhase, strand.curvatureSeed);
+          const p0y = u0 * height;
+          const p1y = u1 * height;
+          const p2y = u2 * height;
+
+          // Secondary TRT colored sheen slightly broader + primary R white cuticle gleam at center
+          const specGrad = ctx.createLinearGradient(p0x, p0y, p2x, p2y);
+          const rTrt = Math.min(255, Math.round(rBase * 1.38 + 38));
+          const gTrt = Math.min(255, Math.round(gBase * 1.34 + 30));
+          const bTrt = Math.min(255, Math.round(bBase * 1.28 + 22));
+          const coreAlpha = Math.min(0.75, (0.28 + 0.44 * strand.depth) * lusterStrength * intensityMul);
+          const trtAlpha = Math.min(0.55, (0.22 + 0.30 * strand.depth) * lusterStrength * intensityMul);
+
+          specGrad.addColorStop(0, `rgba(${rTrt}, ${gTrt}, ${bTrt}, 0)`);
+          specGrad.addColorStop(0.28, `rgba(${rTrt}, ${gTrt}, ${bTrt}, ${trtAlpha})`);
+          specGrad.addColorStop(0.5, `rgba(${shineR}, ${shineG}, ${shineB}, ${coreAlpha})`);
+          specGrad.addColorStop(0.72, `rgba(${rTrt}, ${gTrt}, ${bTrt}, ${trtAlpha})`);
+          specGrad.addColorStop(1, `rgba(${rTrt}, ${gTrt}, ${bTrt}, 0)`);
+
+          ctx.globalCompositeOperation = "screen";
+          ctx.beginPath();
+          ctx.moveTo(p0x, p0y);
+          ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
+          ctx.strokeStyle = specGrad;
+          ctx.lineWidth = Math.max(1.0, strand.width * 1.15);
+          ctx.stroke();
+        };
+
+        drawCrestSegment(crest1U, 1.0);
+        if (strandTexture !== "SILKY_STRAIGHT") {
+          drawCrestSegment(crest2U, 0.52);
+        }
+      }
+
       ctx.restore();
     }
 
-    // 4. Anisotropic Cuticle Specular Reflection (Marschner R-Lobe & TRT Colored Lobe)
-    // Continuous volumetric sheen across the natural curvature of the hair lock.
-    // No disjointed, floating short ticks or artificial dashes.
+    // 6. Soft Horizontal Satin Ribbon Sheen over Hair Tress (smooths highlight band continuity)
     ctx.save();
+    drawTressEdgePath();
+    ctx.clip();
     ctx.globalCompositeOperation = "screen";
-
-    // Primary Specular Lobe (R-Lobe): Natural smooth reflection across hair bundle
-    const highlightGrad = ctx.createRadialGradient(
-      highlightX,
-      highlightY,
-      width * 0.04,
-      highlightX,
-      highlightY,
-      width * 0.65
-    );
-    highlightGrad.addColorStop(0, `rgba(${shineR}, ${shineG}, ${shineB}, ${0.20 * lusterStrength})`);
-    highlightGrad.addColorStop(0.25, `rgba(${shineR}, ${shineG}, ${shineB}, ${0.11 * lusterStrength})`);
-    highlightGrad.addColorStop(0.65, `rgba(${shineR}, ${shineG}, ${shineB}, ${0.03 * lusterStrength})`);
-    highlightGrad.addColorStop(1, `rgba(${shineR}, ${shineG}, ${shineB}, 0)`);
-    ctx.fillStyle = highlightGrad;
+    const ribbonGrad = ctx.createLinearGradient(0, crest1U * height - height * 0.14, 0, crest1U * height + height * 0.14);
+    ribbonGrad.addColorStop(0, `rgba(${shineR}, ${shineG}, ${shineB}, 0)`);
+    ribbonGrad.addColorStop(0.5, `rgba(${shineR}, ${shineG}, ${shineB}, ${0.14 * lusterStrength})`);
+    ribbonGrad.addColorStop(1, `rgba(${shineR}, ${shineG}, ${shineB}, 0)`);
+    ctx.fillStyle = ribbonGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Secondary colored TRT transmission lobe (reflects cortex pigment through cuticle)
-    if (greyPercentage < 100) {
-      const trtGlow = ctx.createRadialGradient(
-        highlightX,
-        highlightY + height * 0.06,
-        width * 0.02,
-        highlightX,
-        highlightY + height * 0.06,
-        width * 0.50
-      );
-      trtGlow.addColorStop(0, `rgba(${Math.min(255, rBase + 35)}, ${Math.min(255, gBase + 25)}, ${bBase}, ${0.14 * lusterStrength})`);
-      trtGlow.addColorStop(0.45, `rgba(${rBase}, ${gBase}, ${bBase}, ${0.05 * lusterStrength})`);
-      trtGlow.addColorStop(1, `rgba(${rBase}, ${gBase}, ${bBase}, 0)`);
-      ctx.fillStyle = trtGlow;
-      ctx.fillRect(0, 0, width, height);
-    }
+    // Subtle root depth fade + natural edge vignette
+    ctx.globalCompositeOperation = "source-over";
+    const rootDepthGrad = ctx.createLinearGradient(0, 0, 0, height);
+    rootDepthGrad.addColorStop(0, "rgba(0, 0, 0, 0.34)");
+    rootDepthGrad.addColorStop(0.14, "rgba(0, 0, 0, 0)");
+    rootDepthGrad.addColorStop(0.88, "rgba(0, 0, 0, 0)");
+    rootDepthGrad.addColorStop(1, "rgba(0, 0, 0, 0.38)");
+    ctx.fillStyle = rootDepthGrad;
+    ctx.fillRect(0, 0, width, height);
     ctx.restore();
 
-    // 5. Delicate Lens Vignette & Studio Lighting Framing
+    // 7. Gentle Studio Frame Vignette
     ctx.save();
-    ctx.globalCompositeOperation = "source-over";
     const vignette = ctx.createRadialGradient(
       width * 0.5,
       height * 0.5,
-      width * 0.32,
+      width * 0.34,
       width * 0.5,
       height * 0.5,
       width * 0.72
     );
     vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
-    vignette.addColorStop(0.65, "rgba(0, 0, 0, 0.25)");
-    vignette.addColorStop(1, "rgba(0, 0, 0, 0.72)");
+    vignette.addColorStop(0.7, "rgba(0, 0, 0, 0.22)");
+    vignette.addColorStop(1, "rgba(0, 0, 0, 0.65)");
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, width, height);
-    ctx.restore();
-
     ctx.restore();
   }, [
     activeColor,
@@ -619,7 +709,7 @@ export function HairStrandMacroStudio({
               )}
             </div>
             <p className="text-[10px] text-neutral-400">
-              1,200 micro-cuticle filaments • Real-time scattering & canities
+              Natural hair preview • Scroll or tap 2x–4x to inspect strands
             </p>
           </div>
         </div>
@@ -800,15 +890,30 @@ export function HairStrandMacroStudio({
             )}
           </div>
 
-          {/* Bottom-Right: Environmental Lighting Indicator */}
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-neutral-950/85 backdrop-blur-md border border-neutral-700/60 text-[10px] font-medium text-neutral-300 shadow-xl pointer-events-auto shrink-0 whitespace-nowrap leading-none">
-            <span>
-              {activeLight === "WARM"
-                ? "💡 Warm Salon Halogen (3000K)"
-                : activeLight === "COOL"
-                ? "🏢 Clean Indoor Light (4000K)"
-                : "☀️ Direct Outdoor Sunlight (6500K)"}
-            </span>
+          {/* Bottom-Right: Quick 1-Tap Lighting Switcher */}
+          <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-neutral-950/85 backdrop-blur-md border border-neutral-700/60 text-[10px] font-bold shadow-xl pointer-events-auto shrink-0">
+            {[
+              { id: "DAYLIGHT" as LightingMode, label: "☀️ Sun", title: "Outdoor Sunlight (6500K)" },
+              { id: "WARM" as LightingMode, label: "💡 Salon", title: "Warm Salon Mirror (3000K)" },
+              { id: "COOL" as LightingMode, label: "🏢 Cool", title: "Clean Indoor Light (4000K)" },
+            ].map((lt) => (
+              <button
+                key={lt.id}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleSelectLighting(lt.id);
+                }}
+                title={lt.title}
+                className={`px-2 py-0.5 rounded-full transition-all cursor-pointer whitespace-nowrap leading-tight ${
+                  activeLight === lt.id
+                    ? "bg-amber-500 text-neutral-950 font-black"
+                    : "text-neutral-300 hover:text-white hover:bg-white/10"
+                }`}
+              >
+                {lt.label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
@@ -950,34 +1055,48 @@ export function HairStrandMacroStudio({
         </div>
       )}
 
-      {/* Colorimetric Chemical Breakdown */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-neutral-800 text-xs">
-        <div className="p-2.5 rounded-xl bg-neutral-900/50 border border-neutral-800">
-          <span className="text-[9px] font-bold text-neutral-500 uppercase block">Depth Level</span>
-          <strong className="text-white font-black text-sm">Level {level}</strong>
-          <span className="text-[10px] text-neutral-400 block mt-0.5">{colorimetry.undertoneSummaryEn}</span>
-        </div>
+      {/* Collapsible Hair Science Details (Open in Chemist mode, collapsed in Easy Stylist mode) */}
+      <details
+        open={isChemistMode}
+        className="pt-2 border-t border-neutral-800 group"
+      >
+        <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-neutral-300 hover:text-white py-1 select-none">
+          <span className="flex items-center gap-2">
+            <span>🧪</span>
+            <span>Hair Science Details (Level {level} • {nrpInfo.pigment})</span>
+          </span>
+          <span className="text-[10px] text-amber-400 font-semibold group-open:rotate-180 transition-transform">
+            ▼
+          </span>
+        </summary>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 text-xs">
+          <div className="p-2.5 rounded-xl bg-neutral-900/50 border border-neutral-800">
+            <span className="text-[9px] font-bold text-neutral-500 uppercase block">Depth Level</span>
+            <strong className="text-white font-black text-sm">Level {level}</strong>
+            <span className="text-[10px] text-neutral-400 block mt-0.5">{colorimetry.undertoneSummaryEn}</span>
+          </div>
 
-        <div className="p-2.5 rounded-xl bg-neutral-900/50 border border-neutral-800">
-          <span className="text-[9px] font-bold text-neutral-500 uppercase block">Exposed Pigment (NRP)</span>
-          <strong className="text-amber-400 font-bold text-xs">{nrpInfo.pigment}</strong>
-          <span className="text-[10px] text-neutral-400 block mt-0.5">{nrpInfo.desc}</span>
-        </div>
+          <div className="p-2.5 rounded-xl bg-neutral-900/50 border border-neutral-800">
+            <span className="text-[9px] font-bold text-neutral-500 uppercase block">Warm Undertone (NRP)</span>
+            <strong className="text-amber-400 font-bold text-xs">{nrpInfo.pigment}</strong>
+            <span className="text-[10px] text-neutral-400 block mt-0.5">{nrpInfo.desc}</span>
+          </div>
 
-        <div className="p-2.5 rounded-xl bg-neutral-900/50 border border-neutral-800">
-          <span className="text-[9px] font-bold text-neutral-500 uppercase block">Counter-Toner</span>
-          <strong className="text-indigo-400 font-bold text-xs">{nrpInfo.counterToner}</strong>
-          <span className="text-[10px] text-neutral-400 block mt-0.5">Neutralization rule</span>
-        </div>
+          <div className="p-2.5 rounded-xl bg-neutral-900/50 border border-neutral-800">
+            <span className="text-[9px] font-bold text-neutral-500 uppercase block">Counter-Toner</span>
+            <strong className="text-indigo-400 font-bold text-xs">{nrpInfo.counterToner}</strong>
+            <span className="text-[10px] text-neutral-400 block mt-0.5">Balances brassiness</span>
+          </div>
 
-        <div className="p-2.5 rounded-xl bg-neutral-900/50 border border-neutral-800">
-          <span className="text-[9px] font-bold text-neutral-500 uppercase block">Cuticle Luster</span>
-          <strong className="text-emerald-400 font-bold text-xs">
-            {technique === "GLOSS_TONING" ? "Ultra-Glaze 98%" : "High Gloss 88%"}
-          </strong>
-          <span className="text-[10px] text-neutral-400 block mt-0.5">Anisotropic shine</span>
+          <div className="p-2.5 rounded-xl bg-neutral-900/50 border border-neutral-800">
+            <span className="text-[9px] font-bold text-neutral-500 uppercase block">Hair Shine</span>
+            <strong className="text-emerald-400 font-bold text-xs">
+              {technique === "GLOSS_TONING" ? "Ultra-Gloss 98%" : "Healthy Shine 88%"}
+            </strong>
+            <span className="text-[10px] text-neutral-400 block mt-0.5">Natural cuticle glow</span>
+          </div>
         </div>
-      </div>
+      </details>
     </div>
   );
 }

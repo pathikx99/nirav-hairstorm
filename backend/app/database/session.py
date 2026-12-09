@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
+from typing import Any
 
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -39,12 +40,16 @@ async_session_factory = async_sessionmaker(
 )
 
 
-async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """FastAPI dependency that yields an async database session.
-
-    The session is committed on success and rolled back on exception,
-    then always closed.
+async def get_db() -> AsyncGenerator[Any, None]:
+    """FastAPI dependency returning either the in-memory JSON catalogue store
+    or an async SQLAlchemy database session when USE_JSON_CATALOGUE is False.
     """
+    if get_settings().USE_JSON_CATALOGUE:
+        from backend.app.catalogue.store import JsonCatalogueStore
+
+        yield JsonCatalogueStore.get()
+        return
+
     async with async_session_factory() as session:
         try:
             yield session

@@ -10,6 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.catalogue.store import JsonCatalogueStore
 from backend.app.database.session import get_db
 from backend.app.formulation.schemas import (
     FormulationEvaluateRequest,
@@ -38,7 +39,7 @@ router = APIRouter(tags=["Formulations"])
 )
 async def evaluate_formulation(
     request: FormulationEvaluateRequest,
-    db: AsyncSession = Depends(get_db),
+    db: JsonCatalogueStore | AsyncSession = Depends(get_db),
 ) -> FormulationResultResponse:
     """Evaluates starting hair and target look to produce a verified formulation plan."""
     return await FormulationService.evaluate_formulation(request=request, db=db)

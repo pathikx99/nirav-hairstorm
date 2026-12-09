@@ -1,0 +1,38 @@
+{
+  "manufacturer": {
+    "name": "Keune Haircosmetics",
+    "slug": "keune-india",
+    "country_of_origin": "Netherlands",
+    "supported_markets": {
+      "IN": true
+    },
+    "website": "https://www.keune.com",
+    "status": "ACTIVE"
+  },
+  "catalogue_version": {
+    "market": "IN",
+    "version": "1.0",
+    "status": "PUBLISHED"
+  },
+  "product_line": {
+    "name": "Tinta Color",
+    "service_type": "PERMANENT_COLOUR"
+  },
+  "product": {
+    "name": "Keune Tinta Color Permanent Cream",
+    "code": "KEUNE-TINTA"
+  },
+  "source_documents": [
+    {
+      "key": "keune_tinta_shade_chart",
+      "title": "Keune Tinta Color Official Shade Chart & Wheel",
+      "publisher": "Keune Haircosmetics",
+      "document_type": "SHADE_CHART",
+      "market": "IN",
+      "language": "en",
+      "document_version": "1.0",
+      "permission_status": "GRANTED",
+      "verification_status": "VERIFIED"
+    }
+  ]
+}

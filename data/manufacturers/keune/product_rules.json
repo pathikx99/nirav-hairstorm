@@ -1,0 +1,67 @@
+[
+  {
+    "rule_code": "KEUNE-TINTA-MIX-STANDARD",
+    "product_family": "Tinta Color",
+    "service_type": "PERMANENT_COLOUR",
+    "rule_type": "MIXING_RATIO",
+    "market": "IN",
+    "priority": 1,
+    "conditions": {
+      "product_line": "Tinta Color",
+      "service_type": "PERMANENT_COLOUR"
+    },
+    "actions": {
+      "mixing_ratio": {
+        "colour_parts": 1.0,
+        "developer_parts": 1.0
+      }
+    },
+    "source_section": "Tinta Color Technical Guide - Mixing Guidelines",
+    "source_doc_key": "keune_tinta_shade_chart",
+    "rule_version": "1.0",
+    "verification_status": "VERIFIED"
+  },
+  {
+    "rule_code": "KEUNE-TINTA-MIX-HIGHLIFT",
+    "product_family": "Tinta Color",
+    "service_type": "PERMANENT_COLOUR",
+    "rule_type": "MIXING_RATIO",
+    "market": "IN",
+    "priority": 2,
+    "conditions": {
+      "product_line": "Tinta Color",
+      "shade_series": "Highlift"
+    },
+    "actions": {
+      "mixing_ratio": {
+        "colour_parts": 1.0,
+        "developer_parts": 2.0
+      },
+      "development_time_minutes": 45
+    },
+    "source_section": "Tinta Color Highlift Series Guidelines",
+    "source_doc_key": "keune_tinta_shade_chart",
+    "rule_version": "1.0",
+    "verification_status": "VERIFIED"
+  },
+  {
+    "rule_code": "KEUNE-TINTA-TIME-STANDARD",
+    "product_family": "Tinta Color",
+    "service_type": "PERMANENT_COLOUR",
+    "rule_type": "PROCESSING_TIME",
+    "market": "IN",
+    "priority": 3,
+    "conditions": {
+      "product_line": "Tinta Color"
+    },
+    "actions": {
+      "standard_time_minutes": 35,
+      "highlift_time_minutes": 45,
+      "heat_permitted": false
+    },
+    "source_section": "Tinta Color Development Time Chart",
+    "source_doc_key": "keune_tinta_shade_chart",
+    "rule_version": "1.0",
+    "verification_status": "VERIFIED"
+  }
+]

@@ -506,6 +506,28 @@
     }
   },
   {
+    "shade_code": "9/03",
+    "shade_name": "Illumina Color 9/03 Very Light Blonde Natural Gold",
+    "manufacturer_family": "Warm",
+    "manufacturer_depth": "9",
+    "manufacturer_tone_code": "03",
+    "original_description": "Wella Professionals Illumina Color 9/03 Very Light Blonde Natural Gold",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "illumina_color_shade_guide",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 9,
+      "primary_tone": "GOLD",
+      "secondary_tone": "NATURAL",
+      "tone_intensity": "SOFT",
+      "colour_family": "FASHION",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 1.0,
+      "verification_status": "VERIFIED"
+    }
+  },
+  {
     "shade_code": "9/37",
     "shade_name": "Illumina Color 9/37 Very Light Blonde Gold Brown",
     "manufacturer_family": "Warm",

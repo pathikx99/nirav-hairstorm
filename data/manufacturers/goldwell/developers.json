@@ -1,0 +1,61 @@
+[
+  {
+    "product_name": "Goldwell System Developer Lotion 10 Vol (3%)",
+    "concentration_percent": 3.0,
+    "concentration_type": "PERCENTAGE",
+    "market": "IN",
+    "intended_use": {
+      "services": [
+        "deposit",
+        "darkening"
+      ],
+      "volume_equivalent": 10
+    },
+    "source_doc_key": "goldwell_topchic_guide",
+    "verification_status": "VERIFIED"
+  },
+  {
+    "product_name": "Goldwell System Developer Lotion 20 Vol (6%)",
+    "concentration_percent": 6.0,
+    "concentration_type": "PERCENTAGE",
+    "market": "IN",
+    "intended_use": {
+      "services": [
+        "1_level_lift",
+        "grey_coverage"
+      ],
+      "volume_equivalent": 20
+    },
+    "source_doc_key": "goldwell_topchic_guide",
+    "verification_status": "VERIFIED"
+  },
+  {
+    "product_name": "Goldwell System Developer Lotion 30 Vol (9%)",
+    "concentration_percent": 9.0,
+    "concentration_type": "PERCENTAGE",
+    "market": "IN",
+    "intended_use": {
+      "services": [
+        "2_3_levels_lift",
+        "fashion"
+      ],
+      "volume_equivalent": 30
+    },
+    "source_doc_key": "goldwell_topchic_guide",
+    "verification_status": "VERIFIED"
+  },
+  {
+    "product_name": "Goldwell System Developer Lotion 40 Vol (12%)",
+    "concentration_percent": 12.0,
+    "concentration_type": "PERCENTAGE",
+    "market": "IN",
+    "intended_use": {
+      "services": [
+        "highlift"
+      ],
+      "volume_equivalent": 40
+    },
+    "source_doc_key": "goldwell_topchic_guide",
+    "verification_status": "VERIFIED"
+  }
+]

@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from backend.app.catalogue.store import JsonCatalogueStore
 from backend.app.database.session import get_db
 from backend.app.models.manufacturers import (
     ManufacturerShade,
@@ -55,25 +56,35 @@ class ShadeResolveResponse(BaseModel):
 @router.post("/resolve", response_model=ShadeResolveResponse)
 async def resolve_shade_mapping(
     payload: ShadeResolveRequest,
-    db: AsyncSession = Depends(get_db),
+    db: JsonCatalogueStore | AsyncSession = Depends(get_db),
 ) -> ShadeResolveResponse:
     """
     Resolve a manufacturer shade to its UHCR universal colour classification.
     Preserves original shade notation and looks up verified mapping.
     """
-    stmt = (
-        select(ManufacturerShade)
-        .options(selectinload(ManufacturerShade.shade_mappings))
-        .where(
-            ManufacturerShade.shade_code == payload.shade_code,
-            ManufacturerShade.market == payload.market,
+    if isinstance(db, JsonCatalogueStore):
+        matches = [
+            s
+            for s in db.shades.values()
+            if s.shade_code == payload.shade_code
+            and s.market == payload.market
+            and (payload.product_id is None or s.product_id == payload.product_id)
+        ]
+        shade = matches[0] if matches else None
+    else:
+        stmt = (
+            select(ManufacturerShade)
+            .options(selectinload(ManufacturerShade.shade_mappings))
+            .where(
+                ManufacturerShade.shade_code == payload.shade_code,
+                ManufacturerShade.market == payload.market,
+            )
         )
-    )
-    if payload.product_id:
-        stmt = stmt.where(ManufacturerShade.product_id == payload.product_id)
+        if payload.product_id:
+            stmt = stmt.where(ManufacturerShade.product_id == payload.product_id)
 
-    res = await db.execute(stmt)
-    shade = res.scalar_one_or_none()
+        res = await db.execute(stmt)
+        shade = res.scalar_one_or_none()
 
     if not shade:
         raise HTTPException(
@@ -106,7 +117,7 @@ async def resolve_shade_mapping(
 @router.post("/compare", response_model=CrossBrandCompareResponse)
 async def compare_shades_cross_brand(
     payload: CrossBrandCompareRequest,
-    db: AsyncSession = Depends(get_db),
+    db: JsonCatalogueStore | AsyncSession = Depends(get_db),
 ) -> CrossBrandCompareResponse:
     """
     Search and rank candidate shades across manufacturers matching a target universal colour.

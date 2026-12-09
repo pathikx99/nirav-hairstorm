@@ -9,6 +9,7 @@ import {
   LookCategory,
   TRENDING_12_LOOKS,
 } from "../../features/colour-selection/HairColourCatalog";
+import { computeHairColorimetry } from "../../services/hairColorimetryService";
 import { useApp } from "../../context/AppContext";
 
 interface VisualLookbookProps {
@@ -158,6 +159,12 @@ export function VisualLookbook({
           };
 
           const techBadge = getTechniqueBadge(item.technique);
+          const calibratedGradient = computeHairColorimetry(
+            item.level,
+            item.primaryTone,
+            item.secondaryTone,
+            item.toneIntensity
+          ).gradient;
 
           return (
             <div
@@ -169,32 +176,32 @@ export function VisualLookbook({
                   : "border-neutral-800 bg-neutral-900/70 hover:border-neutral-600 hover:bg-neutral-800"
               }`}
             >
-              {/* Hair Swatch Visual */}
+              {/* Hair Swatch Visual (Calibrated to Macro Studio Colorimetry) */}
               <div
                 className="relative h-40 w-full rounded-2xl overflow-hidden shadow-inner border border-neutral-700/60 mb-3"
-                style={{ background: item.gradient }}
+                style={{ background: calibratedGradient }}
               >
                 {/* Silky Sheen overlay */}
-                <div className="absolute inset-0 opacity-40 bg-[radial-gradient(ellipse_at_top,var(--tw-gradient-stops))] from-white/40 via-transparent to-black/50" />
+                <div className="pointer-events-none absolute inset-0 opacity-35 bg-[radial-gradient(ellipse_at_top,var(--tw-gradient-stops))] from-white/35 via-transparent to-black/50" />
 
                 {/* Hair Strand Flow */}
-                <div className="absolute inset-0 opacity-25 bg-[repeating-linear-gradient(90deg,transparent,transparent_2px,rgba(255,255,255,0.2)_3px,transparent_5px)]" />
+                <div className="pointer-events-none absolute inset-0 opacity-20 bg-[repeating-linear-gradient(90deg,transparent,transparent_2px,rgba(255,255,255,0.2)_3px,transparent_5px)]" />
 
                 {/* Level / Shade Badge */}
-                <div className="absolute top-2.5 left-2.5 rounded-full bg-black/85 backdrop-blur-md px-2.5 py-1 text-[11px] font-black text-white border border-white/20 shadow-md">
+                <div className="relative z-10 inline-block m-2.5 rounded-full bg-neutral-950/90 backdrop-blur-md px-2.5 py-1 text-[11px] font-black text-white border border-white/25 shadow-md">
                   Level {item.level} • {item.shadeCode}
                 </div>
 
                 {/* Look Tag Badge (e.g. Trending #1, Viral) */}
                 {item.tag && (
-                  <div className="absolute bottom-2.5 left-2.5 rounded-full bg-amber-500 text-neutral-950 px-2.5 py-0.5 text-[9px] font-black shadow-md">
+                  <div className="absolute bottom-2.5 left-2.5 z-10 rounded-full bg-amber-500 text-neutral-950 px-2.5 py-0.5 text-[9px] font-black shadow-md">
                     {item.tag}
                   </div>
                 )}
 
                 {/* Selected Checkmark Badge */}
                 {isSelected && (
-                  <div className="absolute bottom-2.5 right-2.5 flex h-7 w-7 items-center justify-center rounded-full bg-amber-400 text-neutral-950 font-black text-xs shadow-xl animate-pulse">
+                  <div className="absolute bottom-2.5 right-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-amber-400 text-neutral-950 font-black text-xs shadow-xl">
                     ✓
                   </div>
                 )}

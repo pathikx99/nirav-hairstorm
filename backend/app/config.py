@@ -22,8 +22,10 @@ class Settings(BaseSettings):
     VERSION: str = "1.0.0"
     DEBUG: bool = False
 
-    # ── Database ─────────────────────────────────────────────────────
-    # Default to local zero-config SQLite; PostgreSQL can be configured via environment
+    # ── Database / Catalogue Mode ────────────────────────────────────
+    # Default to in-memory JSON catalogue loading (zero SQLite runtime dependency).
+    # Set USE_JSON_CATALOGUE=false to use DATABASE_URL (PostgreSQL / SQLite).
+    USE_JSON_CATALOGUE: bool = True
     DATABASE_URL: str = "sqlite+aiosqlite:///./data/hairstorm.db"
 
     # ── CORS ─────────────────────────────────────────────────────────

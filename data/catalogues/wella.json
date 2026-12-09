@@ -856,6 +856,28 @@
       }
     },
     {
+      "shade_code": "44/02",
+      "shade_name": "Medium Brown Resistant Cool Cover",
+      "manufacturer_family": "Pure Naturals",
+      "manufacturer_depth": "44",
+      "manufacturer_tone_code": "02",
+      "original_description": "Koleston Perfect ME+ 44/02 Medium Brown Resistant Cool Cover",
+      "market": "IN",
+      "active_status": true,
+      "source_doc_key": "kp_usage_guidelines",
+      "verification_status": "VERIFIED",
+      "uhcr_mapping": {
+        "uhcr_level": 4,
+        "primary_tone": "NATURAL",
+        "secondary_tone": "GREEN",
+        "tone_intensity": "INTENSE",
+        "colour_family": "NATURAL",
+        "mapping_method": "MANUFACTURER_DOCUMENT",
+        "mapping_confidence": 0.98,
+        "verification_status": "VERIFIED"
+      }
+    },
+    {
       "shade_code": "4/00",
       "shade_name": "Medium Brown Natural Natural",
       "manufacturer_family": "Pure Naturals",

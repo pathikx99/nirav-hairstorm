@@ -248,7 +248,7 @@ async def test_wella_brand_expansion_import_and_idempotency(db_session: AsyncSes
         market="IN",
     )
     assert il_res["status"] == "SUCCESS"
-    assert il_res["counts"]["shades"] == 48
+    assert il_res["counts"]["shades"] == 49
     assert il_res["counts"]["product_lines"] == 1
     assert il_res["counts"]["product_rules"] == 2
 

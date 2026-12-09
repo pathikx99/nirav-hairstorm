@@ -79,35 +79,27 @@ async def seed_all() -> None:
                 f"{pr_counts['product_rules']} rules."
             )
 
-        illumina_dir = Path("data/manufacturers/wella_illumina")
-        if illumina_dir.exists():
-            print("  → Importing Wella Illumina Color India...")
-            il_result = await CatalogueImporter.import_from_directory(
-                session=session,
-                directory=illumina_dir,
-                market="IN",
-            )
-            il_counts = il_result["counts"]
-            print(
-                f"    Wella Illumina seeded: {il_counts['shades']} shades, "
-                f"{il_counts['developers']} developers, "
-                f"{il_counts['product_rules']} rules."
-            )
-
-        pure_perfection_dir = Path("data/manufacturers/wella_pure_perfection")
-        if pure_perfection_dir.exists():
-            print("  → Importing Wella Pure Perfection India...")
-            pp_result = await CatalogueImporter.import_from_directory(
-                session=session,
-                directory=pure_perfection_dir,
-                market="IN",
-            )
-            pp_counts = pp_result["counts"]
-            print(
-                f"    Wella Pure Perfection seeded: {pp_counts['shades']} shades, "
-                f"{pp_counts['developers']} developers, "
-                f"{pp_counts['product_rules']} rules."
-            )
+        for folder_name, label in [
+            ("keune", "Keune Haircosmetics India"),
+            ("goldwell", "Goldwell Professional India"),
+            ("matrix", "Matrix Professional India"),
+            ("wella_illumina", "Wella Illumina Color India"),
+            ("wella_pure_perfection", "Wella Pure Perfection India"),
+        ]:
+            b_dir = Path(f"data/manufacturers/{folder_name}")
+            if b_dir.exists():
+                print(f"  → Importing {label}...")
+                res = await CatalogueImporter.import_from_directory(
+                    session=session,
+                    directory=b_dir,
+                    market="IN",
+                )
+                b_counts = res["counts"]
+                print(
+                    f"    {label} seeded: {b_counts['shades']} shades, "
+                    f"{b_counts['developers']} developers, "
+                    f"{b_counts['product_rules']} rules."
+                )
 
     print("✅ All catalogues seeded successfully!")
 

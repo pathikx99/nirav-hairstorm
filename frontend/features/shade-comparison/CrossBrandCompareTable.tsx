@@ -105,17 +105,22 @@ export function CrossBrandCompareTable({
             </span>
           </div>
           <p className="text-xs text-neutral-400 mt-0.5">
-            Ranked by multi-dimensional UHCR distance ($D$). If out of stock, tap &quot;Use This Formula&quot; to switch brands instantly.
+            Ranked by multi-dimensional UHCR distance (<span className="font-mono text-neutral-300">D</span>). If out of stock, tap &quot;Use Formula&quot; to switch brands instantly.
           </p>
         </div>
 
-        <span className="rounded-xl bg-neutral-900 border border-neutral-800 px-3 py-1 text-[11px] font-mono text-neutral-400">
+        <span className="rounded-xl bg-neutral-900 border border-neutral-800 px-3 py-1 text-[11px] font-mono text-neutral-300">
           UHCR Standard v1.0
         </span>
       </div>
 
       {/* Desktop & Tablet Table View */}
-      <div className="overflow-x-auto">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Top 10 Cross-Brand Matches & Substitution Mixtures"
+        className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-b-3xl"
+      >
         <table className="w-full text-left text-xs text-neutral-300">
           <thead className="border-b border-neutral-800 bg-neutral-950 text-[11px] uppercase tracking-wider text-neutral-400 font-mono">
             <tr>
@@ -186,8 +191,8 @@ export function CrossBrandCompareTable({
                       <span>🎯</span>
                       <span>{accStyle.label}</span>
                     </span>
-                    <span className="block text-[10px] text-neutral-500 mt-1 font-mono">
-                      $D = {c.composite_distance.toFixed(3)}$
+                    <span className="block text-[10px] text-neutral-400 mt-1 font-mono">
+                      D = {c.composite_distance.toFixed(3)}
                     </span>
                   </td>
 

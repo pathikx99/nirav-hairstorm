@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ProcessMode, TargetColourInput } from "../../types/formulation";
+import { ApplicationTechnique, ProcessMode, TargetColourInput } from "../../types/formulation";
 import { Manufacturer } from "../../types/manufacturer";
 import { ToneFamily, ToneIntensity, UniversalLevel } from "../../types/uhcr";
 import { HairAssessmentInput } from "../../types/assessment";
@@ -13,7 +13,7 @@ import { ModeSelector } from "../../features/colour-selection/ModeSelector";
 import { VisualLookbook } from "../../components/visual/VisualLookbook";
 import { HairColourWheel } from "../../components/visual/HairColourWheel";
 import { ColourAchievementSteps } from "../../components/visual/ColourAchievementSteps";
-import { HairStrandMacroStudio } from "../../components/visual/HairStrandMacroStudio";
+import { AvatarZone, ThreePanelColourView } from "../../components/visual/ThreePanelColourView";
 import {
   computeHairColorimetry,
   applyMetamerism,
@@ -30,6 +30,8 @@ export default function TargetColourPage() {
     mode: appMode,
     lightingMode,
     setLightingMode,
+    activeTechnique,
+    setActiveTechnique,
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<SelectionTab>(() => {
@@ -40,6 +42,10 @@ export default function TargetColourPage() {
   const [primaryTone, setPrimaryTone] = useState<ToneFamily>("COPPER");
   const [secondaryTone, setSecondaryTone] = useState<ToneFamily | null>("GOLD");
   const [toneIntensity, setToneIntensity] = useState<ToneIntensity>("STANDARD");
+  const [selectedTechnique, setSelectedTechnique] = useState<ApplicationTechnique>(
+    activeTechnique || "ALL_OVER"
+  );
+  const [avatarSelectedZone, setAvatarSelectedZone] = useState<AvatarZone | null>(null);
   const [processMode, setProcessMode] = useState<ProcessMode>("PREFERRED_MANUFACTURER");
   const [manufacturers, setManufacturers] = useState<Manufacturer[]>([]);
   const [selectedManufacturerId, setSelectedManufacturerId] = useState<string>(
@@ -64,6 +70,8 @@ export default function TargetColourPage() {
       }
       const savedMode = localStorage.getItem("nh_process_mode");
       if (savedMode) setProcessMode(savedMode as ProcessMode);
+      const savedTech = localStorage.getItem("nh_active_technique") as ApplicationTechnique | null;
+      if (savedTech) setSelectedTechnique(savedTech);
       const savedMfg = localStorage.getItem("nh_manufacturer_id");
       if (savedMfg && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(savedMfg)) {
         setSelectedManufacturerId(savedMfg);
@@ -140,10 +148,11 @@ export default function TargetColourPage() {
     };
 
     try {
+      setActiveTechnique(selectedTechnique);
       localStorage.setItem("nh_target_colour", JSON.stringify(target));
       localStorage.setItem("nh_process_mode", processMode);
       localStorage.setItem("nh_manufacturer_id", selectedManufacturerId);
-      localStorage.setItem("nh_active_technique", "ALL_OVER");
+      localStorage.setItem("nh_active_technique", selectedTechnique);
       localStorage.setItem("nh_lighting_mode", lightingMode);
       localStorage.removeItem("nh_custom_roots");
       localStorage.removeItem("nh_custom_mid");
@@ -274,10 +283,10 @@ export default function TargetColourPage() {
             Step 2 of 3 • Choose Target Look
           </span>
           <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2">
-            <span>🎨</span> Choose Desired Color
+            <span>🎨</span> Step 2: Pick Desired Colour
           </h1>
           <p className="text-xs text-neutral-400 mt-0.5">
-            Select via Colour Wheel or 40+ Salon Lookbook • Steps to achieve calculated automatically
+            Tap any look from the wheel or 40+ swatches — we calculate the exact formula next.
           </p>
         </div>
       </div>
@@ -348,7 +357,16 @@ export default function TargetColourPage() {
                 }}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-black bg-neutral-950 hover:bg-neutral-800 text-neutral-300 border border-neutral-800 hover:border-neutral-700 transition-all active:scale-95 cursor-pointer"
               >
-                <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                <span
+                  className="h-2 w-2 rounded-full shrink-0"
+                  style={{
+                    backgroundColor: computeHairColorimetry(
+                      item.level,
+                      item.primaryTone,
+                      item.secondaryTone
+                    ).baseHex,
+                  }}
+                />
                 <span>{item.name}</span>
               </button>
             ))}
@@ -356,105 +374,175 @@ export default function TargetColourPage() {
         </div>
       </div>
 
-      {/* View Selector Tabs (Colour Wheel vs Lookbook vs Chemist Sliders vs Roadmap Steps) */}
-      <div className="flex items-center gap-2 border-b border-neutral-800 pb-2.5 overflow-x-auto">
-        <button
-          type="button"
-          onClick={() => setActiveTab("WHEEL")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-black transition-all cursor-pointer ${
-            activeTab === "WHEEL"
-              ? "bg-amber-500 text-neutral-950 shadow-md scale-[1.02]"
-              : "bg-neutral-900 border border-neutral-800 text-neutral-300 hover:bg-neutral-800"
-          }`}
-        >
-          <span>🎡</span>
-          <span>Colour Wheel</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("LOOKBOOK")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-black transition-all cursor-pointer ${
-            activeTab === "LOOKBOOK"
-              ? "bg-amber-500 text-neutral-950 shadow-md scale-[1.02]"
-              : "bg-neutral-900 border border-neutral-800 text-neutral-300 hover:bg-neutral-800"
-          }`}
-        >
-          <span>🎨</span>
-          <span>40+ Shades Catalog</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("SLIDERS")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-black transition-all cursor-pointer ${
-            activeTab === "SLIDERS"
-              ? "bg-amber-500 text-neutral-950 shadow-md scale-[1.02]"
-              : "bg-neutral-900 border border-neutral-800 text-neutral-300 hover:bg-neutral-800"
-          }`}
-        >
-          <span>🔬</span>
-          <span>Level & Tone Matrix</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("STEPS")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-2xl text-xs font-black transition-all cursor-pointer ${
-            activeTab === "STEPS"
-              ? "bg-amber-500 text-neutral-950 shadow-md scale-[1.02]"
-              : "bg-neutral-900 border border-neutral-800 text-neutral-300 hover:bg-neutral-800"
-          }`}
-        >
-          <span>📋</span>
-          <span>Chemical Roadmap & Steps</span>
-        </button>
+      {/* View Selector Tabs */}
+      <div
+        role="tablist"
+        aria-label="Colour Selection Views"
+        className="flex items-center gap-2 border-b border-neutral-800 pb-2 overflow-x-auto"
+      >
+        {[
+          { id: "WHEEL" as const, icon: "🎡", label: "Colour Wheel" },
+          { id: "LOOKBOOK" as const, icon: "🎨", label: "40+ Shade Lookbook" },
+          { id: "SLIDERS" as const, icon: "🎚️", label: "Custom Level & Tone" },
+          { id: "STEPS" as const, icon: "📋", label: "How We Get There" },
+        ].map((tab) => {
+          const isSelected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              onClick={() => setActiveTab(tab.id)}
+              className={`shrink-0 flex items-center gap-2 px-4 py-2 rounded-t-xl text-xs font-black transition-colors cursor-pointer border-b-2 ${
+                isSelected
+                  ? "bg-amber-500/15 text-amber-300 border-amber-400"
+                  : "bg-neutral-900/70 border-transparent text-neutral-300 hover:bg-neutral-800 hover:text-white"
+              }`}
+            >
+              <span>{tab.icon}</span>
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Main Dual-View: Target Hair Strand Studio (Left) + Interactive Selector / Steps (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Hair Strand Studio & Brand Selector (5 cols) */}
-        <div className="lg:col-span-5 space-y-3 lg:sticky lg:top-16">
-          <HairStrandMacroStudio
-            level={level}
-            primaryTone={primaryTone}
-            secondaryTone={secondaryTone}
-            intensity={toneIntensity}
-            technique="ALL_OVER"
+      {/* 3-Panel Colour Studio (Avatar + Hair Macro View + Colour Palette) */}
+      {(() => {
+        const rootSrcLevel = (assessmentData?.roots?.observed_level || Math.max(1, level - 2)) as UniversalLevel;
+        const rootSrcTone = (assessmentData?.roots?.observed_undertone as ToneFamily) || "NATURAL";
+        const midSrcLevel = (assessmentData?.mid_lengths?.observed_level || level) as UniversalLevel;
+        const midSrcTone = (assessmentData?.mid_lengths?.observed_undertone as ToneFamily) || primaryTone;
+        const endSrcLevel = (assessmentData?.ends?.observed_level || level) as UniversalLevel;
+        const endSrcTone = (assessmentData?.ends?.observed_undertone as ToneFamily) || primaryTone;
+
+        const targetSpec = {
+          level,
+          primaryTone,
+          secondaryTone,
+          intensity: toneIntensity,
+        };
+        const shadowRootLvl = Math.max(1, Math.min(rootSrcLevel, level - 2)) as UniversalLevel;
+        const midMeltLvl = Math.max(1, Math.min(level, Math.round((shadowRootLvl + level) / 2))) as UniversalLevel;
+
+        const zones =
+          selectedTechnique === "ROOT_TOUCH_UP"
+            ? {
+                ROOTS: targetSpec,
+                MID_LENGTHS: { level: midSrcLevel, primaryTone: midSrcTone, secondaryTone: null },
+                ENDS: { level: endSrcLevel, primaryTone: endSrcTone, secondaryTone: null },
+              }
+            : selectedTechnique === "SHADOW_ROOT" || selectedTechnique === "COLOR_MELT"
+            ? {
+                ROOTS: { level: shadowRootLvl, primaryTone: "NATURAL" as ToneFamily, secondaryTone: null },
+                MID_LENGTHS: { level: midMeltLvl, primaryTone, secondaryTone, intensity: toneIntensity },
+                ENDS: targetSpec,
+              }
+            : selectedTechnique === "BALAYAGE"
+            ? {
+                ROOTS: { level: rootSrcLevel, primaryTone: rootSrcTone, secondaryTone: null },
+                MID_LENGTHS: { level: Math.max(rootSrcLevel, Math.round((rootSrcLevel + level) / 2)) as UniversalLevel, primaryTone, secondaryTone, intensity: toneIntensity },
+                ENDS: targetSpec,
+              }
+            : {
+                ROOTS: targetSpec,
+                MID_LENGTHS: targetSpec,
+                ENDS: targetSpec,
+              };
+
+        return (
+          <ThreePanelColourView
+            zones={zones}
+            selectedZone={avatarSelectedZone}
+            onSelectZone={setAvatarSelectedZone}
             lightingMode={lightingMode}
             onLightingModeChange={setLightingMode}
-            customColor={globalBaseColor}
-            zoneLabel={targetShade.name}
+            technique={selectedTechnique}
+            onSelectPaletteColor={(lvl, pTone, sTone) => {
+              setLevel(lvl);
+              setPrimaryTone(pTone);
+              setSecondaryTone(sTone);
+            }}
             showLightingComparison={false}
-            className="w-full"
           />
+        );
+      })()}
 
-          {/* Compact Salon Brand Selector directly underneath preview */}
-          <div className="rounded-2xl border border-neutral-800 bg-neutral-900/70 p-3 flex items-center justify-between gap-2 shadow-sm">
-            <span className="text-xs font-bold text-neutral-300 uppercase tracking-wider flex items-center gap-1.5 shrink-0">
-              <span>🏷️</span> Brand:
+      {/* Step 2 Service Technique & Brand Picker Strip */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-7 rounded-2xl border border-neutral-800 bg-neutral-900/70 p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black text-white flex items-center gap-1.5">
+              <span>🪄</span> Application Technique
             </span>
-            <div className="flex flex-wrap gap-1.5 justify-end">
-              {manufacturers.map((m) => (
+            <span className="text-[11px] text-neutral-400">
+              Changes how colour is mixed &amp; applied
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Application Technique">
+            {[
+              { id: "ALL_OVER" as ApplicationTechnique, icon: "✨", label: "Full Head" },
+              { id: "ROOT_TOUCH_UP" as ApplicationTechnique, icon: "🌱", label: "Roots Touch-Up" },
+              { id: "SHADOW_ROOT" as ApplicationTechnique, icon: "🌑", label: "Root Shadow" },
+              { id: "COLOR_MELT" as ApplicationTechnique, icon: "🌊", label: "Colour Melt" },
+              { id: "GLOSS_TONING" as ApplicationTechnique, icon: "💎", label: "Gloss / Toner" },
+              { id: "BALAYAGE" as ApplicationTechnique, icon: "☀️", label: "Balayage" },
+            ].map((t) => {
+              const active = selectedTechnique === t.id;
+              return (
                 <button
-                  key={m.id}
+                  key={t.id}
                   type="button"
-                  onClick={() => setSelectedManufacturerId(m.id)}
-                  className={`px-3 py-1 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                    selectedManufacturerId === m.id
-                      ? "bg-amber-500 text-neutral-950 shadow-md ring-1 ring-amber-400"
-                      : "bg-neutral-800 text-neutral-400 hover:text-white"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setSelectedTechnique(t.id);
+                    setActiveTechnique(t.id);
+                  }}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer border ${
+                    active
+                      ? "bg-amber-400 text-neutral-950 border-amber-300 shadow-sm"
+                      : "bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600 hover:text-white"
                   }`}
                 >
-                  {m.name.split(" ")[0]}
+                  <span>{t.icon}</span>
+                  <span>{t.label}</span>
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* Right Column: Active Interactive Selector (7 cols) */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className="lg:col-span-5 rounded-2xl border border-neutral-800 bg-neutral-900/70 p-3.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-black text-white flex items-center gap-1.5">
+              <span>🏷️</span> Salon Brand ({manufacturers.length})
+            </span>
+            <span className="text-[11px] text-neutral-400">
+              All alternatives shown on Step 3
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {manufacturers.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setSelectedManufacturerId(m.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                  selectedManufacturerId === m.id
+                    ? "bg-amber-500 text-neutral-950 shadow-md ring-1 ring-amber-400"
+                    : "bg-neutral-950 border border-neutral-800 text-neutral-300 hover:text-white hover:border-neutral-600"
+                }`}
+              >
+                {m.name.split(" ")[0]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Interactive Shade Picker Workspace */}
+      <div className="space-y-4">
           {activeTab === "WHEEL" && (
             <div className="space-y-4">
               <HairColourWheel
@@ -507,7 +595,6 @@ export default function TargetColourPage() {
               />
             </div>
           )}
-        </div>
       </div>
 
       {/* Inline Bottom Action Controls */}

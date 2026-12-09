@@ -8,11 +8,14 @@ FormulationEngine, and formats standardized responses.
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from backend.app.catalogue.store import JsonCatalogueStore
 from backend.app.formulation.engine import FormulationEngine
 from backend.app.formulation.enums import (
     FormulationResultStatusEnum,
@@ -48,7 +51,7 @@ class FormulationService:
     async def evaluate_formulation(
         cls,
         request: FormulationEvaluateRequest,
-        db: AsyncSession,
+        db: JsonCatalogueStore | AsyncSession,
     ) -> FormulationResultResponse:
         """
         Evaluates a formulation request.
@@ -67,17 +70,29 @@ class FormulationService:
         # -------------------------------------------------------------------
         if request.mode == ProcessModeEnum.PREFERRED_MANUFACTURER:
             mfg_id = request.manufacturer_id
-            mfg: Manufacturer | None = None
-            if mfg_id is not None:
-                mfg = await db.get(Manufacturer, mfg_id)
+            mfg: Any = None
+            if isinstance(db, JsonCatalogueStore):
+                if mfg_id is not None:
+                    mfg = db.get_manufacturer(mfg_id)
+                if mfg is None:
+                    mfg = next(
+                        (
+                            m
+                            for m in db.manufacturers.values()
+                            if m.status == ManufacturerStatusEnum.ACTIVE.value
+                        ),
+                        None,
+                    )
+            else:
+                if mfg_id is not None:
+                    mfg = await db.get(Manufacturer, mfg_id)
 
-            if mfg is None:
-                # Resilient fallback: select first active manufacturer
-                stmt = select(Manufacturer).where(
-                    Manufacturer.status == ManufacturerStatusEnum.ACTIVE
-                )
-                res = await db.execute(stmt)
-                mfg = res.scalars().first()
+                if mfg is None:
+                    stmt = select(Manufacturer).where(
+                        Manufacturer.status == ManufacturerStatusEnum.ACTIVE
+                    )
+                    res = await db.execute(stmt)
+                    mfg = res.scalars().first()
 
             if mfg is None:
                 raise HTTPException(
@@ -98,15 +113,22 @@ class FormulationService:
         # Mode 2: Cross-Brand Comparison
         # -------------------------------------------------------------------
         elif request.mode == ProcessModeEnum.CROSS_BRAND_COMPARISON:
-            # Query all target manufacturers or all active manufacturers
-            mfg_stmt = select(Manufacturer).where(
-                Manufacturer.status == ManufacturerStatusEnum.ACTIVE
-            )
-            if request.manufacturer_ids:
-                mfg_stmt = mfg_stmt.where(Manufacturer.id.in_(request.manufacturer_ids))
+            if isinstance(db, JsonCatalogueStore):
+                manufacturers = [
+                    m
+                    for m in db.manufacturers.values()
+                    if m.status == ManufacturerStatusEnum.ACTIVE.value
+                    and (not request.manufacturer_ids or m.id in request.manufacturer_ids)
+                ]
+            else:
+                mfg_stmt = select(Manufacturer).where(
+                    Manufacturer.status == ManufacturerStatusEnum.ACTIVE
+                )
+                if request.manufacturer_ids:
+                    mfg_stmt = mfg_stmt.where(Manufacturer.id.in_(request.manufacturer_ids))
 
-            mfg_res = await db.execute(mfg_stmt)
-            manufacturers = list(mfg_res.scalars().all())
+                mfg_res = await db.execute(mfg_stmt)
+                manufacturers = list(mfg_res.scalars().all())
 
             if not manufacturers:
                 raise HTTPException(
@@ -147,12 +169,48 @@ class FormulationService:
         cls,
         assessment: HairAssessmentInput,
         target: TargetColourInput,
-        manufacturer: Manufacturer,
+        manufacturer: Any,
         market: str,
-        db: AsyncSession,
+        db: JsonCatalogueStore | AsyncSession,
         technique: str | None = None,
     ) -> FormulationResultResponse:
-        """Loads manufacturer records from the database and runs FormulationEngine."""
+        """Loads manufacturer records from JSON store or database and runs FormulationEngine."""
+        if isinstance(db, JsonCatalogueStore):
+            catalogue_version = db.get_catalogue_version(manufacturer.id, market)
+            if catalogue_version is None:
+                return FormulationResultResponse(
+                    status=FormulationResultStatusEnum.BLOCKED,
+                    market=market,
+                    manufacturer_id=manufacturer.id,
+                    manufacturer_name=manufacturer.name,
+                    catalogue_version_id=None,
+                    assessment_id=assessment.assessment_id,
+                    target_colour_id=target.target_colour_id,
+                    service_classification=ServiceClassificationEnum.INSUFFICIENT_INFORMATION,
+                    stages=[],
+                    regions=[],
+                    safety_checks=[],
+                    warnings=[
+                        f"No verified or published catalogue found for {manufacturer.name} in market {market}."
+                    ],
+                    missing_information=["CatalogueVersion"],
+                )
+            product_lines = db.list_product_lines(manufacturer.id, market=market)
+            shades = db.get_manufacturer_shades(manufacturer.id, market=market)
+            developers = db.list_developers(manufacturer_id=manufacturer.id, market=market)
+            rules = db.get_manufacturer_rules(manufacturer.id, market=market)
+            return FormulationEngine.evaluate(
+                assessment=assessment,
+                target=target,
+                manufacturer=manufacturer,
+                product_lines=product_lines,
+                shades=shades,
+                developers=developers,
+                rules=rules,
+                catalogue_version=catalogue_version,
+                technique=technique,
+            )
+
         # 1. Fetch published catalogue version
         cat_stmt = (
             select(CatalogueVersion)

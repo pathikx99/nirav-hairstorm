@@ -39,18 +39,18 @@ const UNDERTONE_NAMES: Record<UniversalLevel, string> = {
   10: "Extra Pale Yellow",
 };
 
-// Calibrated realistic hair strand gradients matching real hair swatch depths (Levels 1-10)
+// Calibrated realistic hair strand gradients matching real spectrophotometer swatch depths (Levels 1-10)
 const HAIR_STRAND_GRADIENTS: Record<UniversalLevel, string> = {
-  1: "linear-gradient(135deg, #090807 0%, #141210 35%, #24201c 55%, #090807 100%)",
-  2: "linear-gradient(135deg, #100d0b 0%, #1e1915 35%, #322a23 55%, #100d0b 100%)",
-  3: "linear-gradient(135deg, #18120f 0%, #2c221e 35%, #44362e 55%, #18120f 100%)",
-  4: "linear-gradient(135deg, #221812 0%, #3d2d24 35%, #5c4638 55%, #22180d 100%)",
-  5: "linear-gradient(135deg, #30211a 0%, #543d32 35%, #7a5c4a 55%, #30211a 100%)",
-  6: "linear-gradient(135deg, #463224 0%, #755742 35%, #9e7a5e 55%, #463224 100%)",
-  7: "linear-gradient(135deg, #644c36 0%, #9e7b5c 35%, #c6a07a 55%, #644c36 100%)",
-  8: "linear-gradient(135deg, #886c4c 0%, #c4a47c 35%, #e4c69e 55%, #886c4c 100%)",
-  9: "linear-gradient(135deg, #aa8c66 0%, #e2c39a 35%, #f8e0be 55%, #aa8c66 100%)",
-  10: "linear-gradient(135deg, #c4ac8e 0%, #f3dec2 35%, #fff4e1 55%, #c4ac8e 100%)",
+  1: "linear-gradient(135deg, #121110 0%, #211f1e 35%, #33302f 55%, #121110 100%)",
+  2: "linear-gradient(135deg, #1b1816 0%, #302b28 35%, #453e3a 55%, #1b1816 100%)",
+  3: "linear-gradient(135deg, #231d19 0%, #3e342d 35%, #584a40 55%, #231d19 100%)",
+  4: "linear-gradient(135deg, #2e241c 0%, #503f32 35%, #705947 55%, #2e241c 100%)",
+  5: "linear-gradient(135deg, #3b2c20 0%, #654d39 35%, #8c6b50 55%, #3b2c20 100%)",
+  6: "linear-gradient(135deg, #493726 0%, #7c5f43 35%, #a6805c 55%, #493726 100%)",
+  7: "linear-gradient(135deg, #5b4731 0%, #967652 35%, #c19a6e 55%, #5b4731 100%)",
+  8: "linear-gradient(135deg, #735c3e 0%, #b49265 35%, #deb782 55%, #735c3e 100%)",
+  9: "linear-gradient(135deg, #8b7657 0%, #cdb086 35%, #f2d3a5 55%, #8b7657 100%)",
+  10: "linear-gradient(135deg, #a49377 0%, #ddc9a7 35%, #fff0d2 55%, #a49377 100%)",
 };
 
 // Bleached / Pre-lightened Raw Underlying Warm Undertones (Levels 1-10)

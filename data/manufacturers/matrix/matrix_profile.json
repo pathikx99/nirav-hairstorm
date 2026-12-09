@@ -1,0 +1,38 @@
+{
+  "manufacturer": {
+    "name": "Matrix Professional",
+    "slug": "matrix-india",
+    "country_of_origin": "USA",
+    "supported_markets": {
+      "IN": true
+    },
+    "website": "https://www.matrix.com",
+    "status": "ACTIVE"
+  },
+  "catalogue_version": {
+    "market": "IN",
+    "version": "1.0",
+    "status": "PUBLISHED"
+  },
+  "product_line": {
+    "name": "SoColor Pre-Bonded",
+    "service_type": "PERMANENT_COLOUR"
+  },
+  "product": {
+    "name": "Matrix SoColor Pre-Bonded Permanent",
+    "code": "MATRIX-SOCOLOR"
+  },
+  "source_documents": [
+    {
+      "key": "matrix_socolor_guide",
+      "title": "Matrix SoColor Pre-Bonded Shade Chart & Mixing Guide",
+      "publisher": "L'Or\u00e9al / Matrix Professional",
+      "document_type": "SHADE_CHART",
+      "market": "IN",
+      "language": "en",
+      "document_version": "1.0",
+      "permission_status": "GRANTED",
+      "verification_status": "VERIFIED"
+    }
+  ]
+}

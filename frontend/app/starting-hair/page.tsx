@@ -9,7 +9,7 @@ import {
 } from "../../types/assessment";
 import { ToneFamily, UniversalLevel } from "../../types/uhcr";
 import { useApp } from "../../context/AppContext";
-import { HairStrandMacroStudio } from "../../components/visual/HairStrandMacroStudio";
+import { AvatarZone, ThreePanelColourView } from "../../components/visual/ThreePanelColourView";
 import { RealisticHairSwatch } from "../../components/visual/RealisticHairSwatch";
 import { VisualGreySelector } from "../../components/visual/VisualGreySelector";
 import { VisualSafetyChecklist } from "../../components/visual/VisualSafetyChecklist";
@@ -24,6 +24,7 @@ export default function StartingHairPage() {
   } = useApp();
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
   const [activeZone, setActiveZone] = useState<"ROOTS" | "MID_LENGTHS" | "ENDS">("ROOTS");
+  const [avatarSelectedZone, setAvatarSelectedZone] = useState<AvatarZone | null>(null);
   const [safetyExpanded, setSafetyExpanded] = useState(false);
 
   const [roots, setRoots] = useState<HairRegionInput>({
@@ -199,10 +200,10 @@ export default function StartingHairPage() {
             Step 1 of 3 • Hair Assessment
           </span>
           <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2">
-            <span>👤</span> Customer Hair Check
+            <span>👤</span> Step 1: Check Client&apos;s Hair
           </h1>
           <p className="text-xs text-neutral-400 mt-0.5">
-            Select hair zone to adjust level & undertone • Use camera auto-scan if desired
+            Pick their current shade, grey %, and whether hair was bleached or dyed before.
           </p>
         </div>
 
@@ -234,131 +235,155 @@ export default function StartingHairPage() {
 
 
 
-        {/* Dual-Column Interactive Strand Studio + Zone Swatch Picker */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Column 1: Hair Strand Macro Studio (5 cols) */}
-          <div className="lg:col-span-5 space-y-3 lg:sticky lg:top-20">
-            <HairStrandMacroStudio
-              level={currentRegion.observed_level || 5}
-              primaryTone={(currentRegion.observed_undertone as ToneFamily) || "NATURAL"}
-              greyPercentage={currentRegion.grey_percentage || 0}
-              isBleached={currentRegion.is_bleached}
-              lightingMode={lightingMode}
-              onLightingModeChange={setLightingMode}
-              zoneLabel={activeZone === "ROOTS" ? "Zone 1: Roots" : activeZone === "MID_LENGTHS" ? "Zone 2: Mid-Lengths" : "Zone 3: Ends"}
-              showLightingComparison={false}
-              className="w-full"
-            />
-          </div>
+        {/* 3-Panel Colour View (Avatar + Hair Macro View + Colour Palette) */}
+        <ThreePanelColourView
+          zones={{
+            ROOTS: {
+              level: (roots.observed_level || 1) as UniversalLevel,
+              primaryTone: (roots.observed_undertone as ToneFamily) || "NATURAL",
+              greyPercentage: roots.grey_percentage || 0,
+              isBleached: roots.is_bleached,
+            },
+            MID_LENGTHS: {
+              level: (midLengths.observed_level || 1) as UniversalLevel,
+              primaryTone: (midLengths.observed_undertone as ToneFamily) || "NATURAL",
+              greyPercentage: midLengths.grey_percentage || 0,
+              isBleached: midLengths.is_bleached,
+            },
+            ENDS: {
+              level: (ends.observed_level || 1) as UniversalLevel,
+              primaryTone: (ends.observed_undertone as ToneFamily) || "NATURAL",
+              greyPercentage: ends.grey_percentage || 0,
+              isBleached: ends.is_bleached,
+            },
+          }}
+          selectedZone={avatarSelectedZone}
+          onSelectZone={(z) => {
+            setAvatarSelectedZone(z);
+            if (z) setActiveZone(z);
+          }}
+          lightingMode={lightingMode}
+          onLightingModeChange={setLightingMode}
+          onSelectPaletteColor={(lvl, pTone, _sTone, targetZone) => {
+            if (syncAllZones) {
+              setRoots((prev) => ({ ...prev, observed_level: lvl, observed_undertone: pTone }));
+              setMidLengths((prev) => ({ ...prev, observed_level: lvl, observed_undertone: pTone }));
+              setEnds((prev) => ({ ...prev, observed_level: lvl, observed_undertone: pTone }));
+            } else if (targetZone === "ROOTS") {
+              setRoots((prev) => ({ ...prev, observed_level: lvl, observed_undertone: pTone }));
+            } else if (targetZone === "MID_LENGTHS") {
+              setMidLengths((prev) => ({ ...prev, observed_level: lvl, observed_undertone: pTone }));
+            } else {
+              setEnds((prev) => ({ ...prev, observed_level: lvl, observed_undertone: pTone }));
+            }
+          }}
+          showLightingComparison={false}
+        />
 
-          {/* Column 2: Swatch & Detail Picker for Active Zone (7 cols) */}
-          <div className="lg:col-span-7 rounded-3xl border border-neutral-800 bg-neutral-900/70 p-6 shadow-xl space-y-6">
+        {/* Zone Level, Grey & Condition Picker */}
+        <div className="space-y-6">
+          <div className="rounded-3xl border border-neutral-800 bg-neutral-900/70 p-6 shadow-xl space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-800 pb-3">
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-amber-400 uppercase tracking-wider block">
-                    Editing Selected Zone
-                  </span>
-                  {!syncAllZones ? (
-                    <span className="text-[10px] font-black text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/30">
-                      Independent Zone (This Zone Only)
-                    </span>
-                  ) : (
-                    <span className="text-[10px] font-black text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/30">
-                      Uniform Linked (All Zones)
-                    </span>
-                  )}
-                </div>
-                <h2 className="text-lg font-black text-white">
-                  {activeZone === "ROOTS" && "1. Roots / Scalp Regrowth"}
-                  {activeZone === "MID_LENGTHS" && "2. Mid-Lengths"}
-                  {activeZone === "ENDS" && "3. Hair Ends / Tips"}
+                <h2 className="text-base sm:text-lg font-black text-white">
+                  {syncAllZones
+                    ? "All Hair (Uniform Colour)"
+                    : activeZone === "ROOTS"
+                    ? "1. Roots / Regrowth"
+                    : activeZone === "MID_LENGTHS"
+                    ? "2. Mid-Lengths"
+                    : "3. Ends / Tips"}
                 </h2>
+                <p className="text-[11px] text-neutral-400">
+                  {syncAllZones
+                    ? "Changes apply to roots, mids & ends together."
+                    : "Adjust each section separately for regrowth, bands, or bleached ends."}
+                </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleApplyToAllZones}
-                  className="px-3 py-1.5 rounded-xl text-xs font-black bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 flex items-center gap-1.5 active:scale-95 transition-all"
-                  title="Apply current level across all 3 zones"
-                >
-                  <span>🔄</span>
-                  <span>Apply to All 3 Zones</span>
-                </button>
-
+              <div className="flex items-center gap-1 rounded-xl bg-neutral-950 p-1 border border-neutral-800 shrink-0 self-start sm:self-auto">
                 <button
                   type="button"
                   onClick={() => {
-                                        setSyncAllZones(!syncAllZones);
-                                      }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all ${
+                    setSyncAllZones(true);
+                    handleApplyToAllZones();
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
                     syncAllZones
-                      ? "bg-amber-500 text-neutral-950 shadow-md ring-1 ring-amber-400"
-                      : "bg-neutral-900 text-neutral-400 hover:text-neutral-200 border border-neutral-800"
+                      ? "bg-amber-500 text-neutral-950 shadow-sm"
+                      : "text-neutral-400 hover:text-white"
                   }`}
-                  title="Toggle permanent uniform link across zones"
                 >
-                  <span>{syncAllZones ? "🔗" : "✂️"}</span>
-                  <span>{syncAllZones ? "Uniform Linked" : "Separate Zones"}</span>
+                  🔗 Same All Over
                 </button>
-
-                
+                <button
+                  type="button"
+                  onClick={() => setSyncAllZones(false)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                    !syncAllZones
+                      ? "bg-amber-500 text-neutral-950 shadow-sm"
+                      : "text-neutral-400 hover:text-white"
+                  }`}
+                >
+                  ✂️ Roots / Mids / Ends
+                </button>
               </div>
             </div>
 
-            {/* Zone Selector Tabs (Roots / Mid-Lengths / Ends) */}
-            <div className="flex items-center gap-2 p-1.5 bg-neutral-950/80 rounded-2xl border border-neutral-800/80">
-              <button
-                type="button"
-                onClick={() => setActiveZone("ROOTS")}
-                className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  activeZone === "ROOTS"
-                    ? "bg-amber-500 text-neutral-950 shadow-md shadow-amber-500/20"
-                    : "text-neutral-400 hover:text-white hover:bg-neutral-900"
-                }`}
-              >
-                <span>🌱</span>
-                <span>Zone 1: Roots</span>
-                <span className="text-[10px] opacity-80 font-mono">L{roots.observed_level}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveZone("MID_LENGTHS")}
-                className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  activeZone === "MID_LENGTHS"
-                    ? "bg-amber-500 text-neutral-950 shadow-md shadow-amber-500/20"
-                    : "text-neutral-400 hover:text-white hover:bg-neutral-900"
-                }`}
-              >
-                <span>〰️</span>
-                <span>Zone 2: Mid-Lengths</span>
-                <span className="text-[10px] opacity-80 font-mono">L{midLengths.observed_level}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveZone("ENDS")}
-                className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                  activeZone === "ENDS"
-                    ? "bg-amber-500 text-neutral-950 shadow-md shadow-amber-500/20"
-                    : "text-neutral-400 hover:text-white hover:bg-neutral-900"
-                }`}
-              >
-                <span>✨</span>
-                <span>Zone 3: Ends</span>
-                <span className="text-[10px] opacity-80 font-mono">L{ends.observed_level}</span>
-              </button>
-            </div>
+            {/* Zone Selector Tabs (shown when customizing separate zones) */}
+            {!syncAllZones && (
+              <div className="flex items-center gap-2 p-1.5 bg-neutral-950/80 rounded-2xl border border-neutral-800/80">
+                <button
+                  type="button"
+                  onClick={() => setActiveZone("ROOTS")}
+                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    activeZone === "ROOTS"
+                      ? "bg-amber-500 text-neutral-950 shadow-md shadow-amber-500/20"
+                      : "text-neutral-400 hover:text-white hover:bg-neutral-900"
+                  }`}
+                >
+                  <span>🌱</span>
+                  <span>Roots</span>
+                  <span className="text-[10px] opacity-80 font-mono">L{roots.observed_level}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveZone("MID_LENGTHS")}
+                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    activeZone === "MID_LENGTHS"
+                      ? "bg-amber-500 text-neutral-950 shadow-md shadow-amber-500/20"
+                      : "text-neutral-400 hover:text-white hover:bg-neutral-900"
+                  }`}
+                >
+                  <span>〰️</span>
+                  <span>Mids</span>
+                  <span className="text-[10px] opacity-80 font-mono">L{midLengths.observed_level}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveZone("ENDS")}
+                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    activeZone === "ENDS"
+                      ? "bg-amber-500 text-neutral-950 shadow-md shadow-amber-500/20"
+                      : "text-neutral-400 hover:text-white hover:bg-neutral-900"
+                  }`}
+                >
+                  <span>✨</span>
+                  <span>Ends</span>
+                  <span className="text-[10px] opacity-80 font-mono">L{ends.observed_level}</span>
+                </button>
+              </div>
+            )}
 
             {/* Realistic Hair Swatches (Levels 1 to 10) */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-neutral-300 block">
-                  Hair Depth Level (Select Depth Level 1–10):
+                  1. Current Hair Colour (1 Black → 10 Platinum):
                 </label>
                 {currentRegion.is_bleached && (
                   <span className="text-[10px] font-mono font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/30">
-                    ⚡ Showing Raw Exposed Undertones
+                    ⚡ Bleached base
                   </span>
                 )}
               </div>
@@ -417,7 +442,7 @@ export default function StartingHairPage() {
                   )}
                 </div>
                 <span className="text-xs text-neutral-400 block mt-0.5">
-                  If bleached, raw underlying warm undertone pigments are exposed and used in formulation.
+                  Helps adjust toner so hair doesn&apos;t turn brassy or muddy.
                 </span>
               </div>
               <div className="flex gap-2 shrink-0">
@@ -535,7 +560,7 @@ export default function StartingHairPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm sm:text-base font-black text-white">
-                    Customer Safety & Chemical Checkpoints
+                    Safety Check (Allergies, Henna &amp; Relaxer)
                   </h3>
                   {history.has_metallic_salts_or_henna && (
                     <span className="text-[10px] font-black bg-rose-500 text-white px-2 py-0.5 rounded-full">

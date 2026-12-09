@@ -33,9 +33,11 @@ export type ProcessMode = "PREFERRED_MANUFACTURER" | "CROSS_BRAND_COMPARISON";
 
 export type ApplicationTechnique =
   | "ALL_OVER"
+  | "ROOT_TOUCH_UP"
   | "SHADOW_ROOT"
   | "COLOR_MELT"
-  | "GLOSS_TONING";
+  | "GLOSS_TONING"
+  | "BALAYAGE";
 
 export interface TargetColourInput {
   target_colour_id?: string;

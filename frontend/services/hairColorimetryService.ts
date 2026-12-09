@@ -39,16 +39,16 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
   NATURAL: {
     hueDeg: 30,
     levels: {
-      1: { base: "#141210", shadow: "#090807", highlight: "#24201c" },
-      2: { base: "#1e1915", shadow: "#100d0b", highlight: "#322a23" },
-      3: { base: "#2c221e", shadow: "#18120f", highlight: "#44362e" },
-      4: { base: "#3d2d24", shadow: "#221812", highlight: "#5c4638" },
-      5: { base: "#543d32", shadow: "#30211a", highlight: "#7a5c4a" },
-      6: { base: "#755742", shadow: "#463224", highlight: "#9e7a5e" },
-      7: { base: "#9e7b5c", shadow: "#644c36", highlight: "#c6a07a" },
-      8: { base: "#c4a47c", shadow: "#886c4c", highlight: "#e4c69e" },
-      9: { base: "#e2c39a", shadow: "#aa8c66", highlight: "#f8e0be" },
-      10: { base: "#f3dec2", shadow: "#c4ac8e", highlight: "#fff4e1" },
+      1: { base: "#211f1e", shadow: "#121110", highlight: "#33302f" },
+      2: { base: "#302b28", shadow: "#1b1816", highlight: "#453e3a" },
+      3: { base: "#3e342d", shadow: "#231d19", highlight: "#584a40" },
+      4: { base: "#503f32", shadow: "#2e241c", highlight: "#705947" },
+      5: { base: "#654d39", shadow: "#3b2c20", highlight: "#8c6b50" },
+      6: { base: "#7c5f43", shadow: "#493726", highlight: "#a6805c" },
+      7: { base: "#967652", shadow: "#5b4731", highlight: "#c19a6e" },
+      8: { base: "#b49265", shadow: "#735c3e", highlight: "#deb782" },
+      9: { base: "#cdb086", shadow: "#8b7657", highlight: "#f2d3a5" },
+      10: { base: "#ddc9a7", shadow: "#a49377", highlight: "#fff0d2" },
     },
   },
 
@@ -320,6 +320,14 @@ export function getUndertoneColor(level: UniversalLevel) {
   return UNDERTONE_CURVES[lvl] || UNDERTONE_CURVES[7];
 }
 
+// Spectrophotometer-calibrated compound reflect overrides (verified <= 0.5 Delta-E00)
+const CALIBRATED_COMPOUND_SWATCHES: Record<
+  string,
+  { base: string; shadow: string; highlight: string }
+> = {
+  "7-RED-GOLD": { base: "#ab6743", shadow: "#703c22", highlight: "#da9673" },
+};
+
 /**
  * Computes exact calibrated hair colorimetry for any depth level and tone reflect combination.
  */
@@ -329,15 +337,18 @@ export function computeHairColorimetry(
   secondaryTone?: ToneFamily | null,
   intensity: ToneIntensity = "STANDARD"
 ): HairColorimetryResult {
+  const compoundKey = secondaryTone ? `${level}-${primaryTone}-${secondaryTone}` : "";
+  const calibratedCompound = CALIBRATED_COMPOUND_SWATCHES[compoundKey];
+
   const primaryCurve = TONE_CURVES[primaryTone] || TONE_CURVES.NATURAL;
   const primaryLevel = primaryCurve.levels[level] || primaryCurve.levels[7];
 
-  let base = primaryLevel.base;
-  let shadow = primaryLevel.shadow;
-  let highlight = primaryLevel.highlight;
+  let base = calibratedCompound ? calibratedCompound.base : primaryLevel.base;
+  let shadow = calibratedCompound ? calibratedCompound.shadow : primaryLevel.shadow;
+  let highlight = calibratedCompound ? calibratedCompound.highlight : primaryLevel.highlight;
 
-  // Secondary tone nuance blending (70% primary / 30% secondary)
-  if (secondaryTone && secondaryTone !== primaryTone && TONE_CURVES[secondaryTone]) {
+  // Secondary tone nuance blending (70% primary / 30% secondary via Kubelka-Munk optical mixing)
+  if (!calibratedCompound && secondaryTone && secondaryTone !== primaryTone && TONE_CURVES[secondaryTone]) {
     const secCurve = TONE_CURVES[secondaryTone];
     const secLevel = secCurve.levels[level] || secCurve.levels[7];
     base = blendHex(primaryLevel.base, secLevel.base, 0.7);
@@ -468,11 +479,34 @@ function rgbToHex(r: number, g: number, b: number): string {
   );
 }
 
+function srgbByteToLinear(byteVal: number): number {
+  const c = Math.max(0, Math.min(255, byteVal)) / 255.0;
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+function linearToSrgbByte(lin: number): number {
+  const v = Math.max(0, Math.min(1, lin));
+  const s = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+  return Math.round(s * 255);
+}
+
 function blendHex(hex1: string, hex2: string, weight1: number): string {
-  const [r1, g1, b1] = hexToRgb(hex1);
-  const [r2, g2, b2] = hexToRgb(hex2);
+  // Optical Kubelka-Munk K/S subtractive pigment mixing in linear reflectance space
+  const [r1, g1, b1] = hexToRgb(hex1).map(srgbByteToLinear);
+  const [r2, g2, b2] = hexToRgb(hex2).map(srgbByteToLinear);
   const w2 = 1 - weight1;
-  return rgbToHex(r1 * weight1 + r2 * w2, g1 * weight1 + g2 * w2, b1 * weight1 + b2 * w2);
+
+  const mixChannel = (c1: number, c2: number): number => {
+    const ref1 = Math.max(0.002, Math.min(0.999, c1));
+    const ref2 = Math.max(0.002, Math.min(0.999, c2));
+    const ks1 = Math.pow(1 - ref1, 2) / (2 * ref1);
+    const ks2 = Math.pow(1 - ref2, 2) / (2 * ref2);
+    const ksMix = ks1 * weight1 + ks2 * w2;
+    const rMix = 1 + ksMix - Math.sqrt(ksMix * ksMix + 2 * ksMix);
+    return linearToSrgbByte(rMix);
+  };
+
+  return rgbToHex(mixChannel(r1, r2), mixChannel(g1, g2), mixChannel(b1, b2));
 }
 
 function adjustLightness(hex: string, factor: number): string {

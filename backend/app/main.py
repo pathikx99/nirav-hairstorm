@@ -24,6 +24,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     On shutdown:
       - Disposes of connection engine gracefully.
     """
+    settings = get_settings()
+    if settings.USE_JSON_CATALOGUE:
+        from backend.app.catalogue.store import JsonCatalogueStore
+
+        JsonCatalogueStore.get().ensure_loaded()
+        yield
+        return
+
     from pathlib import Path
 
     from sqlalchemy import select
@@ -45,41 +53,23 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if res.scalars().first() is None:
             await seed_wella_india(session)
             await seed_loreal_india(session)
-            sk_dir = Path("data/manufacturers/schwarzkopf")
-            if sk_dir.exists():
-                await CatalogueImporter.import_from_directory(
-                    session=session,
-                    directory=sk_dir,
-                    market="IN",
-                )
-            ap_dir = Path("data/manufacturers/alfaparf")
-            if ap_dir.exists():
-                await CatalogueImporter.import_from_directory(
-                    session=session,
-                    directory=ap_dir,
-                    market="IN",
-                )
-            pr_dir = Path("data/manufacturers/proads")
-            if pr_dir.exists():
-                await CatalogueImporter.import_from_directory(
-                    session=session,
-                    directory=pr_dir,
-                    market="IN",
-                )
-            il_dir = Path("data/manufacturers/wella_illumina")
-            if il_dir.exists():
-                await CatalogueImporter.import_from_directory(
-                    session=session,
-                    directory=il_dir,
-                    market="IN",
-                )
-            pp_dir = Path("data/manufacturers/wella_pure_perfection")
-            if pp_dir.exists():
-                await CatalogueImporter.import_from_directory(
-                    session=session,
-                    directory=pp_dir,
-                    market="IN",
-                )
+            for brand_dir in (
+                "schwarzkopf",
+                "alfaparf",
+                "proads",
+                "keune",
+                "goldwell",
+                "matrix",
+                "wella_illumina",
+                "wella_pure_perfection",
+            ):
+                bpath = Path(f"data/manufacturers/{brand_dir}")
+                if bpath.exists():
+                    await CatalogueImporter.import_from_directory(
+                        session=session,
+                        directory=bpath,
+                        market="IN",
+                    )
 
     yield
 

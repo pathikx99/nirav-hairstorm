@@ -32,8 +32,12 @@ export function VisualMixingWorkstation({
   // Developer bottle cap colors by volume
   const getDeveloperColor = (vol: number) => {
     switch (vol) {
+      case 6:
+        return { cap: "#8b5cf6", bg: "#4c1d95", label: "PASTEL CAP (6 Vol / 1.9%)" };
       case 10:
         return { cap: "#64748b", bg: "#334155", label: "GREY CAP (10 Vol / 3%)" };
+      case 13:
+        return { cap: "#94a3b8", bg: "#334155", label: "SOFT CAP (13 Vol / 4%)" };
       case 20:
         return { cap: "#2563eb", bg: "#1e3a8a", label: "BLUE CAP (20 Vol / 6%)" };
       case 30:
@@ -41,7 +45,7 @@ export function VisualMixingWorkstation({
       case 40:
         return { cap: "#dc2626", bg: "#7f1d1d", label: "RED CAP (40 Vol / 12%)" };
       default:
-        return { cap: "#2563eb", bg: "#1e3a8a", label: "DEVELOPER" };
+        return { cap: "#2563eb", bg: "#1e3a8a", label: `DEVELOPER (${vol} Vol)` };
     }
   };
 
@@ -210,13 +214,13 @@ export function VisualMixingWorkstation({
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-xl font-black text-white">
-                      {isDualBowl
+                      {technique === "SHADOW_ROOT" || technique === "COLOR_MELT"
                         ? isBowl1
                           ? "🥣 Bowl 1: Root Shadow / Base Anchor"
                           : isBowl2
                           ? "🥣 Bowl 2: Color Melt / Vibrant Glaze"
-                          : `Step ${stage.stage_number}: Mix & Apply Formula`
-                        : `Step ${stage.stage_number}: Mix & Apply Formula`}
+                          : `🥣 Stage ${stage.stage_number}: ${stage.target_regions.join(" + ")}`
+                        : `🥣 Stage ${stage.stage_number} • ${stage.target_regions.join(" + ")}`}
                     </h3>
                     {technique && (
                       <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-neutral-800 text-amber-300 border border-neutral-700">

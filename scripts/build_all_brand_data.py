@@ -982,6 +982,7 @@ def build_wella_illumina():
         ("10/34", "Lightest Blonde Gold Red", "Warm", 10, "34", "GOLD", "RED", "STANDARD", "FASHION"),
         ("10/36", "Lightest Blonde Gold Violet", "Warm", 10, "36", "GOLD", "VIOLET", "STANDARD", "FASHION"),
         ("10/38", "Lightest Blonde Gold Pearl", "Warm", 10, "38", "GOLD", "PEARL", "STANDARD", "FASHION"),
+        ("9/03", "Very Light Blonde Natural Gold", "Warm", 9, "03", "GOLD", "NATURAL", "SOFT", "FASHION"),
         ("9/37", "Very Light Blonde Gold Brown", "Warm", 9, "37", "GOLD", "BEIGE", "STANDARD", "FASHION"),
         ("9/43", "Very Light Blonde Red Gold", "Warm", 9, "43", "RED", "GOLD", "STANDARD", "FASHION"),
         ("9/7", "Very Light Blonde Brown", "Warm", 9, "7", "BEIGE", None, "STANDARD", "FASHION"),
