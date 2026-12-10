@@ -9,7 +9,9 @@ import {
   LookCategory,
   TRENDING_12_LOOKS,
 } from "../../features/colour-selection/HairColourCatalog";
-import { computeHairColorimetry } from "../../services/hairColorimetryService";
+import { HairPhotoSwatch } from "./HairPhotoSwatch";
+import { HAIR_PHOTOS, lightPhotoShade } from "../../services/hairPhotoPreview";
+import { getHairPreviewShade } from "../../services/hairColorimetryService";
 import { useApp } from "../../context/AppContext";
 
 interface VisualLookbookProps {
@@ -25,7 +27,7 @@ export function VisualLookbook({
   onSelectLook,
   startingLevel,
 }: VisualLookbookProps) {
-  const { setActiveTechnique } = useApp();
+  const { setActiveTechnique, lightingMode } = useApp();
   const [viewTab, setViewTab] = useState<"TRENDING" | "CATALOG">("TRENDING");
   const [activeCategory, setActiveCategory] = useState<LookCategory>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -159,12 +161,12 @@ export function VisualLookbook({
           };
 
           const techBadge = getTechniqueBadge(item.technique);
-          const calibratedGradient = computeHairColorimetry(
-            item.level,
-            item.primaryTone,
-            item.secondaryTone,
-            item.toneIntensity
-          ).gradient;
+          const shade = getHairPreviewShade({
+            level: item.level,
+            primaryTone: item.primaryTone,
+            secondaryTone: item.secondaryTone,
+            intensity: item.toneIntensity,
+          });
 
           return (
             <div
@@ -176,16 +178,14 @@ export function VisualLookbook({
                   : "border-neutral-800 bg-neutral-900/70 hover:border-neutral-600 hover:bg-neutral-800"
               }`}
             >
-              {/* Hair Swatch Visual (Calibrated to Macro Studio Colorimetry) */}
-              <div
-                className="relative h-40 w-full rounded-2xl overflow-hidden shadow-inner border border-neutral-700/60 mb-3"
-                style={{ background: calibratedGradient }}
-              >
-                {/* Silky Sheen overlay */}
-                <div className="pointer-events-none absolute inset-0 opacity-35 bg-[radial-gradient(ellipse_at_top,var(--tw-gradient-stops))] from-white/35 via-transparent to-black/50" />
-
-                {/* Hair Strand Flow */}
-                <div className="pointer-events-none absolute inset-0 opacity-20 bg-[repeating-linear-gradient(90deg,transparent,transparent_2px,rgba(255,255,255,0.2)_3px,transparent_5px)]" />
+              <div className="relative h-40 w-full rounded-2xl overflow-hidden border border-neutral-700/60 mb-3">
+                <HairPhotoSwatch
+                  source={HAIR_PHOTOS.WAVY}
+                  shade={lightPhotoShade(shade, lightingMode)}
+                  glossy={item.technique === "GLOSS_TONING"}
+                  maxSize={640}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
 
                 {/* Level / Shade Badge */}
                 <div className="relative z-10 inline-block m-2.5 rounded-full bg-neutral-950/90 backdrop-blur-md px-2.5 py-1 text-[11px] font-black text-white border border-white/25 shadow-md">

@@ -9,7 +9,8 @@ import {
 } from "../../types/assessment";
 import { ToneFamily, UniversalLevel } from "../../types/uhcr";
 import { useApp } from "../../context/AppContext";
-import { AvatarZone, ThreePanelColourView } from "../../components/visual/ThreePanelColourView";
+import { StrandColourView } from "../../components/visual/StrandColourView";
+import { getUndertoneColor } from "../../services/hairColorimetryService";
 import { RealisticHairSwatch } from "../../components/visual/RealisticHairSwatch";
 import { VisualGreySelector } from "../../components/visual/VisualGreySelector";
 import { VisualSafetyChecklist } from "../../components/visual/VisualSafetyChecklist";
@@ -24,7 +25,6 @@ export default function StartingHairPage() {
   } = useApp();
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
   const [activeZone, setActiveZone] = useState<"ROOTS" | "MID_LENGTHS" | "ENDS">("ROOTS");
-  const [avatarSelectedZone, setAvatarSelectedZone] = useState<AvatarZone | null>(null);
   const [safetyExpanded, setSafetyExpanded] = useState(false);
 
   const [roots, setRoots] = useState<HairRegionInput>({
@@ -160,6 +160,16 @@ export default function StartingHairPage() {
     }
   };
 
+  const handleHairLevelChange = (level: UniversalLevel) => {
+    setCurrentRegion({
+      ...currentRegion,
+      observed_level: level,
+      observed_undertone: currentRegion.is_bleached
+        ? getUndertoneColor(level).toneFamily
+        : currentRegion.observed_undertone,
+    });
+  };
+
   const handleApplyToAllZones = () => {
     setRoots((prev) => ({
       ...prev,
@@ -235,49 +245,16 @@ export default function StartingHairPage() {
 
 
 
-        {/* 3-Panel Colour View (Avatar + Hair Macro View + Colour Palette) */}
-        <ThreePanelColourView
-          zones={{
-            ROOTS: {
-              level: (roots.observed_level || 1) as UniversalLevel,
-              primaryTone: (roots.observed_undertone as ToneFamily) || "NATURAL",
-              greyPercentage: roots.grey_percentage || 0,
-              isBleached: roots.is_bleached,
-            },
-            MID_LENGTHS: {
-              level: (midLengths.observed_level || 1) as UniversalLevel,
-              primaryTone: (midLengths.observed_undertone as ToneFamily) || "NATURAL",
-              greyPercentage: midLengths.grey_percentage || 0,
-              isBleached: midLengths.is_bleached,
-            },
-            ENDS: {
-              level: (ends.observed_level || 1) as UniversalLevel,
-              primaryTone: (ends.observed_undertone as ToneFamily) || "NATURAL",
-              greyPercentage: ends.grey_percentage || 0,
-              isBleached: ends.is_bleached,
-            },
-          }}
-          selectedZone={avatarSelectedZone}
-          onSelectZone={(z) => {
-            setAvatarSelectedZone(z);
-            if (z) setActiveZone(z);
+        <StrandColourView
+          shade={{
+            level: (currentRegion.observed_level || 1) as UniversalLevel,
+            primaryTone: (currentRegion.observed_undertone as ToneFamily) || "NATURAL",
+            greyPercentage: currentRegion.grey_percentage || 0,
+            isBleached: currentRegion.is_bleached,
           }}
           lightingMode={lightingMode}
           onLightingModeChange={setLightingMode}
-          onSelectPaletteColor={(lvl, pTone, _sTone, targetZone) => {
-            if (syncAllZones) {
-              setRoots((prev) => ({ ...prev, observed_level: lvl, observed_undertone: pTone }));
-              setMidLengths((prev) => ({ ...prev, observed_level: lvl, observed_undertone: pTone }));
-              setEnds((prev) => ({ ...prev, observed_level: lvl, observed_undertone: pTone }));
-            } else if (targetZone === "ROOTS") {
-              setRoots((prev) => ({ ...prev, observed_level: lvl, observed_undertone: pTone }));
-            } else if (targetZone === "MID_LENGTHS") {
-              setMidLengths((prev) => ({ ...prev, observed_level: lvl, observed_undertone: pTone }));
-            } else {
-              setEnds((prev) => ({ ...prev, observed_level: lvl, observed_undertone: pTone }));
-            }
-          }}
-          showLightingComparison={false}
+          onLevelChange={handleHairLevelChange}
         />
 
         {/* Zone Level, Grey & Condition Picker */}
@@ -375,59 +352,6 @@ export default function StartingHairPage() {
               </div>
             )}
 
-            {/* Realistic Hair Swatches (Levels 1 to 10) */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-neutral-300 block">
-                  1. Current Hair Colour (1 Black → 10 Platinum):
-                </label>
-                {currentRegion.is_bleached && (
-                  <span className="text-[10px] font-mono font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/30">
-                    ⚡ Bleached base
-                  </span>
-                )}
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                {levels.map((lvl) => (
-                  <RealisticHairSwatch
-                    key={lvl}
-                    level={lvl}
-                    isBleached={currentRegion.is_bleached}
-                    selected={currentRegion.observed_level === lvl}
-                    onClick={(l) => {
-                      const undertonesByLevel: Record<number, ToneFamily> = {
-                        1: "NATURAL",
-                        2: "RED",
-                        3: "RED",
-                        4: "RED",
-                        5: "COPPER",
-                        6: "COPPER",
-                        7: "GOLD",
-                        8: "GOLD",
-                        9: "GOLD",
-                        10: "NATURAL",
-                      };
-                      setCurrentRegion({
-                        ...currentRegion,
-                        observed_level: l,
-                        observed_undertone: currentRegion.is_bleached
-                          ? undertonesByLevel[l] || "GOLD"
-                          : currentRegion.observed_undertone,
-                      });
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {/* Grey Percentage Visual Selector */}
-            <VisualGreySelector
-              value={currentRegion.grey_percentage || 0}
-              onChange={(pct) =>
-                setCurrentRegion({ ...currentRegion, grey_percentage: pct })
-              }
-            />
-
             {/* Bleached / Pre-lightened Check */}
             <div className="rounded-2xl border border-neutral-800 bg-neutral-950/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -449,24 +373,12 @@ export default function StartingHairPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    const undertonesByLevel: Record<number, ToneFamily> = {
-                      1: "NATURAL",
-                      2: "RED",
-                      3: "RED",
-                      4: "RED",
-                      5: "COPPER",
-                      6: "COPPER",
-                      7: "GOLD",
-                      8: "GOLD",
-                      9: "GOLD",
-                      10: "NATURAL",
-                    };
                     const lvl = currentRegion.observed_level || 5;
                     setCurrentRegion({
                       ...currentRegion,
                       is_bleached: true,
                       existing_artificial_colour: true,
-                      observed_undertone: undertonesByLevel[lvl] || "GOLD",
+                      observed_undertone: getUndertoneColor(lvl).toneFamily,
                       porosity: "HIGH",
                       condition: currentRegion.condition === "HEALTHY" ? "MODERATELY_DAMAGED" : currentRegion.condition,
                     });
@@ -485,6 +397,7 @@ export default function StartingHairPage() {
                     setCurrentRegion({
                       ...currentRegion,
                       is_bleached: false,
+                      observed_undertone: currentRegion.is_bleached ? "NATURAL" : currentRegion.observed_undertone,
                     });
                   }}
                   className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all ${
@@ -497,6 +410,44 @@ export default function StartingHairPage() {
                 </button>
               </div>
             </div>
+
+            {/* Realistic Hair Swatches (Levels 1 to 10) */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-neutral-300 block">
+                  1. Current Hair Colour (1 Black → 10 Platinum):
+                </label>
+                {currentRegion.is_bleached && (
+                  <span className="text-[10px] font-mono font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/30">
+                    ⚡ Bleached base
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                {levels.map((lvl) => (
+                  <RealisticHairSwatch
+                    key={lvl}
+                    level={lvl}
+                    isBleached={currentRegion.is_bleached}
+                    selected={currentRegion.observed_level === lvl}
+                    onClick={handleHairLevelChange}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {/* Grey Percentage Visual Selector */}
+            <VisualGreySelector
+              hair={{
+                level: currentRegion.observed_level,
+                primaryTone: currentRegion.observed_undertone ?? "NATURAL",
+                isBleached: currentRegion.is_bleached,
+              }}
+              value={currentRegion.grey_percentage || 0}
+              onChange={(pct) =>
+                setCurrentRegion({ ...currentRegion, grey_percentage: pct })
+              }
+            />
 
             {/* Artificial Dye Check */}
             <div className="rounded-2xl border border-neutral-800 bg-neutral-950/70 p-4 flex items-center justify-between gap-4">

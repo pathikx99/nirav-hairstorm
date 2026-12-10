@@ -1,0 +1,272 @@
+"use client";
+
+import React from "react";
+import { ToneFamily, UniversalLevel } from "../../types/uhcr";
+import { ApplicationTechnique } from "../../types/formulation";
+import { LightingMode } from "../../context/AppContext";
+import {
+  getDisplayedHairColor,
+  computeHairColorimetry,
+  getSalonShadeCode,
+  getUndertoneColor,
+  getHairPreviewShade,
+  type HairShadeSpec,
+} from "../../services/hairColorimetryService";
+import { HairPhotoSwatch } from "./HairPhotoSwatch";
+import { lightPhotoShade } from "../../services/hairPhotoPreview";
+import { HairStrandMacroStudio } from "./HairStrandMacroStudio";
+
+interface StrandPreviewSpec extends HairShadeSpec {
+  greyPercentage?: number;
+}
+
+interface StrandColourViewProps {
+  shade: StrandPreviewSpec;
+  lightingMode: LightingMode;
+  onLightingModeChange: (mode: LightingMode) => void;
+  technique?: ApplicationTechnique;
+  showLightingComparison?: boolean;
+  showPaletteReference?: boolean;
+  onLevelChange?: (level: UniversalLevel) => void;
+  onShadeChange?: (level: UniversalLevel, primary: ToneFamily, secondary: ToneFamily | null) => void;
+}
+
+const PALETTE_SWATCHES: Array<{
+  label: string;
+  level: UniversalLevel;
+  primary: ToneFamily;
+  secondary: ToneFamily | null;
+}> = [
+  { label: "1 Black", level: 1, primary: "NATURAL", secondary: null },
+  { label: "2 Brown Black", level: 2, primary: "NATURAL", secondary: null },
+  { label: "3 Dark Brown", level: 3, primary: "NATURAL", secondary: null },
+  { label: "4 Med Brown", level: 4, primary: "NATURAL", secondary: null },
+  { label: "5 Light Brown", level: 5, primary: "NATURAL", secondary: null },
+  { label: "5 Chocolate", level: 5, primary: "NATURAL", secondary: "GOLD" },
+  { label: "5 Burgundy", level: 5, primary: "RED", secondary: "VIOLET" },
+  { label: "6 Dark Blonde", level: 6, primary: "NATURAL", secondary: null },
+  { label: "6 Copper", level: 6, primary: "COPPER", secondary: null },
+  { label: "7 Medium Blonde", level: 7, primary: "NATURAL", secondary: null },
+  { label: "7 Ash", level: 7, primary: "ASH", secondary: null },
+  { label: "7 Gold", level: 7, primary: "GOLD", secondary: null },
+  { label: "7 Copper Gold", level: 7, primary: "COPPER", secondary: "GOLD" },
+  { label: "8 Light Blonde", level: 8, primary: "NATURAL", secondary: null },
+  { label: "8 Honey", level: 8, primary: "GOLD", secondary: "NATURAL" },
+  { label: "8 Cool Ash", level: 8, primary: "ASH", secondary: "PEARL" },
+  { label: "9 Very Light Blonde", level: 9, primary: "NATURAL", secondary: null },
+  { label: "9 Champagne", level: 9, primary: "GOLD", secondary: "ASH" },
+  { label: "9 Pearl", level: 9, primary: "PEARL", secondary: "ASH" },
+  { label: "10 Platinum", level: 10, primary: "ASH", secondary: "VIOLET" },
+  { label: "10 Natural Blonde", level: 10, primary: "NATURAL", secondary: null },
+];
+
+export function StrandColourView({
+  shade: activeSpec,
+  lightingMode,
+  onLightingModeChange,
+  technique = "ALL_OVER",
+  showLightingComparison = false,
+  showPaletteReference = false,
+  onLevelChange,
+  onShadeChange,
+}: StrandColourViewProps) {
+  const previewShade = getHairPreviewShade(activeSpec);
+  const activeColorimetry = computeHairColorimetry(
+    activeSpec.level,
+    activeSpec.primaryTone,
+    activeSpec.secondaryTone ?? null,
+    activeSpec.intensity || "STANDARD"
+  );
+  const exposedPigment = activeSpec.isBleached ? getUndertoneColor(activeSpec.level) : undefined;
+  const activeShadeInfo = getSalonShadeCode(
+    activeSpec.level,
+    activeSpec.primaryTone,
+    activeSpec.secondaryTone ?? null
+  );
+  const displayDayHex = getDisplayedHairColor(
+    previewShade.base,
+    "DAYLIGHT",
+    previewShade.referenceColour
+  );
+  const displayWarmHex = getDisplayedHairColor(
+    previewShade.base,
+    "WARM",
+    previewShade.referenceColour
+  );
+  const displayCoolHex = getDisplayedHairColor(
+    previewShade.base,
+    "COOL",
+    previewShade.referenceColour
+  );
+  const activeDisplayHex =
+    lightingMode === "WARM"
+      ? displayWarmHex
+      : lightingMode === "COOL"
+      ? displayCoolHex
+      : displayDayHex;
+
+  const selectedPreset = PALETTE_SWATCHES.find((swatch) =>
+    swatch.level === activeSpec.level &&
+    swatch.primary === activeSpec.primaryTone &&
+    swatch.secondary === (activeSpec.secondaryTone ?? null),
+  );
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      <div className="lg:col-span-8 flex flex-col gap-3">
+        <HairStrandMacroStudio
+          level={activeSpec.level}
+          primaryTone={activeSpec.primaryTone}
+          secondaryTone={activeSpec.secondaryTone ?? null}
+          intensity={activeSpec.intensity || "STANDARD"}
+          technique={technique}
+          lightingMode={lightingMode}
+          onLightingModeChange={onLightingModeChange}
+          greyPercentage={activeSpec.greyPercentage || 0}
+          previewShade={previewShade}
+          isBleached={activeSpec.isBleached}
+          showLightingComparison={showLightingComparison}
+          className="h-full"
+        />
+      </div>
+
+      <div className="lg:col-span-4 rounded-3xl border border-neutral-800 bg-neutral-950/90 p-4 sm:p-5 shadow-2xl self-start space-y-3">
+        <div className="flex items-center justify-between gap-2 border-b border-neutral-800/80 pb-2.5">
+          <div>
+            <h3 className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
+              <span>🎨</span> Colour Palette
+            </h3>
+          </div>
+          <span className="text-[10px] font-mono font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30">
+            L{activeSpec.level} • {exposedPigment ? "Bleached base" : activeShadeInfo.code}
+          </span>
+        </div>
+
+        <figure className="space-y-2 text-center">
+          <div
+            role="img"
+            aria-label={`Selected colour ${activeDisplayHex.toUpperCase()}`}
+            className="mx-auto aspect-square w-full max-w-44 rounded-xl border border-white/25"
+            style={{ backgroundColor: activeDisplayHex }}
+          />
+          <figcaption>
+            <span className="block text-xs font-black text-white">
+              {exposedPigment?.name ?? activeShadeInfo.name}
+            </span>
+            <span className="block text-[10px] text-neutral-400">
+              {exposedPigment ? "Exposed pigment" : activeColorimetry.undertoneSummaryEn}
+            </span>
+            <span className="mt-0.5 block font-mono text-[10px] text-amber-300/90">
+              {activeDisplayHex.toUpperCase()}
+            </span>
+          </figcaption>
+        </figure>
+
+        {onLevelChange && (
+          <label className="block text-xs font-semibold text-neutral-300">
+            Hair level
+            <select
+              value={activeSpec.level}
+              onChange={(event) => onLevelChange(Number(event.target.value) as UniversalLevel)}
+              className="mt-1.5 block w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-white"
+            >
+              {Array.from({ length: 10 }, (_, index) => index + 1).map((level) => (
+                <option key={level} value={level}>
+                  {activeSpec.isBleached
+                    ? `Level ${level} · ${getUndertoneColor(level as UniversalLevel).name}`
+                    : `Level ${level}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {onShadeChange && (
+          <label className="block text-xs font-semibold text-neutral-300">
+            Target shade
+            <select
+              value={selectedPreset?.label ?? ""}
+              onChange={(event) => {
+                const shade = PALETTE_SWATCHES.find((swatch) => swatch.label === event.target.value);
+                if (shade) onShadeChange(shade.level, shade.primary, shade.secondary);
+              }}
+              className="mt-1.5 block w-full rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-2 text-white"
+            >
+              <option value="" disabled>Custom shade</option>
+              {PALETTE_SWATCHES.map((swatch) => (
+                <option key={swatch.label} value={swatch.label}>{swatch.label}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="rounded-2xl border border-neutral-800 bg-neutral-900/70 p-3 space-y-2.5">
+          <div className="grid grid-cols-3 gap-1.5">
+            {[
+              { mode: "DAYLIGHT" as LightingMode, label: "☀️ Sun", hex: displayDayHex },
+              { mode: "WARM" as LightingMode, label: "💡 Salon", hex: displayWarmHex },
+              { mode: "COOL" as LightingMode, label: "🏢 Cool", hex: displayCoolHex },
+            ].map((lt) => (
+              <button
+                key={lt.mode}
+                type="button"
+                onClick={() => onLightingModeChange(lt.mode)}
+                aria-pressed={lightingMode === lt.mode}
+                className={`rounded-lg border p-1.5 text-left transition-all cursor-pointer ${
+                  lightingMode === lt.mode
+                    ? "border-amber-400 bg-amber-500/15"
+                    : "border-neutral-800 bg-neutral-950 hover:border-neutral-700"
+                }`}
+              >
+                <div
+                  className="w-full h-3.5 rounded-sm border border-white/15 mb-1"
+                  style={{ backgroundColor: lt.hex }}
+                />
+                <span className="text-[9px] font-bold text-neutral-200 block text-center">
+                  {lt.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {showPaletteReference && (
+          <div className="space-y-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 block">
+              Salon Colour Palette Reference:
+            </span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {PALETTE_SWATCHES.map((sw) => {
+                const shade = getHairPreviewShade({
+                  level: sw.level,
+                  primaryTone: sw.primary,
+                  secondaryTone: sw.secondary,
+                  intensity: activeSpec.intensity,
+                });
+                const isMatch =
+                  activeSpec.level === sw.level &&
+                  activeSpec.primaryTone === sw.primary &&
+                  (activeSpec.secondaryTone ?? null) === sw.secondary;
+                return (
+                  <div
+                    key={sw.label}
+                    className={`rounded-xl border p-1.5 ${isMatch
+                      ? "border-amber-400 bg-amber-500/20 ring-1 ring-amber-400/60"
+                      : "border-neutral-800 bg-neutral-900/70"}`}
+                  >
+                    <HairPhotoSwatch
+                      className="block h-8 w-full rounded-md border border-white/20 mb-1 object-cover"
+                      shade={lightPhotoShade(shade, lightingMode)}
+                    />
+                    <span className="text-[10px] font-bold text-neutral-200 block leading-tight">
+                      {sw.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

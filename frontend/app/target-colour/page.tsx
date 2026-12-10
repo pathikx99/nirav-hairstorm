@@ -10,14 +10,15 @@ import { useApp } from "../../context/AppContext";
 import { LevelSelector } from "../../features/colour-selection/LevelSelector";
 import { ToneSelector } from "../../features/colour-selection/ToneSelector";
 import { ModeSelector } from "../../features/colour-selection/ModeSelector";
+import { HairPhotoSwatch } from "../../components/visual/HairPhotoSwatch";
+import { lightPhotoShade } from "../../services/hairPhotoPreview";
 import { VisualLookbook } from "../../components/visual/VisualLookbook";
 import { HairColourWheel } from "../../components/visual/HairColourWheel";
 import { ColourAchievementSteps } from "../../components/visual/ColourAchievementSteps";
-import { AvatarZone, ThreePanelColourView } from "../../components/visual/ThreePanelColourView";
+import { StrandColourView } from "../../components/visual/StrandColourView";
 import {
-  computeHairColorimetry,
-  applyMetamerism,
   getSalonShadeCode,
+  getHairPreviewShade,
 } from "../../services/hairColorimetryService";
 import { getManufacturers } from "../../services/formulationService";
 import { StickyBottomBar } from "../../components/StickyBottomBar";
@@ -45,7 +46,6 @@ export default function TargetColourPage() {
   const [selectedTechnique, setSelectedTechnique] = useState<ApplicationTechnique>(
     activeTechnique || "ALL_OVER"
   );
-  const [avatarSelectedZone, setAvatarSelectedZone] = useState<AvatarZone | null>(null);
   const [processMode, setProcessMode] = useState<ProcessMode>("PREFERRED_MANUFACTURER");
   const [manufacturers, setManufacturers] = useState<Manufacturer[]>([]);
   const [selectedManufacturerId, setSelectedManufacturerId] = useState<string>(
@@ -201,35 +201,10 @@ export default function TargetColourPage() {
     tone_intensity: toneIntensity,
   };
 
-  const targetColorimetry = computeHairColorimetry(
-    level,
-    primaryTone,
-    secondaryTone,
-    toneIntensity
-  );
-
   const targetShade = getSalonShadeCode(level, primaryTone, secondaryTone);
-  const globalBaseColor = targetColorimetry.baseHex;
-
-  // Metamerism-shifted colors for Daylight, Warm Salon, and Cool Indoor previews
-  const metaDaylightBase = applyMetamerism(targetColorimetry.baseHex, "DAYLIGHT");
-  const metaWarmBase = applyMetamerism(targetColorimetry.baseHex, "WARM");
-  const metaCoolBase = applyMetamerism(targetColorimetry.baseHex, "COOL");
-
-  const metaDaylightHighlight = applyMetamerism(targetColorimetry.highlightHex, "DAYLIGHT");
-  const metaWarmHighlight = applyMetamerism(targetColorimetry.highlightHex, "WARM");
-  const metaCoolHighlight = applyMetamerism(targetColorimetry.highlightHex, "COOL");
-
-  const metaDaylightShadow = applyMetamerism(targetColorimetry.shadowHex, "DAYLIGHT");
-  const metaWarmShadow = applyMetamerism(targetColorimetry.shadowHex, "WARM");
-  const metaCoolShadow = applyMetamerism(targetColorimetry.shadowHex, "COOL");
-
-  const targetGradientAdapted =
-    lightingMode === "WARM"
-      ? `linear-gradient(135deg, ${metaWarmShadow} 0%, ${metaWarmBase} 45%, ${metaWarmHighlight} 70%, ${metaWarmShadow} 100%)`
-      : lightingMode === "COOL"
-      ? `linear-gradient(135deg, ${metaCoolShadow} 0%, ${metaCoolBase} 45%, ${metaCoolHighlight} 70%, ${metaCoolShadow} 100%)`
-      : `linear-gradient(135deg, ${metaDaylightShadow} 0%, ${metaDaylightBase} 45%, ${metaDaylightHighlight} 70%, ${metaDaylightShadow} 100%)`;
+  const targetPreviewShade = getHairPreviewShade({
+    level, primaryTone, secondaryTone, intensity: toneIntensity,
+  });
 
   const TOP_TRENDING_LOOKS = [
     {
@@ -318,15 +293,15 @@ export default function TargetColourPage() {
 
             <div className="flex items-center gap-2">
               <div
-                className="relative h-10 w-10 rounded-xl flex flex-col items-center justify-center font-black text-xs shadow-lg border border-white/25 overflow-hidden shrink-0"
-                style={{
-                  background: targetGradientAdapted,
-                  color: level >= 8 ? "#171717" : "#ffffff",
-                }}
+                className="relative h-10 w-10 rounded-xl flex flex-col items-center justify-center font-black text-xs text-white shadow-lg border border-white/25 overflow-hidden shrink-0"
               >
-                <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/35 to-transparent pointer-events-none" />
-                <span className="relative z-10 leading-none">{level}</span>
-                <span className="relative z-10 text-[7px] tracking-wider uppercase font-black">{targetShade.code}</span>
+                <HairPhotoSwatch
+                  shade={lightPhotoShade(targetPreviewShade, lightingMode)}
+                  glossy={selectedTechnique === "GLOSS_TONING"}
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+                <span className="relative z-10 leading-none drop-shadow-[0_1px_2px_black]">{level}</span>
+                <span className="relative z-10 text-[7px] tracking-wider uppercase font-black drop-shadow-[0_1px_2px_black]">{targetShade.code}</span>
               </div>
               <div>
                 <span className="text-[9px] font-bold text-amber-400 uppercase tracking-wider block">
@@ -360,11 +335,12 @@ export default function TargetColourPage() {
                 <span
                   className="h-2 w-2 rounded-full shrink-0"
                   style={{
-                    backgroundColor: computeHairColorimetry(
-                      item.level,
-                      item.primaryTone,
-                      item.secondaryTone
-                    ).baseHex,
+                    backgroundColor: lightPhotoShade(getHairPreviewShade({
+                      level: item.level,
+                      primaryTone: item.primaryTone,
+                      secondaryTone: item.secondaryTone,
+                      intensity: toneIntensity,
+                    }), lightingMode).base,
                   }}
                 />
                 <span>{item.name}</span>
@@ -407,66 +383,17 @@ export default function TargetColourPage() {
         })}
       </div>
 
-      {/* 3-Panel Colour Studio (Avatar + Hair Macro View + Colour Palette) */}
-      {(() => {
-        const rootSrcLevel = (assessmentData?.roots?.observed_level || Math.max(1, level - 2)) as UniversalLevel;
-        const rootSrcTone = (assessmentData?.roots?.observed_undertone as ToneFamily) || "NATURAL";
-        const midSrcLevel = (assessmentData?.mid_lengths?.observed_level || level) as UniversalLevel;
-        const midSrcTone = (assessmentData?.mid_lengths?.observed_undertone as ToneFamily) || primaryTone;
-        const endSrcLevel = (assessmentData?.ends?.observed_level || level) as UniversalLevel;
-        const endSrcTone = (assessmentData?.ends?.observed_undertone as ToneFamily) || primaryTone;
-
-        const targetSpec = {
-          level,
-          primaryTone,
-          secondaryTone,
-          intensity: toneIntensity,
-        };
-        const shadowRootLvl = Math.max(1, Math.min(rootSrcLevel, level - 2)) as UniversalLevel;
-        const midMeltLvl = Math.max(1, Math.min(level, Math.round((shadowRootLvl + level) / 2))) as UniversalLevel;
-
-        const zones =
-          selectedTechnique === "ROOT_TOUCH_UP"
-            ? {
-                ROOTS: targetSpec,
-                MID_LENGTHS: { level: midSrcLevel, primaryTone: midSrcTone, secondaryTone: null },
-                ENDS: { level: endSrcLevel, primaryTone: endSrcTone, secondaryTone: null },
-              }
-            : selectedTechnique === "SHADOW_ROOT" || selectedTechnique === "COLOR_MELT"
-            ? {
-                ROOTS: { level: shadowRootLvl, primaryTone: "NATURAL" as ToneFamily, secondaryTone: null },
-                MID_LENGTHS: { level: midMeltLvl, primaryTone, secondaryTone, intensity: toneIntensity },
-                ENDS: targetSpec,
-              }
-            : selectedTechnique === "BALAYAGE"
-            ? {
-                ROOTS: { level: rootSrcLevel, primaryTone: rootSrcTone, secondaryTone: null },
-                MID_LENGTHS: { level: Math.max(rootSrcLevel, Math.round((rootSrcLevel + level) / 2)) as UniversalLevel, primaryTone, secondaryTone, intensity: toneIntensity },
-                ENDS: targetSpec,
-              }
-            : {
-                ROOTS: targetSpec,
-                MID_LENGTHS: targetSpec,
-                ENDS: targetSpec,
-              };
-
-        return (
-          <ThreePanelColourView
-            zones={zones}
-            selectedZone={avatarSelectedZone}
-            onSelectZone={setAvatarSelectedZone}
-            lightingMode={lightingMode}
-            onLightingModeChange={setLightingMode}
-            technique={selectedTechnique}
-            onSelectPaletteColor={(lvl, pTone, sTone) => {
-              setLevel(lvl);
-              setPrimaryTone(pTone);
-              setSecondaryTone(sTone);
-            }}
-            showLightingComparison={false}
-          />
-        );
-      })()}
+      <StrandColourView
+        shade={{ level, primaryTone, secondaryTone, intensity: toneIntensity }}
+        lightingMode={lightingMode}
+        onLightingModeChange={setLightingMode}
+        technique={selectedTechnique}
+        onShadeChange={(depth, primary, secondary) => {
+          setLevel(depth);
+          setPrimaryTone(primary);
+          setSecondaryTone(secondary);
+        }}
+      />
 
       {/* Step 2 Service Technique & Brand Picker Strip */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -549,6 +476,7 @@ export default function TargetColourPage() {
                 selectedLevel={level}
                 selectedPrimaryTone={primaryTone}
                 selectedSecondaryTone={secondaryTone}
+                intensity={toneIntensity}
                 onSelect={handleSelectFromWheel}
               />
             </div>

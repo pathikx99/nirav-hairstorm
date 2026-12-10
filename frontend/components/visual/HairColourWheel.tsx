@@ -2,7 +2,10 @@
 
 import React from "react";
 import { ToneFamily, ToneIntensity, UniversalLevel } from "../../types/uhcr";
-import { computeHairColorimetry } from "../../services/hairColorimetryService";
+import { HairPhotoSwatch } from "./HairPhotoSwatch";
+import { useApp } from "../../context/AppContext";
+import { lightPhotoShade } from "../../services/hairPhotoPreview";
+import { getHairPreviewShade } from "../../services/hairColorimetryService";
 
 export interface ColourWheelSector {
   id: string;
@@ -17,7 +20,6 @@ export interface ColourWheelSector {
   lorealCode: string; // L'Oréal notation (e.g. "4", "43")
   schwarzkopfCode: string; // Schwarzkopf notation (e.g. "7", "78")
   matrixCode: string; // Matrix notation (e.g. "C", "CR")
-  colorHex: string;
   oppositeTone: ToneFamily;
   oppositeSecondaryTone: ToneFamily | null;
   oppositeAngleDeg: number; // angleDeg + 180°
@@ -46,7 +48,6 @@ export const WHEEL_SECTORS: ColourWheelSector[] = [
     lorealCode: "3",
     schwarzkopfCode: "5",
     matrixCode: "G",
-    colorHex: "#eab308",
     oppositeTone: "VIOLET",
     oppositeSecondaryTone: null,
     oppositeAngleDeg: 180,
@@ -72,7 +73,6 @@ export const WHEEL_SECTORS: ColourWheelSector[] = [
     lorealCode: "34",
     schwarzkopfCode: "57",
     matrixCode: "GC",
-    colorHex: "#f59e0b",
     oppositeTone: "PEARL",
     oppositeSecondaryTone: "ASH",
     oppositeAngleDeg: 210,
@@ -98,7 +98,6 @@ export const WHEEL_SECTORS: ColourWheelSector[] = [
     lorealCode: "4",
     schwarzkopfCode: "7",
     matrixCode: "C",
-    colorHex: "#ea580c",
     oppositeTone: "ASH",
     oppositeSecondaryTone: null,
     oppositeAngleDeg: 240,
@@ -124,7 +123,6 @@ export const WHEEL_SECTORS: ColourWheelSector[] = [
     lorealCode: "46",
     schwarzkopfCode: "78",
     matrixCode: "CR",
-    colorHex: "#dc2626",
     oppositeTone: "ASH",
     oppositeSecondaryTone: "GREEN",
     oppositeAngleDeg: 270,
@@ -150,7 +148,6 @@ export const WHEEL_SECTORS: ColourWheelSector[] = [
     lorealCode: "6",
     schwarzkopfCode: "8",
     matrixCode: "R",
-    colorHex: "#b91c1c",
     oppositeTone: "GREEN",
     oppositeSecondaryTone: null,
     oppositeAngleDeg: 300,
@@ -176,7 +173,6 @@ export const WHEEL_SECTORS: ColourWheelSector[] = [
     lorealCode: "5",
     schwarzkopfCode: "89",
     matrixCode: "M",
-    colorHex: "#831843",
     oppositeTone: "BEIGE",
     oppositeSecondaryTone: "GOLD",
     oppositeAngleDeg: 330,
@@ -202,7 +198,6 @@ export const WHEEL_SECTORS: ColourWheelSector[] = [
     lorealCode: "2",
     schwarzkopfCode: "9",
     matrixCode: "V",
-    colorHex: "#7e22ce",
     oppositeTone: "GOLD",
     oppositeSecondaryTone: null,
     oppositeAngleDeg: 0,
@@ -228,7 +223,6 @@ export const WHEEL_SECTORS: ColourWheelSector[] = [
     lorealCode: "21",
     schwarzkopfCode: "1",
     matrixCode: "P",
-    colorHex: "#6366f1",
     oppositeTone: "GOLD",
     oppositeSecondaryTone: "COPPER",
     oppositeAngleDeg: 30,
@@ -254,7 +248,6 @@ export const WHEEL_SECTORS: ColourWheelSector[] = [
     lorealCode: "1",
     schwarzkopfCode: "2",
     matrixCode: "A",
-    colorHex: "#2563eb",
     oppositeTone: "COPPER",
     oppositeSecondaryTone: null,
     oppositeAngleDeg: 60,
@@ -280,7 +273,6 @@ export const WHEEL_SECTORS: ColourWheelSector[] = [
     lorealCode: "17",
     schwarzkopfCode: "23",
     matrixCode: "AG",
-    colorHex: "#0d9488",
     oppositeTone: "COPPER",
     oppositeSecondaryTone: "RED",
     oppositeAngleDeg: 90,
@@ -306,7 +298,6 @@ export const WHEEL_SECTORS: ColourWheelSector[] = [
     lorealCode: "7",
     schwarzkopfCode: "3",
     matrixCode: "G",
-    colorHex: "#16a34a",
     oppositeTone: "RED",
     oppositeSecondaryTone: null,
     oppositeAngleDeg: 120,
@@ -332,7 +323,6 @@ export const WHEEL_SECTORS: ColourWheelSector[] = [
     lorealCode: "13",
     schwarzkopfCode: "4",
     matrixCode: "B",
-    colorHex: "#ca8a04",
     oppositeTone: "MAHOGANY",
     oppositeSecondaryTone: "VIOLET",
     oppositeAngleDeg: 150,
@@ -445,6 +435,7 @@ interface HairColourWheelProps {
   selectedLevel: UniversalLevel;
   selectedPrimaryTone: ToneFamily;
   selectedSecondaryTone?: ToneFamily | null;
+  intensity?: ToneIntensity;
   onSelect: (
     level: UniversalLevel,
     primaryTone: ToneFamily,
@@ -458,10 +449,12 @@ export function HairColourWheel({
   selectedLevel,
   selectedPrimaryTone,
   selectedSecondaryTone,
+  intensity = "STANDARD",
   onSelect,
   className = "",
 }: HairColourWheelProps) {
   const level = selectedLevel;
+  const { lightingMode } = useApp();
 
   // Active sector match based on primary and secondary tone
   const activeSector =
@@ -475,14 +468,14 @@ export function HairColourWheel({
 
   const isNaturalBase = selectedPrimaryTone === "NATURAL" && !selectedSecondaryTone;
 
-  // Calibrated colorimetry for the currently selected shade & depth
-  const currentColorimetry = computeHairColorimetry(
+  const shade = lightPhotoShade(getHairPreviewShade({
     level,
-    isNaturalBase ? "NATURAL" : activeSector.tone,
-    isNaturalBase ? null : activeSector.secondaryTone
-  );
-
-  const naturalCenterColorimetry = computeHairColorimetry(level, "NATURAL");
+    primaryTone: selectedPrimaryTone,
+    secondaryTone: selectedSecondaryTone,
+    intensity,
+  }), lightingMode);
+  const paletteColor = (primaryTone: ToneFamily, secondaryTone?: ToneFamily | null) =>
+    lightPhotoShade(getHairPreviewShade({ level, primaryTone, secondaryTone, intensity }), lightingMode).base;
 
   // Wheel geometry dimensions
   const center = 160;
@@ -587,7 +580,7 @@ export function HairColourWheel({
           <div className="rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-1.5 flex items-center gap-2">
             <span
               className="h-3 w-3 rounded-full ring-1 ring-white/30"
-              style={{ backgroundColor: isNaturalBase ? naturalCenterColorimetry.baseHex : activeSector.colorHex }}
+              style={{ backgroundColor: shade.base }}
             />
             <span className="text-xs font-mono font-black text-white">
               {iccNumber}
@@ -691,11 +684,7 @@ export function HairColourWheel({
                 );
 
                 // Calibrate sector fill based on current depth level (melanin density)
-                const sectorColor = computeHairColorimetry(
-                  level,
-                  sector.tone,
-                  sector.secondaryTone
-                ).baseHex;
+                const sectorColor = paletteColor(sector.tone, sector.secondaryTone);
 
                 // Sector label coordinates
                 const rad = toRad(sector.angleDeg);
@@ -819,7 +808,7 @@ export function HairColourWheel({
                   cx={center}
                   cy={center}
                   r={innerRadius - 2}
-                  fill={naturalCenterColorimetry.baseHex}
+                  fill={paletteColor("NATURAL")}
                   stroke={isNaturalBase ? "#f59e0b" : "#525252"}
                   strokeWidth={isNaturalBase ? "3.5" : "2"}
                   className="hover:brightness-110 transition-all duration-300 ease-out"
@@ -890,7 +879,7 @@ export function HairColourWheel({
               >
                 <span
                   className="h-2 w-2 rounded-full ring-1 ring-white/30"
-                  style={{ backgroundColor: naturalCenterColorimetry.baseHex }}
+                  style={{ backgroundColor: paletteColor("NATURAL") }}
                 />
                 <span>Natural</span>
                 <span className="font-mono text-[9px] opacity-80">.0</span>
@@ -898,7 +887,7 @@ export function HairColourWheel({
 
               {WHEEL_SECTORS.map((s) => {
                 const isSelected = !isNaturalBase && activeSector.id === s.id;
-                const chipColor = computeHairColorimetry(level, s.tone, s.secondaryTone).baseHex;
+                const chipColor = paletteColor(s.tone, s.secondaryTone);
                 return (
                   <button
                     key={s.id}
@@ -928,10 +917,8 @@ export function HairColourWheel({
           {/* Card 1: Calibrated Swatch & Tone Identity */}
           <div
             className="relative w-full h-20 rounded-2xl overflow-hidden shadow-md border border-neutral-700/60 p-3 flex flex-col justify-between transition-all duration-500"
-            style={{ background: currentColorimetry.gradient }}
           >
-            <div className="absolute inset-0 opacity-40 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-white/50 via-transparent to-black/50 pointer-events-none" />
-            <div className="absolute inset-0 opacity-20 bg-[repeating-linear-gradient(90deg,transparent,transparent_2px,rgba(255,255,255,0.25)_3px,transparent_4px)] pointer-events-none" />
+            <HairPhotoSwatch shade={shade} className="absolute inset-0 h-full w-full object-cover" />
 
             <div className="relative z-10 flex items-center justify-between">
               <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-white/20 text-white font-black text-[11px] font-mono">

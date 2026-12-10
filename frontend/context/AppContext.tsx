@@ -42,7 +42,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<AppMode>("STYLIST");
   const [consultationMode, setConsultationModeState] = useState<ConsultationMode>("PRO");
   const [activeTechnique, setActiveTechniqueState] = useState<ApplicationTechnique>("ALL_OVER");
-  const [lightingMode, setLightingModeState] = useState<LightingMode>("WARM");
+  const [lightingMode, setLightingModeState] = useState<LightingMode>("DAYLIGHT");
   const [language, setLanguageState] = useState<AppLanguage>("en");
 
   // Client Photo State

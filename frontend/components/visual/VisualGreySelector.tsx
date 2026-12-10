@@ -1,9 +1,13 @@
 "use client";
 
-import React from "react";
+import { useApp } from "../../context/AppContext";
+import { getGreyFibreColor, getHairPreviewShade, type HairShadeSpec } from "../../services/hairColorimetryService";
+import { lightPhotoShade } from "../../services/hairPhotoPreview";
+import { HairPhotoSwatch } from "./HairPhotoSwatch";
 
 interface VisualGreySelectorProps {
   value: number;
+  hair: HairShadeSpec;
   onChange: (greyPct: number) => void;
 }
 
@@ -13,48 +17,37 @@ const GREY_PRESETS = [
     label: "0%",
     title: "Pure Pigment",
     sublabel: "No White Hairs",
-    // Deep black-brown natural hair fiber luster
-    gradient: "linear-gradient(135deg, #09090b 0%, #171513 35%, #26211c 55%, #09090b 100%)",
   },
   {
     pct: 25,
     label: "25%",
     title: "A Few Strands",
     sublabel: "Early Salt & Pepper",
-    // Scattered fine silver micro-filaments on dark base
-    gradient:
-      "linear-gradient(135deg, #101014 0%, #222026 30%, #e2e8f0 32%, #141318 36%, #28252d 70%, #f1f5f9 72%, #101014 100%)",
   },
   {
     pct: 50,
     label: "50%",
     title: "Salt & Pepper",
     sublabel: "Half White Canities",
-    // Balanced alternating translucent silver-white and pigmented fibers
-    gradient:
-      "linear-gradient(135deg, #18171d 0%, #e2e8f0 20%, #1e1d24 35%, #f8fafc 52%, #18171d 68%, #cbd5e1 85%, #0f0e13 100%)",
   },
   {
     pct: 75,
     label: "75%",
     title: "Mostly Silver",
     sublabel: "Heavy White Regrowth",
-    // Predominantly silver-white with subtle dark depth
-    gradient:
-      "linear-gradient(135deg, #cbd5e1 0%, #f8fafc 25%, #33313b 35%, #ffffff 55%, #e2e8f0 75%, #1e1d24 88%, #f8fafc 100%)",
   },
   {
     pct: 100,
     label: "100%",
     title: "Pure Snow White",
     sublabel: "Total Canities (No Melanin)",
-    // Pure translucent amelanotic silver-white fibers with crystalline shine
-    gradient:
-      "linear-gradient(135deg, #e2e8f0 0%, #ffffff 35%, #f1f5f9 55%, #e2e8f0 80%, #ffffff 100%)",
   },
 ];
 
-export function VisualGreySelector({ value, onChange }: VisualGreySelectorProps) {
+export function VisualGreySelector({ value, hair, onChange }: VisualGreySelectorProps) {
+  const { lightingMode } = useApp();
+  const shade = lightPhotoShade(getHairPreviewShade(hair), lightingMode);
+  const silver = getGreyFibreColor(lightingMode);
   // Trichological chemical rule based on exact white hair percentage
   const getChemicalRule = () => {
     if (value === 0) {
@@ -144,9 +137,12 @@ export function VisualGreySelector({ value, onChange }: VisualGreySelectorProps)
               {/* Hair visual representation swatch */}
               <div
                 className="w-full h-12 rounded-xl border border-white/20 shadow-inner overflow-hidden mb-2 relative"
-                style={{ background: opt.gradient }}
               >
-                <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-white/20 pointer-events-none" />
+                <HairPhotoSwatch
+                  shade={{ ...shade, greyShare: opt.pct / 100 }}
+                  silver={silver}
+                  className="block h-full w-full object-cover"
+                />
                 {isSelected && (
                   <div className="absolute top-1 right-1 flex items-center justify-center h-4 w-4 rounded-full bg-amber-400 text-neutral-950 font-black text-[9px] shadow-sm">
                     ✓

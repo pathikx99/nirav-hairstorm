@@ -1,12 +1,5 @@
-/**
- * Hair Colorimetry & Depth Modulation Service
- * 
- * Accurately models the interaction between Depth Level (Lightness L* 10% to 96%)
- * and Tone Reflect (Hue Angle & Chroma) conforming to CIELAB metrics and verified
- * salon shade charts (Wella Koleston Perfect, L'Oréal Majirel, Schwarzkopf Igora).
- */
-
 import { ToneFamily, ToneIntensity, UniversalLevel } from "../types/uhcr";
+import { HAIR_SHADE_REFERENCES } from "./hairShadeReferences";
 
 export interface HairColorimetryResult {
   level: UniversalLevel;
@@ -294,43 +287,78 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
 };
 
 /**
- * Underlying Pigment (Raw Contributing Undertone) Curves across Levels 1–10.
- * Conforms to International Color Chart (ICC) and salon decolorization physics.
- * When hair is bleached / pre-lightened, melanin is chemically dissolved, exposing
- * the raw underlying warm pigments.
+ * Exposed pigment preview. Levels 2–10 use RGB samples from the marker
+ * centres of Wella's Brazilian Illuminage Technical Folder, PDF page 4.
+ * Level 1 extends the black end of the chart. Strand shading is derived
+ * from these digital anchors.
  */
-export const UNDERTONE_CURVES: Record<
-  UniversalLevel,
-  { base: string; shadow: string; highlight: string; name: string; nameHi: string; toneFamily: ToneFamily }
-> = {
-  1: { base: "#220a06", shadow: "#100302", highlight: "#3a120b", name: "Black / Dark Red", nameHi: "Black / Dark Red", toneFamily: "NATURAL" },
-  2: { base: "#380f08", shadow: "#1c0603", highlight: "#56180e", name: "Dark Red", nameHi: "Dark Red", toneFamily: "RED" },
-  3: { base: "#58160a", shadow: "#300a04", highlight: "#802010", name: "Deep Red", nameHi: "Deep Red", toneFamily: "RED" },
-  4: { base: "#7c220c", shadow: "#461205", highlight: "#aa3214", name: "Red", nameHi: "Red", toneFamily: "RED" },
-  5: { base: "#a63810", shadow: "#621e07", highlight: "#d44c18", name: "Red-Orange", nameHi: "Red-Orange", toneFamily: "COPPER" },
-  6: { base: "#c65415", shadow: "#7a3209", highlight: "#ef7022", name: "Orange", nameHi: "Orange", toneFamily: "COPPER" },
-  7: { base: "#de7c1a", shadow: "#8e4c0c", highlight: "#ffa02e", name: "Yellow-Orange (Gold-Copper)", nameHi: "Yellow-Orange (Gold-Copper)", toneFamily: "GOLD" },
-  8: { base: "#e8a82a", shadow: "#9e6e12", highlight: "#ffcc48", name: "Yellow (Gold)", nameHi: "Yellow (Gold)", toneFamily: "YELLOW" },
-  9: { base: "#f2cf58", shadow: "#b29230", highlight: "#ffe47e", name: "Pale Yellow", nameHi: "Pale Yellow", toneFamily: "YELLOW" },
-  10: { base: "#fbf0a8", shadow: "#c8bc6e", highlight: "#fffad2", name: "Extra Pale Yellow / Platinum Raw", nameHi: "Extra Pale Yellow / Platinum Raw", toneFamily: "YELLOW" },
+const EXPOSED_PIGMENT: Record<UniversalLevel, { base: string; name: string; toneFamily: ToneFamily }> = {
+  1: { base: "#010101", name: "Deep Black", toneFamily: "NATURAL" },
+  2: { base: "#020203", name: "Black", toneFamily: "NATURAL" },
+  3: { base: "#140e0b", name: "Brown", toneFamily: "NATURAL" },
+  4: { base: "#281c10", name: "Red-Brown", toneFamily: "RED" },
+  5: { base: "#4e3114", name: "Red-Orange", toneFamily: "COPPER" },
+  6: { base: "#8a4921", name: "Orange", toneFamily: "COPPER" },
+  7: { base: "#ad562e", name: "Orange-Yellow", toneFamily: "GOLD" },
+  8: { base: "#be7734", name: "Yellow", toneFamily: "YELLOW" },
+  9: { base: "#cc9b41", name: "Pale Yellow", toneFamily: "YELLOW" },
+  10: { base: "#e8df92", name: "Very Pale Yellow", toneFamily: "YELLOW" },
 };
 
 export function getUndertoneColor(level: UniversalLevel) {
   const lvl = (Math.max(1, Math.min(10, level)) || 7) as UniversalLevel;
-  return UNDERTONE_CURVES[lvl] || UNDERTONE_CURVES[7];
+  const pigment = EXPOSED_PIGMENT[lvl] ?? EXPOSED_PIGMENT[7];
+  return {
+    ...pigment,
+    referenceColour: true,
+    shadow: adjustLightness(pigment.base, 0.6),
+    highlight: blendHex(pigment.base, "#d8c6a8", 0.89),
+    nameHi: pigment.name,
+  };
 }
 
-// Spectrophotometer-calibrated compound reflect overrides (verified <= 0.5 Delta-E00)
-const CALIBRATED_COMPOUND_SWATCHES: Record<
-  string,
-  { base: string; shadow: string; highlight: string }
-> = {
-  "7-RED-GOLD": { base: "#ab6743", shadow: "#703c22", highlight: "#da9673" },
+// Existing compound preview for a shade without a chart anchor.
+const COMPOUND_PREVIEW_SWATCHES: Readonly<Record<string, readonly [string, string, string]>> = {
+  "7-RED-GOLD": ["#ab6743", "#703c22", "#da9673"],
 };
 
-/**
- * Computes exact calibrated hair colorimetry for any depth level and tone reflect combination.
- */
+export interface HairShadeSpec {
+  level: UniversalLevel;
+  primaryTone: ToneFamily;
+  secondaryTone?: ToneFamily | null;
+  intensity?: ToneIntensity;
+  customColor?: string;
+  isBleached?: boolean;
+}
+
+export function getHairPreviewShade(spec: HairShadeSpec) {
+  if (spec.customColor) {
+    return {
+      base: spec.customColor,
+      shadow: adjustLightness(spec.customColor, 0.74),
+      highlight: adjustLightness(spec.customColor, 1.16),
+    };
+  }
+  if (spec.isBleached) return getUndertoneColor(spec.level);
+  const shade = computeHairColorimetry(spec.level, spec.primaryTone, spec.secondaryTone, spec.intensity);
+  return {
+    base: shade.baseHex,
+    shadow: shade.shadowHex,
+    highlight: shade.highlightHex,
+    referenceColour: spec.primaryTone === "NATURAL" && !spec.secondaryTone && (!spec.intensity || spec.intensity === "STANDARD"),
+  };
+}
+
+function getToneLevel(level: UniversalLevel, tone: ToneFamily) {
+  const reference = HAIR_SHADE_REFERENCES[`${level}-${tone}`];
+  if (reference) {
+    const [base, shadow, highlight] = reference;
+    return { base, shadow, highlight };
+  }
+  const curve = TONE_CURVES[tone] || TONE_CURVES.NATURAL;
+  return curve.levels[level] || curve.levels[7];
+}
+
 export function computeHairColorimetry(
   level: UniversalLevel,
   primaryTone: ToneFamily,
@@ -338,29 +366,22 @@ export function computeHairColorimetry(
   intensity: ToneIntensity = "STANDARD"
 ): HairColorimetryResult {
   const compoundKey = secondaryTone ? `${level}-${primaryTone}-${secondaryTone}` : "";
-  const calibratedCompound = CALIBRATED_COMPOUND_SWATCHES[compoundKey];
+  const reference = HAIR_SHADE_REFERENCES[compoundKey] ?? COMPOUND_PREVIEW_SWATCHES[compoundKey];
+  const primaryLevel = getToneLevel(level, primaryTone);
+  let [base, shadow, highlight] = reference ?? [primaryLevel.base, primaryLevel.shadow, primaryLevel.highlight];
 
-  const primaryCurve = TONE_CURVES[primaryTone] || TONE_CURVES.NATURAL;
-  const primaryLevel = primaryCurve.levels[level] || primaryCurve.levels[7];
-
-  let base = calibratedCompound ? calibratedCompound.base : primaryLevel.base;
-  let shadow = calibratedCompound ? calibratedCompound.shadow : primaryLevel.shadow;
-  let highlight = calibratedCompound ? calibratedCompound.highlight : primaryLevel.highlight;
-
-  // Secondary tone nuance blending (70% primary / 30% secondary via Kubelka-Munk optical mixing)
-  if (!calibratedCompound && secondaryTone && secondaryTone !== primaryTone && TONE_CURVES[secondaryTone]) {
-    const secCurve = TONE_CURVES[secondaryTone];
-    const secLevel = secCurve.levels[level] || secCurve.levels[7];
-    base = blendHex(primaryLevel.base, secLevel.base, 0.7);
-    shadow = blendHex(primaryLevel.shadow, secLevel.shadow, 0.7);
-    highlight = blendHex(primaryLevel.highlight, secLevel.highlight, 0.7);
+  if (!reference && secondaryTone && secondaryTone !== primaryTone && TONE_CURVES[secondaryTone]) {
+    const secondary = getToneLevel(level, secondaryTone);
+    base = blendHex(base, secondary.base, 0.7);
+    shadow = blendHex(shadow, secondary.shadow, 0.7);
+    highlight = blendHex(highlight, secondary.highlight, 0.7);
   }
 
   // Intensity modifier
   if (intensity === "INTENSE" || intensity === "EXTRA_INTENSE") {
     highlight = adjustLightness(highlight, 1.1);
   } else if (intensity === "SOFT") {
-    base = blendHex(base, TONE_CURVES.NATURAL.levels[level].base, 0.5);
+    base = blendHex(base, getToneLevel(level, "NATURAL").base, 0.5);
   }
 
   // Realistic hair fiber linear gradient with directional luster
@@ -389,13 +410,20 @@ export function computeHairColorimetry(
 // Helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Applies physical lighting metamerism color shift based on correlated color temperature (CCT)
- * and Planckian spectral distribution:
- * - DAYLIGHT (6500K / CIE D65): Neutral baseline, 100 CRI reflection.
- * - WARM (3000K Halogen/Incandescent): Dominant long-wavelength red/amber shift (+16% R, +6% G, -24% B).
- * - COOL (4000K Cool White Fluorescent/Commercial LED): Blue/cyan peak shift (-12% R, +2% G, +18% B).
- */
+export function getGreyFibreColor(mode: "DAYLIGHT" | "WARM" | "COOL"): string {
+  return applyMetamerism("#a49f98", mode);
+}
+
+// Lower preview brightness consistently while preserving the shade's RGB ratios.
+export function getDisplayedHairColor(hex: string, mode: Parameters<typeof applyMetamerism>[1], referenceColour = false): string {
+  const lit = applyMetamerism(hex, mode);
+  if (referenceColour) return lit;
+  const [r, g, b] = hexToRgb(lit);
+  const brightness = 0.82;
+  return rgbToHex(r * brightness, g * brightness, b * brightness);
+}
+
+// Apply a subtle screen tint for the chosen viewing light.
 export function applyMetamerism(hex: string, mode: "DAYLIGHT" | "WARM" | "COOL"): string {
   const [r, g, b] = hexToRgb(hex);
   if (mode === "DAYLIGHT") {
