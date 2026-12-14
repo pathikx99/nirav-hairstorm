@@ -91,12 +91,12 @@ async def seed_wella_india(session: AsyncSession) -> dict[str, int]:
     source_docs: dict[str, SourceDocument] = {}
     for doc_info in profile_data["source_documents"]:
         doc_key = doc_info["key"]
-        stmt = select(SourceDocument).where(
+        doc_stmt = select(SourceDocument).where(
             SourceDocument.manufacturer_id == m.id,
             SourceDocument.title == doc_info["title"],
         )
-        res = await session.execute(stmt)
-        doc = res.scalar_one_or_none()
+        doc_res = await session.execute(doc_stmt)
+        doc = doc_res.scalar_one_or_none()
         if doc is None:
             doc = SourceDocument(
                 id=uuid.uuid4(),
@@ -123,13 +123,13 @@ async def seed_wella_india(session: AsyncSession) -> dict[str, int]:
 
     # 3. Catalogue Version
     cat_info = profile_data["catalogue_version"]
-    stmt = select(CatalogueVersion).where(
+    cat_stmt = select(CatalogueVersion).where(
         CatalogueVersion.manufacturer_id == m.id,
         CatalogueVersion.market == cat_info["market"],
         CatalogueVersion.version == cat_info["version"],
     )
-    res = await session.execute(stmt)
-    cat_ver = res.scalar_one_or_none()
+    cat_res = await session.execute(cat_stmt)
+    cat_ver = cat_res.scalar_one_or_none()
     if cat_ver is None:
         cat_ver = CatalogueVersion(
             id=uuid.uuid4(),
@@ -150,13 +150,13 @@ async def seed_wella_india(session: AsyncSession) -> dict[str, int]:
     ]
     product_lines: dict[str, ProductLine] = {}
     for line_name, s_type in lines_def:
-        stmt = select(ProductLine).where(
+        pl_stmt = select(ProductLine).where(
             ProductLine.manufacturer_id == m.id,
             ProductLine.name == line_name,
             ProductLine.market == "IN",
         )
-        res = await session.execute(stmt)
-        pl = res.scalar_one_or_none()
+        pl_res = await session.execute(pl_stmt)
+        pl = pl_res.scalar_one_or_none()
         if pl is None:
             pl = ProductLine(
                 id=uuid.uuid4(),
@@ -186,12 +186,12 @@ async def seed_wella_india(session: AsyncSession) -> dict[str, int]:
     ]
     kp_products: dict[str, ManufacturerProduct] = {}
     for sub_name, code in kp_sub_products:
-        stmt = select(ManufacturerProduct).where(
+        prod_stmt = select(ManufacturerProduct).where(
             ManufacturerProduct.product_line_id == kp_line.id,
             ManufacturerProduct.product_code == code,
         )
-        res = await session.execute(stmt)
-        prod = res.scalar_one_or_none()
+        prod_res = await session.execute(prod_stmt)
+        prod = prod_res.scalar_one_or_none()
         if prod is None:
             prod = ManufacturerProduct(
                 id=uuid.uuid4(),
@@ -210,12 +210,12 @@ async def seed_wella_india(session: AsyncSession) -> dict[str, int]:
         kp_products[sub_name] = prod
 
     # Main KP Product for rules
-    stmt = select(ManufacturerProduct).where(
+    kp_main_stmt = select(ManufacturerProduct).where(
         ManufacturerProduct.product_line_id == kp_line.id,
         ManufacturerProduct.product_code == "KP-MAIN",
     )
-    res = await session.execute(stmt)
-    kp_main_prod = res.scalar_one_or_none()
+    kp_main_res = await session.execute(kp_main_stmt)
+    kp_main_prod = kp_main_res.scalar_one_or_none()
     if kp_main_prod is None:
         kp_main_prod = ManufacturerProduct(
             id=uuid.uuid4(),
@@ -236,13 +236,13 @@ async def seed_wella_india(session: AsyncSession) -> dict[str, int]:
     # 6. Developers
     developers_data = _load_json("developers.json")
     for dev_info in developers_data:
-        stmt = select(Developer).where(
+        dev_stmt = select(Developer).where(
             Developer.manufacturer_id == m.id,
             Developer.product_name == dev_info["product_name"],
             Developer.market == dev_info["market"],
         )
-        res = await session.execute(stmt)
-        dev = res.scalar_one_or_none()
+        dev_res = await session.execute(dev_stmt)
+        dev = dev_res.scalar_one_or_none()
         if dev is None:
             doc_key = dev_info.get("source_doc_key", "kp_usage_guidelines")
             dev = Developer(
@@ -268,15 +268,15 @@ async def seed_wella_india(session: AsyncSession) -> dict[str, int]:
     blondor_products: dict[str, ManufacturerProduct] = {}
     for bp_info in blondor_data:
         p_code = bp_info["product_code"]
-        stmt = select(ManufacturerProduct).where(
+        bp_stmt = select(ManufacturerProduct).where(
             ManufacturerProduct.product_line_id == blondor_line.id,
             ManufacturerProduct.product_code == p_code,
         )
-        res = await session.execute(stmt)
-        prod = res.scalar_one_or_none()
-        if prod is None:
+        bp_res = await session.execute(bp_stmt)
+        bp_prod = bp_res.scalar_one_or_none()
+        if bp_prod is None:
             doc_key = bp_info.get("source_doc_key", "blondor_technical_folder")
-            prod = ManufacturerProduct(
+            bp_prod = ManufacturerProduct(
                 id=uuid.uuid4(),
                 product_line_id=blondor_line.id,
                 product_name=bp_info["product_name"],
@@ -289,10 +289,10 @@ async def seed_wella_india(session: AsyncSession) -> dict[str, int]:
                     "verification_status", VerificationStatusEnum.VERIFIED.value
                 ),
             )
-            session.add(prod)
+            session.add(bp_prod)
             await session.flush()
             counts["products"] += 1
-        blondor_products[p_code] = prod
+        blondor_products[p_code] = bp_prod
 
     # 8. Koleston Perfect Shades & UHCR Mappings
     shades_data = _load_json("koleston_perfect_shades.json")
@@ -301,14 +301,14 @@ async def seed_wella_india(session: AsyncSession) -> dict[str, int]:
         target_prod = kp_products.get(family, kp_products["main"])
         code = s_info["shade_code"]
 
-        stmt = select(ManufacturerShade).where(
+        shade_stmt = select(ManufacturerShade).where(
             ManufacturerShade.product_id == target_prod.id,
             ManufacturerShade.shade_code == code,
             ManufacturerShade.market == "IN",
             ManufacturerShade.catalogue_version_id == cat_ver.id,
         )
-        res = await session.execute(stmt)
-        shade = res.scalar_one_or_none()
+        shade_res = await session.execute(shade_stmt)
+        shade = shade_res.scalar_one_or_none()
 
         if shade is None:
             shade = ManufacturerShade(
@@ -358,7 +358,7 @@ async def seed_wella_india(session: AsyncSession) -> dict[str, int]:
     rules_data = _load_json("product_rules.json")
     for r_info in rules_data:
         # Link to appropriate product
-        p_fam = r_info.get("product_family")
+        p_fam = r_info.get("product_family", "")
         if "Special Blonde" in p_fam:
             p_target = kp_products.get("Special Blonde", kp_main_prod)
         elif "Special Mix" in p_fam:
@@ -378,14 +378,14 @@ async def seed_wella_india(session: AsyncSession) -> dict[str, int]:
         doc_id = source_docs[doc_key].id if doc_key in source_docs else None
 
         # Check existing rule
-        stmt = select(ProductRule).where(
+        rule_stmt = select(ProductRule).where(
             ProductRule.product_id == p_target.id,
             ProductRule.rule_type == r_info["rule_type"],
             ProductRule.rule_version == r_info.get("rule_version", "1.0"),
             ProductRule.source_section == r_info.get("source_section"),
         )
-        res = await session.execute(stmt)
-        rule = res.scalar_one_or_none()
+        rule_res = await session.execute(rule_stmt)
+        rule = rule_res.scalar_one_or_none()
 
         if rule is None:
             rule = ProductRule(

@@ -476,6 +476,22 @@ class PredictedResult(BaseModel):
         default=None,
         description="Predicted CIELAB coordinates if empirical model available.",
     )
+    predicted_delta_e00: float | None = Field(
+        default=None,
+        description="Predicted CIEDE2000 colour difference ΔE00 from ideal target colour under D65.",
+    )
+    metamerism_d65_to_a: float | None = Field(
+        default=None,
+        description="Predicted CIEDE2000 colour shift between D65 daylight and 2856K warm incandescent (Illuminant A).",
+    )
+    metamerism_d65_to_led: float | None = Field(
+        default=None,
+        description="Predicted CIEDE2000 colour shift between D65 daylight and 4000K Salon LED lighting.",
+    )
+    metamerism_risk: Literal["LOW", "MODERATE", "HIGH"] | None = Field(
+        default=None,
+        description="Categorised lighting shift risk based on multi-illuminant Kubelka-Munk simulation.",
+    )
     confidence: Literal["HIGH", "MEDIUM", "LOW", "INSUFFICIENT"] = Field(
         default="INSUFFICIENT",
         description="Confidence in theoretical outcome.",
@@ -487,6 +503,33 @@ class PredictedResult(BaseModel):
         ),
         description="Architectural Principle 10 disclaimer.",
     )
+
+
+class CrossBrandPlanSummary(BaseModel):
+    """Structured summary of a manufacturer evaluation in CROSS_BRAND_COMPARISON mode."""
+
+    model_config = ConfigDict(frozen=True)
+
+    manufacturer_id: UUID = Field(description="Manufacturer UUID.")
+    manufacturer_name: str = Field(description="Manufacturer trade name.")
+    status: FormulationResultStatusEnum = Field(description="Formulation execution status.")
+    service_classification: ServiceClassificationEnum = Field(
+        description="Overall service classification."
+    )
+    stages_count: int = Field(default=0, description="Number of technical formulation stages.")
+    primary_shades: list[str] = Field(
+        default_factory=list,
+        description="Primary shade codes recommended across stages.",
+    )
+    developer_volumes: list[int] = Field(
+        default_factory=list,
+        description="Developer volume strengths (Vol) used across stages.",
+    )
+    predicted_delta_e00: float | None = Field(
+        default=None,
+        description="Predicted CIEDE2000 colour error vs target.",
+    )
+    warnings_count: int = Field(default=0, description="Number of advisory warnings raised.")
 
 
 class FormulationResultResponse(BaseModel):
@@ -579,6 +622,10 @@ class FormulationResultResponse(BaseModel):
     chemical_equivalence: Literal["NOT_ESTABLISHED"] = Field(
         default="NOT_ESTABLISHED",
         description="Strictly non-negotiable chemical equivalence boundary.",
+    )
+    cross_brand_alternatives: list[CrossBrandPlanSummary] = Field(
+        default_factory=list,
+        description="Structured per-manufacturer formulation summaries when mode is CROSS_BRAND_COMPARISON.",
     )
     evaluated_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),

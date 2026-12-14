@@ -17,7 +17,6 @@ from backend.app.manufacturers.wella_seeder import seed_wella_india
 from backend.app.models.manufacturers import (
     Developer,
     Manufacturer,
-    ManufacturerProduct,
     ManufacturerShade,
     ProductLine,
     ProductRule,

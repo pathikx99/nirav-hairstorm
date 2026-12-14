@@ -103,6 +103,27 @@ class SafetyValidationService:
                 )
             )
 
+        # Unconfirmed colourist observation check (Principle 6)
+        unconfirmed_zones = [
+            r.region.value
+            for r in (assessment.roots, assessment.mid_lengths, assessment.ends)
+            if "colourist_confirmed" in r.model_fields_set and not r.colourist_confirmed
+        ]
+        if not assessment.colourist_confirmation_status or unconfirmed_zones:
+            zones_str = ", ".join(unconfirmed_zones) if unconfirmed_zones else "assessment"
+            checks.append(
+                SafetyCheckResult(
+                    check_code="SAFETY_UNCONFIRMED_COLOURIST_OBSERVATION",
+                    status=SafetyStatusEnum.WARNING,
+                    title="Colourist Visual Confirmation Pending",
+                    detail=(
+                        f"Starting hair observations for {zones_str} have not been confirmed by a colourist. "
+                        "Verify observed depth, undertone, and porosity in person before mixing."
+                    ),
+                    recommendation="Confirm regional hair assessment in person before mixing and applying chemicals.",
+                )
+            )
+
         # -------------------------------------------------------------------
         # 2. Scalp Condition
         # -------------------------------------------------------------------
@@ -182,17 +203,26 @@ class SafetyValidationService:
                     )
                 )
 
-        # Sodium Hydroxide (Lye) Relaxer + Bleaching
+        # Sodium Hydroxide (Lye) Relaxer + Bleaching / High-Lift
         has_lye = history.has_sodium_hydroxide_relaxer or any(
             "sodium hydroxide" in s.lower() or "lye" in s.lower() or "relaxer" in s.lower()
             for s in history.previous_chemical_services
         )
-        if has_lye and overall_classification in (
-            ServiceClassificationEnum.LIGHTENING,
-            ServiceClassificationEnum.MULTI_STAGE_PROCESS,
+        target_lvl_int = int(target.universal_level)
+        requires_high_lift = any(
+            target_lvl_int - int(r.observed_level) >= 3
+            for r in (assessment.roots, assessment.mid_lengths, assessment.ends)
+        )
+        if has_lye and (
+            requires_high_lift
+            or overall_classification
+            in (
+                ServiceClassificationEnum.LIGHTENING,
+                ServiceClassificationEnum.MULTI_STAGE_PROCESS,
+            )
         ):
             msg = (
-                "Hair chemically straightened with sodium hydroxide (lye) relaxer must never be lightened with persulfate bleach. "
+                "Hair chemically straightened with sodium hydroxide (lye) relaxer must never be lightened with persulfate bleach or high-lift (3+ levels / 30–40 Vol). "
                 "Severe irreversible fiber destruction will occur."
             )
             checks.append(
@@ -202,10 +232,20 @@ class SafetyValidationService:
                     title="Sodium Hydroxide Relaxer Incompatibility",
                     detail=msg,
                     blocked_reason=msg,
-                    recommendation="Lightening is strictly contraindicated on lye-relaxed hair.",
+                    recommendation="Lightening and high-lift oxidative processing are strictly contraindicated on lye-relaxed hair.",
                 )
             )
             blocking_reasons.append(msg)
+        elif has_lye:
+            checks.append(
+                SafetyCheckResult(
+                    check_code="SAFETY_SODIUM_HYDROXIDE_STRAND_TEST",
+                    status=SafetyStatusEnum.WARNING,
+                    title="Sodium Hydroxide Relaxer History",
+                    detail="Hair has prior sodium hydroxide relaxer exposure. Limit service to gentle deposit/low-volume oxidation after a strand test.",
+                    recommendation="Perform elasticity and strand test before applying oxidative colour.",
+                )
+            )
 
         # Ammonium Thioglycolate Perm + High-Lift Bleaching
         has_perm = any(
@@ -214,8 +254,6 @@ class SafetyValidationService:
             or "chemical_wave" in s.lower()
             for s in history.previous_chemical_services
         )
-        target_lvl_int = int(target.universal_level)
-        requires_high_lift = any(target_lvl_int - int(r.observed_level) >= 3 for r in (assessment.roots, assessment.mid_lengths, assessment.ends))
         if has_perm and (requires_high_lift or overall_classification == ServiceClassificationEnum.LIGHTENING):
             msg = (
                 "Chemically permed hair (ammonium thioglycolate) cannot withstand aggressive persulfate bleaching or high lift (3+ levels). "

@@ -2,12 +2,16 @@
 
 import React, { useMemo } from "react";
 import { HairAssessmentInput } from "../../types/assessment";
-import { TargetColourInput } from "../../types/formulation";
-import { calculateHairAchievementPlan } from "../../services/hairStepsService";
+import { FormulationResultResponse, TargetColourInput } from "../../types/formulation";
+import {
+  buildPlanFromFormulation,
+  calculateHairAchievementPlan,
+} from "../../services/hairStepsService";
 
 interface ColourAchievementStepsProps {
   assessment: HairAssessmentInput | null;
   targetColour: TargetColourInput;
+  formulation?: FormulationResultResponse | null;
   onProceedToFormulation?: () => void;
   className?: string;
 }
@@ -15,13 +19,17 @@ interface ColourAchievementStepsProps {
 export function ColourAchievementSteps({
   assessment,
   targetColour,
+  formulation = null,
   onProceedToFormulation,
   className = "",
 }: ColourAchievementStepsProps) {
-  // Compute the deterministic salon achievement roadmap
+  // Compute deterministic roadmap synced 1:1 to live formulation stages when available
   const plan = useMemo(() => {
+    if (formulation && formulation.stages && formulation.stages.length > 0) {
+      return buildPlanFromFormulation(assessment, targetColour, formulation);
+    }
     return calculateHairAchievementPlan(assessment, targetColour);
-  }, [assessment, targetColour]);
+  }, [assessment, targetColour, formulation]);
 
   const startingLevel = plan.startingLevel;
   const targetLevel = plan.targetLevel;

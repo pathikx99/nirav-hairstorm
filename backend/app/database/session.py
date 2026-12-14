@@ -17,7 +17,7 @@ settings = get_settings()
 
 is_sqlite = settings.async_database_url.startswith("sqlite")
 
-engine_kwargs: dict = {
+engine_kwargs: dict[str, Any] = {
     "echo": settings.DEBUG,
 }
 

@@ -39,7 +39,35 @@ export function VisualSafetyChecklist({
     onChange({ ...history, has_sodium_hydroxide_relaxer: val });
   };
 
+  const handleToggleService = (serviceKey: string, val: boolean) => {
+    const current = history.previous_chemical_services;
+    const exists = current.includes(serviceKey);
+    const updated = val
+      ? exists
+        ? current
+        : [...current, serviceKey]
+      : current.filter((s) => s !== serviceKey);
+    onChange({ ...history, previous_chemical_services: updated });
+  };
+
+  const handleScalpCondition = (condition: string) => {
+    onChange({ ...history, scalp_condition: condition });
+  };
+
+  const handleHairTexture = (texture: "FINE" | "MEDIUM" | "COARSE_RESISTANT") => {
+    onChange({ ...history, hair_texture: texture });
+  };
+
+  const handleToggleHardWater = (val: boolean) => {
+    onChange({ ...history, has_hard_water: val });
+  };
+
   const isBleached = history.previous_chemical_services.includes("bleach");
+  const isPermed = history.previous_chemical_services.includes("perm");
+  const hasDirectDye = history.previous_chemical_services.includes("direct_dye");
+  const activeScalp = (history.scalp_condition || "normal").toLowerCase();
+  const activeTexture = history.hair_texture || "MEDIUM";
+  const hasHardWater = Boolean(history.has_hard_water);
 
   return (
     <div className="space-y-4">
@@ -304,6 +332,204 @@ export function VisualSafetyChecklist({
             </button>
           </div>
         </div>
+
+        {/* 6. SCALP CONDITION ASSESSMENT */}
+        <fieldset
+          className={`rounded-2xl border p-4.5 transition-all flex flex-col justify-between ${
+            activeScalp === "irritated" || activeScalp === "broken_skin" || activeScalp === "abraded" || activeScalp === "inflamed"
+              ? "border-rose-500 bg-rose-500/15 ring-2 ring-rose-500"
+              : activeScalp === "sensitive"
+                ? "border-amber-500 bg-amber-500/10"
+                : "border-neutral-800 bg-neutral-900/60"
+          }`}
+        >
+          <legend className="sr-only">Scalp Condition</legend>
+          <div className="flex items-start gap-3 mb-3">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-900/40 border border-rose-600/40 text-2xl shadow-inner shrink-0">
+              🩺
+            </span>
+            <div>
+              <span className="text-sm font-bold text-white block">
+                Scalp Barrier Condition
+              </span>
+              <span className="text-xs text-neutral-300 font-medium block">
+                Compromised or broken scalp blocks on-scalp oxidative chemistry.
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 mt-2">
+            {[
+              { id: "normal", label: "✓ Healthy", tone: "emerald" },
+              { id: "sensitive", label: "⚡ Sensitive", tone: "amber" },
+              { id: "irritated", label: "⚠️ Irritated", tone: "rose" },
+              { id: "broken_skin", label: "🛑 Broken / Sores", tone: "rose" },
+            ].map((opt) => {
+              const selected = activeScalp === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => handleScalpCondition(opt.id)}
+                  className={`py-2.5 px-3 rounded-xl font-black text-xs transition-all cursor-pointer ${
+                    selected
+                      ? opt.tone === "rose"
+                        ? "bg-rose-600 text-white shadow-lg ring-2 ring-rose-300"
+                        : opt.tone === "amber"
+                          ? "bg-amber-500 text-neutral-950 shadow-lg ring-2 ring-amber-300"
+                          : "bg-emerald-600 text-white shadow-lg ring-2 ring-emerald-300"
+                      : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {/* 7. HAIR FIBER TEXTURE / CALIBER */}
+        <fieldset className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4.5 transition-all flex flex-col justify-between">
+          <legend className="sr-only">Hair Fiber Caliber</legend>
+          <div className="flex items-start gap-3 mb-3">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-900/40 border border-sky-600/40 text-2xl shadow-inner shrink-0">
+              🔬
+            </span>
+            <div>
+              <span className="text-sm font-bold text-white block">
+                Strand Caliber &amp; Resistance
+              </span>
+              <span className="text-xs text-sky-300 font-medium block">
+                Fine hair grabs cool ash fast; coarse hair resists lift &amp; grey coverage.
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 mt-2">
+            {[
+              { id: "FINE" as const, label: "Fine", hint: "-25% time risk" },
+              { id: "MEDIUM" as const, label: "Medium", hint: "Standard" },
+              { id: "COARSE_RESISTANT" as const, label: "Coarse / Resistant", hint: "Extra penetration" },
+            ].map((tex) => {
+              const selected = activeTexture === tex.id;
+              return (
+                <button
+                  key={tex.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => handleHairTexture(tex.id)}
+                  className={`py-2.5 px-2.5 rounded-xl font-black text-xs transition-all cursor-pointer flex flex-col items-center ${
+                    selected
+                      ? "bg-sky-500 text-neutral-950 shadow-lg ring-2 ring-sky-300"
+                      : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                  }`}
+                >
+                  <span>{tex.label}</span>
+                  <span className={`text-[10px] font-medium ${selected ? "text-neutral-900" : "text-neutral-400"}`}>
+                    {tex.hint}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {/* 8. HARD WATER / MINERAL BUILDUP */}
+        <fieldset
+          className={`rounded-2xl border p-4.5 transition-all flex flex-col justify-between ${
+            hasHardWater
+              ? "border-cyan-500 bg-cyan-500/15 ring-1 ring-cyan-400"
+              : "border-neutral-800 bg-neutral-900/60"
+          }`}
+        >
+          <legend className="sr-only">Hard Water Mineral Exposure</legend>
+          <div className="flex items-start gap-3 mb-3">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-900/40 border border-cyan-600/40 text-2xl shadow-inner shrink-0">
+              💧
+            </span>
+            <div>
+              <span className="text-sm font-bold text-white block">
+                Hard Water / Borewell Exposure?
+              </span>
+              <span className="text-xs text-cyan-300 font-medium block">
+                Triggers copper/iron metal chelation warning before bleach or lift.
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 mt-2">
+            <button
+              type="button"
+              aria-pressed={hasHardWater}
+              onClick={() => handleToggleHardWater(true)}
+              className={`py-3 px-4 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                hasHardWater
+                  ? "bg-cyan-500 text-neutral-950 shadow-lg ring-2 ring-cyan-300 scale-[1.02]"
+                  : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+              }`}
+            >
+              <span>💧</span> YES (Hard Water)
+            </button>
+            <button
+              type="button"
+              aria-pressed={!hasHardWater}
+              onClick={() => handleToggleHardWater(false)}
+              className={`py-3 px-4 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                !hasHardWater
+                  ? "bg-neutral-700 text-white shadow-lg scale-[1.02]"
+                  : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+              }`}
+            >
+              <span>✓</span> NO (Filtered / Soft)
+            </button>
+          </div>
+        </fieldset>
+
+        {/* 9. OTHER PRIOR CHEMICAL SERVICES (PERM / DIRECT DYE) */}
+        <fieldset className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4.5 transition-all flex flex-col justify-between">
+          <legend className="sr-only">Other Chemical History</legend>
+          <div className="flex items-start gap-3 mb-3">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-purple-900/40 border border-purple-600/40 text-2xl shadow-inner shrink-0">
+              🧪
+            </span>
+            <div>
+              <span className="text-sm font-bold text-white block">
+                Prior Perm or Direct Fashion Dye?
+              </span>
+              <span className="text-xs text-purple-300 font-medium block">
+                Perm hair cannot take 3+ level bleach lift; direct dyes resist standard bleach.
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 mt-2">
+            <button
+              type="button"
+              aria-pressed={isPermed}
+              onClick={() => handleToggleService("perm", !isPermed)}
+              className={`py-2.5 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                isPermed
+                  ? "bg-purple-600 text-white shadow-lg ring-2 ring-purple-300"
+                  : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+              }`}
+            >
+              <span>🌀</span> {isPermed ? "✓ Cold Perm / Wave" : "Cold Perm / Wave"}
+            </button>
+            <button
+              type="button"
+              aria-pressed={hasDirectDye}
+              onClick={() => handleToggleService("direct_dye", !hasDirectDye)}
+              className={`py-2.5 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                hasDirectDye
+                  ? "bg-fuchsia-600 text-white shadow-lg ring-2 ring-fuchsia-300"
+                  : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+              }`}
+            >
+              <span>🎨</span> {hasDirectDye ? "✓ Semi / Box Direct Dye" : "Semi / Box Direct Dye"}
+            </button>
+          </div>
+        </fieldset>
       </div>
     </div>
   );

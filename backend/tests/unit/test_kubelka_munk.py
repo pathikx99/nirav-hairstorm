@@ -3,13 +3,17 @@
 import pytest
 
 from backend.app.universal_colour.kubelka_munk import (
+    DYE_UNIT_KS,
     calculate_spectrum_ks,
     calculate_spectrum_reflectance,
     evaluate_metameric_shift,
     ks_to_reflectance,
+    lookup_physical_swatch_lab,
+    predict_formulation_spectral_outcome,
     predict_mixture_cielab,
     predict_mixture_reflectance,
     reflectance_to_ks,
+    saunderson_correct_reflectance,
     spectral_to_xyz,
     xyz_to_cielab,
 )
@@ -89,3 +93,70 @@ def test_evaluate_metameric_shift():
     shift = evaluate_metameric_shift(refl, primary_illuminant="D65", secondary_illuminant="A")
     assert "delta_e00_metamerism" in shift
     assert shift["delta_e00_metamerism"] >= 0.0
+
+
+def test_expanded_dye_curves_and_saunderson_kinetics():
+    """Verify 14 dye tone curves, Saunderson surface correction, and formulation outcome."""
+    for expected_tone in ("NATURAL", "ASH", "PEARL", "BLUE", "GREEN", "GOLD", "COPPER", "MAHOGANY", "RED", "VIOLET", "BEIGE", "YELLOW", "ORANGE", "PINK"):
+        assert expected_tone in DYE_UNIT_KS
+        assert len(DYE_UNIT_KS[expected_tone]) == 38
+
+    r_internal = 0.25
+    r_saunderson = saunderson_correct_reflectance(r_internal, k1=0.04, k2=0.45)
+    assert 0.0 <= r_saunderson <= 1.0
+    assert r_saunderson > 0.04  # surface specular offset present
+
+    phys_lab = lookup_physical_swatch_lab("Wella Professionals", "7/1")
+    assert phys_lab is not None
+    assert 35.0 <= phys_lab[0] <= 65.0
+
+    outcome = predict_formulation_spectral_outcome(
+        start_level=5,
+        target_level=7,
+        target_primary_tone="ASH",
+        target_secondary_tone=None,
+        target_intensity="STANDARD",
+        dye_components=[("ASH", None, 1.0)],
+        developer_pct=9.0,
+        grey_percentage=0.0,
+        porosity="NORMAL",
+    )
+    pred_l, _, pred_b = outcome["predicted_lab"]
+    assert 35.0 <= pred_l <= 65.0
+    assert pred_b < 22.0  # Ash counteracts excessive yellow flare
+    assert outcome["delta_e00_from_target"] >= 0.0
+    assert outcome["metamerism_d65_to_a"] >= 0.0
+    assert outcome["metamerism_d65_to_led"] >= 0.0
+
+
+def test_calibrated_curves_and_grey_coverage_match_within_tolerance():
+    """Verify calibrated dye/substrate physics on Level 7 tones and 100% canities coverage."""
+    # Level 7 Gold vs Physical Swatch (Wella/L'Oreal 7.3)
+    gold_outcome = predict_formulation_spectral_outcome(
+        start_level=7,
+        target_level=7,
+        target_primary_tone="GOLD",
+        target_secondary_tone=None,
+        target_intensity="STANDARD",
+        dye_components=[("GOLD", None, 1.0)],
+        developer_pct=6.0,
+        grey_percentage=0.0,
+        porosity="NORMAL",
+    )
+    assert gold_outcome["delta_e00_from_target"] < 1.0
+    assert gold_outcome["predicted_lab"][1] > 4.0  # warm golden a* > 0, never greenish
+
+    # 100% Grey coverage (Case 2: 50% 7/0 + 50% 7/3 with 20V on L4 roots -> L7 Gold)
+    grey_outcome = predict_formulation_spectral_outcome(
+        start_level=4,
+        target_level=7,
+        target_primary_tone="GOLD",
+        target_secondary_tone=None,
+        target_intensity="STANDARD",
+        dye_components=[("NATURAL", None, 0.5), ("GOLD", None, 0.5)],
+        developer_pct=6.0,
+        grey_percentage=100.0,
+        porosity="LOW",
+    )
+    assert grey_outcome["delta_e00_from_target"] < 2.5
+    assert 48.0 <= grey_outcome["predicted_lab"][0] <= 58.0

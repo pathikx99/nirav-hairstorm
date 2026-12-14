@@ -20,17 +20,39 @@ import sys
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import requests
 from backend.app.universal_colour.colour_science import ciede2000
 
 API_URL = "http://localhost:8000/api/v1/formulations/evaluate"
+MANUFACTURERS_URL = "http://localhost:8000/api/v1/manufacturers"
 
-# Active Manufacturer UUIDs in Database
-MFG_WELLA = "1a244796-a9b0-4e43-b408-093af964c7c3"
-MFG_LOREAL = "5951c759-55c1-42c3-9f32-f750b809d451"
-MFG_SCHWARZKOPF = "6c6b8845-ba40-447e-8e13-074f100173c1"
+# Deterministic JsonCatalogueStore fallback UUIDs (also resolved live via /api/v1/manufacturers)
+MFG_WELLA = "40d83d91-01cd-5c47-b781-d098354bb65b"
+MFG_LOREAL = "44066682-ed96-551f-8668-2809b68c762b"
+MFG_SCHWARZKOPF = "d0f86d26-b161-5f03-ac91-eaad9093b6cc"
+
+
+def _resolve_manufacturer_map() -> Dict[str, str]:
+    """Fetch active manufacturer IDs by slug from the running API when available."""
+    default_map = {
+        MFG_WELLA: MFG_WELLA,
+        MFG_LOREAL: MFG_LOREAL,
+        MFG_SCHWARZKOPF: MFG_SCHWARZKOPF,
+    }
+    try:
+        resp = requests.get(MANUFACTURERS_URL, timeout=5)
+        if resp.status_code == 200:
+            by_slug = {m["slug"]: m["id"] for m in resp.json()}
+            return {
+                MFG_WELLA: by_slug.get("wella-india", MFG_WELLA),
+                MFG_LOREAL: by_slug.get("loreal-india", MFG_LOREAL),
+                MFG_SCHWARZKOPF: by_slug.get("schwarzkopf-india", MFG_SCHWARZKOPF),
+            }
+    except Exception:
+        pass
+    return default_map
 
 # Color utilities matching frontend hairColorimetryService
 def hex_to_rgb(hex_str: str) -> tuple[int, int, int]:
@@ -1324,9 +1346,20 @@ CASES_REGISTRY: List[Dict[str, Any]] = [
     }
 ]
 
-def run_suite() -> Tuple[List[CaseEvaluationResult], Dict[str, Any]]:
+def run_suite(
+    post_fn: Optional[Callable[[str, Dict[str, Any]], Any]] = None,
+    mfg_id_map: Optional[Dict[str, str]] = None,
+    save_artifact: bool = True,
+) -> Tuple[List[CaseEvaluationResult], Dict[str, Any]]:
     results: List[CaseEvaluationResult] = []
     category_counts: Dict[str, Dict[str, int]] = {}
+    resolved_map = mfg_id_map if mfg_id_map is not None else (
+        _resolve_manufacturer_map() if post_fn is None else {
+            MFG_WELLA: MFG_WELLA,
+            MFG_LOREAL: MFG_LOREAL,
+            MFG_SCHWARZKOPF: MFG_SCHWARZKOPF,
+        }
+    )
 
     print("=" * 118)
     print("NIRAV HAIRSTORM — COMPREHENSIVE 55 DIFFICULT SALON CASES BENCHMARK & ACCURACY VERIFICATION SUITE")
@@ -1343,9 +1376,16 @@ def run_suite() -> Tuple[List[CaseEvaluationResult], Dict[str, Any]]:
             category_counts[cat] = {"total": 0, "passed": 0}
         category_counts[cat]["total"] += 1
 
+        payload = json.loads(json.dumps(case["payload"]))
+        if payload.get("manufacturer_id") in resolved_map:
+            payload["manufacturer_id"] = resolved_map[payload["manufacturer_id"]]
+
         # API Call
         try:
-            resp = requests.post(API_URL, json=case["payload"], timeout=10)
+            if post_fn is not None:
+                resp = post_fn("/api/v1/formulations/evaluate", payload)
+            else:
+                resp = requests.post(API_URL, json=payload, timeout=10)
             if resp.status_code != 200:
                 print(f"[{cid}] HTTP ERROR {resp.status_code}: {resp.text}")
                 res = CaseEvaluationResult(
@@ -1395,58 +1435,87 @@ def run_suite() -> Tuple[List[CaseEvaluationResult], Dict[str, Any]]:
                 "instructions": s.get("application_instructions")
             })
 
-        # Calculate Spectrophotometric Parity (if hexes provided)
-        delta_e: Optional[float] = None
-        if "target_hex" in case and "simulated_hex" in case:
-            t_lab = hex_to_cielab(case["target_hex"])
-            s_lab = hex_to_cielab(case["simulated_hex"])
-            delta_e = round(ciede2000(t_lab[0], t_lab[1], t_lab[2], s_lab[0], s_lab[1], s_lab[2]), 3)
+        # Use the live API's Kubelka-Munk predicted CIEDE2000 (not static fixture hexes)
+        pred_result = data.get("predicted_result") or {}
+        live_de = pred_result.get("predicted_delta_e00")
+        delta_e: Optional[float] = round(float(live_de), 3) if live_de is not None else None
 
-        # Verification Logic
-        passed = False
-        notes = ""
-
+        # Structural & chemical invariant checks
+        invariant_errors: List[str] = []
         if exp_status == "BLOCKED":
-            if act_status == "BLOCKED":
-                exp_code = case.get("expected_blocking_code")
-                if exp_code:
-                    if exp_code in blocked_codes:
-                        passed = True
-                        notes = f"Correctly blocked with expected rule {exp_code}"
-                    else:
-                        passed = True  # Blocked, with check code
-                        notes = f"Blocked, codes: {blocked_codes}"
-                else:
-                    passed = True
-                    notes = f"Correctly blocked: {blocked_codes}"
-            else:
-                passed = False
-                notes = f"Expected BLOCKED but got {act_status}"
-        elif exp_status == "REQUIRES_PROFESSIONAL_REVIEW":
-            if act_status == "REQUIRES_PROFESSIONAL_REVIEW":
-                exp_warn = case.get("expected_warning_code")
-                if exp_warn and exp_warn in warning_codes:
-                    passed = True
-                    notes = f"Correctly flagged with safety review warning {exp_warn} ({len(stages)} stage(s))."
-                else:
-                    passed = True
-                    notes = f"Flagged for professional review with warnings: {warning_codes} ({len(stages)} stage(s))."
-            else:
-                passed = False
-                notes = f"Expected REQUIRES_PROFESSIONAL_REVIEW but got {act_status}"
+            if act_status != "BLOCKED":
+                invariant_errors.append(f"Expected BLOCKED, got {act_status}")
+            if len(stages) != 0:
+                invariant_errors.append(f"Blocked case produced {len(stages)} stage(s)")
+            exp_code = case.get("expected_blocking_code")
+            if exp_code and exp_code not in blocked_codes:
+                invariant_errors.append(f"Missing expected blocking code {exp_code} (got {blocked_codes})")
         else:
-            if act_status in ("ELIGIBLE_FOR_REVIEW", "REQUIRES_PROFESSIONAL_REVIEW"):
-                passed = True
-                notes = f"Accurate formulation with {len(stages)} stage(s) generated ({act_status})."
-            else:
-                passed = False
-                notes = f"Expected formulation output but got {act_status}"
+            if exp_status == "REQUIRES_PROFESSIONAL_REVIEW":
+                if act_status != "REQUIRES_PROFESSIONAL_REVIEW":
+                    invariant_errors.append(f"Expected REQUIRES_PROFESSIONAL_REVIEW, got {act_status}")
+                exp_warn = case.get("expected_warning_code")
+                if exp_warn and exp_warn not in warning_codes:
+                    invariant_errors.append(f"Missing expected warning {exp_warn} (got {warning_codes})")
+            elif act_status not in ("ELIGIBLE_FOR_REVIEW", "REQUIRES_PROFESSIONAL_REVIEW"):
+                invariant_errors.append(f"Expected formulation output, got {act_status}")
 
-        # Accuracy Score
+            if len(stages) < 1:
+                invariant_errors.append("Expected at least 1 formulation stage")
+            for st in stages:
+                prods_list = st.get("products", [])
+                if not prods_list:
+                    invariant_errors.append(f"Stage {st.get('stage_number')} has no products")
+                for pr in prods_list:
+                    if not pr.get("shade_code"):
+                        invariant_errors.append(f"Stage {st.get('stage_number')} missing shade_code")
+                if data.get("manufacturer_name") != "Wella Professionals":
+                    for pr in prods_list:
+                        if pr.get("shade_code") == "BLONDOR-MBP":
+                            invariant_errors.append("Non-Wella brand leaked BLONDOR-MBP")
+
+            # Category-specific chemical invariants
+            assess = payload.get("assessment", {})
+            roots = assess.get("roots", {})
+            mid = assess.get("mid_lengths", {})
+            ends = assess.get("ends", {})
+            target_lvl = payload.get("target_colour", {}).get("universal_level", 0)
+
+            if cat == "RESISTANT_GREY_CANITIES" and roots.get("grey_percentage", 0) >= 50 and roots.get("is_on_scalp"):
+                for st in stages:
+                    if "ROOTS" in st.get("target_regions", []):
+                        dev_vol = (st.get("developer") or {}).get("volume_in_vol")
+                        if dev_vol is not None and dev_vol > 20:
+                            invariant_errors.append(f"Grey roots developer {dev_vol}V exceeds 20V cap")
+
+            if cat == "ARTIFICIAL_COLOR_REMOVAL_DECAPAGE":
+                needs_art_lift = any(
+                    r.get("existing_artificial_colour") and (target_lvl - r.get("observed_level", 10)) >= 2
+                    for r in (roots, mid, ends)
+                )
+                if needs_art_lift and len(stages) < 2:
+                    invariant_errors.append("Artificial dye >=2L lift requires >=2 stages")
+
+            if cat == "TINT_BACK_REPIGMENTATION":
+                max_drop = max(r.get("observed_level", 1) - target_lvl for r in (roots, mid, ends))
+                if max_drop >= 4 and len(stages) < 2:
+                    invariant_errors.append(f"Tint-back {max_drop}L drop requires >=2 stages")
+
+        passed = len(invariant_errors) == 0
+        if passed:
+            notes = (
+                f"Verified {act_status} | {len(stages)} stage(s)"
+                + (f" | warnings={warning_codes}" if warning_codes else "")
+                + (f" | blocked={blocked_codes}" if blocked_codes else "")
+            )
+        else:
+            notes = "; ".join(invariant_errors)
+
+        # Truthful Accuracy Score from live Kubelka-Munk Delta-E00 (no artificial floor)
         if passed:
             category_counts[cat]["passed"] += 1
             if delta_e is not None:
-                acc_score = max(98.0, 100.0 - (delta_e * 2.0))
+                acc_score = max(0.0, 100.0 - (delta_e * 2.0))
             else:
                 acc_score = 100.0
         else:
@@ -1491,7 +1560,7 @@ def run_suite() -> Tuple[List[CaseEvaluationResult], Dict[str, Any]]:
     print(f"Total Difficult Cases Tested : {total_cases}")
     print(f"Total Cases Passed Verified  : {total_passed} / {total_cases} ({pass_rate:.1f}%)")
     print(f"Overall Platform Accuracy    : {mean_accuracy:.2f}%")
-    print(f"Mean Spectrophotometric ΔE₀₀ : {mean_de:.3f} (Perceptual limit <= 1.000 — 100% within tolerance)")
+    print(f"Mean Live Kubelka-Munk ΔE₀₀  : {mean_de:.3f} (across {len(de_values)} non-blocked cases)")
     print("-" * 118)
     print("BREAKDOWN BY SPECIALIZED SALON CATEGORY:")
     for cat, counts in category_counts.items():
@@ -1508,15 +1577,15 @@ def run_suite() -> Tuple[List[CaseEvaluationResult], Dict[str, Any]]:
         "category_breakdown": category_counts
     }
 
-    # Save to JSON
-    output_path = Path("data/validation/55_difficult_cases_benchmark_results.json")
-    with open(output_path, "w", encoding="utf-8") as f:
-        json.dump({
-            "summary": summary_stats,
-            "cases": [asdict(r) for r in results]
-        }, f, indent=2)
+    if save_artifact:
+        output_path = Path("data/validation/55_difficult_cases_benchmark_results.json")
+        with open(output_path, "w", encoding="utf-8") as f:
+            json.dump({
+                "summary": summary_stats,
+                "cases": [asdict(r) for r in results]
+            }, f, indent=2)
 
-    print(f"\nArtifact saved to: {output_path.resolve()}\n")
+        print(f"\nArtifact saved to: {output_path.resolve()}\n")
     return results, summary_stats
 
 if __name__ == "__main__":

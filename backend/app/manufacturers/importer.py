@@ -119,13 +119,13 @@ class CatalogueImporter:
         # 3. Ingest Source Documents
         source_doc_map: dict[str, uuid.UUID] = {}
         for s_data in profile_data.get("source_documents", []):
-            stmt = select(SourceDocument).where(
+            doc_stmt = select(SourceDocument).where(
                 SourceDocument.manufacturer_id == m.id,
                 SourceDocument.title == s_data["title"],
                 SourceDocument.document_version == s_data.get("document_version", "1.0"),
             )
-            res = await session.execute(stmt)
-            doc = res.scalar_one_or_none()
+            doc_res = await session.execute(doc_stmt)
+            doc = doc_res.scalar_one_or_none()
 
             if doc is None:
                 doc = SourceDocument(
@@ -150,13 +150,13 @@ class CatalogueImporter:
         # 4. Ingest Catalogue Version
         cat_info = profile_data.get("catalogue_version", {})
         cat_ver_str = cat_info.get("version", "1.0")
-        stmt = select(CatalogueVersion).where(
+        cat_stmt = select(CatalogueVersion).where(
             CatalogueVersion.manufacturer_id == m.id,
             CatalogueVersion.market == market,
             CatalogueVersion.version == cat_ver_str,
         )
-        res = await session.execute(stmt)
-        cat_ver = res.scalar_one_or_none()
+        cat_res = await session.execute(cat_stmt)
+        cat_ver = cat_res.scalar_one_or_none()
 
         if cat_ver is None:
             cat_ver = CatalogueVersion(
@@ -189,14 +189,14 @@ class CatalogueImporter:
 
         service_type_val = ServiceTypeEnum(pline_cfg.get("service_type", "PERMANENT_COLOUR"))
 
-        stmt = select(ProductLine).where(
+        pline_stmt = select(ProductLine).where(
             ProductLine.manufacturer_id == m.id,
             ProductLine.name == line_name,
             ProductLine.market == market,
             ProductLine.catalogue_version_id == cat_ver.id,
         )
-        res = await session.execute(stmt)
-        pline = res.scalar_one_or_none()
+        pline_res = await session.execute(pline_stmt)
+        pline = pline_res.scalar_one_or_none()
 
         if pline is None:
             pline = ProductLine(
@@ -217,13 +217,13 @@ class CatalogueImporter:
         default_prod_name = prod_cfg.get("name", f"{line_name} Crème")
         default_prod_code = prod_cfg.get("code", f"{m.slug.upper()}-{line_name.upper().replace(' ', '-')}")
 
-        stmt = select(ManufacturerProduct).where(
+        prod_stmt = select(ManufacturerProduct).where(
             ManufacturerProduct.product_line_id == pline.id,
             ManufacturerProduct.product_code == default_prod_code,
             ManufacturerProduct.market == market,
         )
-        res = await session.execute(stmt)
-        prod = res.scalar_one_or_none()
+        prod_res = await session.execute(prod_stmt)
+        prod = prod_res.scalar_one_or_none()
 
         if prod is None:
             prod = ManufacturerProduct(
@@ -244,14 +244,14 @@ class CatalogueImporter:
         # Shades
         for s_item in all_shades_data:
             shade_code = s_item["shade_code"]
-            stmt = select(ManufacturerShade).where(
+            shade_stmt = select(ManufacturerShade).where(
                 ManufacturerShade.product_id == prod.id,
                 ManufacturerShade.shade_code == shade_code,
                 ManufacturerShade.market == market,
                 ManufacturerShade.catalogue_version_id == cat_ver.id,
             )
-            res = await session.execute(stmt)
-            m_shade = res.scalar_one_or_none()
+            shade_res = await session.execute(shade_stmt)
+            m_shade = shade_res.scalar_one_or_none()
 
             s_doc_id = source_doc_map.get(s_item.get("source_doc_key", ""), primary_doc_id)
 
@@ -278,11 +278,11 @@ class CatalogueImporter:
             # UHCR Mapping
             mapping_data = s_item.get("uhcr_mapping")
             if mapping_data:
-                stmt = select(ShadeMapping).where(
+                map_stmt = select(ShadeMapping).where(
                     ShadeMapping.manufacturer_shade_id == m_shade.id,
                 )
-                res = await session.execute(stmt)
-                mapping = res.scalar_one_or_none()
+                map_res = await session.execute(map_stmt)
+                mapping = map_res.scalar_one_or_none()
 
                 if mapping is None:
                     mapping = ShadeMapping(
@@ -308,13 +308,13 @@ class CatalogueImporter:
                 devs_data = json.load(f)
 
             for d_item in devs_data:
-                stmt = select(Developer).where(
+                dev_stmt = select(Developer).where(
                     Developer.manufacturer_id == m.id,
                     Developer.product_name == d_item["product_name"],
                     Developer.market == market,
                 )
-                res = await session.execute(stmt)
-                dev = res.scalar_one_or_none()
+                dev_res = await session.execute(dev_stmt)
+                dev = dev_res.scalar_one_or_none()
 
                 s_doc_id = source_doc_map.get(d_item.get("source_doc_key", ""), primary_doc_id)
 
@@ -341,17 +341,17 @@ class CatalogueImporter:
                 rules_data = json.load(f)
 
             for r_item in rules_data:
-                stmt = select(ProductRule).where(
+                rule_stmt = select(ProductRule).where(
                     ProductRule.product_id == prod.id,
                     ProductRule.rule_type == r_item["rule_type"],
                     ProductRule.market == market,
                 )
                 if r_item.get("source_section"):
-                    stmt = stmt.where(ProductRule.source_section == r_item["source_section"])
+                    rule_stmt = rule_stmt.where(ProductRule.source_section == r_item["source_section"])
                 elif "priority" in r_item:
-                    stmt = stmt.where(ProductRule.priority == r_item["priority"])
-                res = await session.execute(stmt)
-                rule = res.scalar_one_or_none()
+                    rule_stmt = rule_stmt.where(ProductRule.priority == r_item["priority"])
+                rule_res = await session.execute(rule_stmt)
+                rule = rule_res.scalar_one_or_none()
 
                 s_doc_id = source_doc_map.get(r_item.get("source_doc_key", ""), primary_doc_id)
 

@@ -13,7 +13,7 @@
  */
 
 import { HairAssessmentInput } from "../types/assessment";
-import { TargetColourInput } from "../types/formulation";
+import { FormulationResultResponse, TargetColourInput } from "../types/formulation";
 import { ToneFamily, UniversalLevel } from "../types/uhcr";
 
 export interface UnderlyingPigmentInfo {
@@ -198,23 +198,53 @@ export function calculateHairAchievementPlan(
   const targetLevel: UniversalLevel = (target.universal_level || 7) as UniversalLevel;
   const levelDelta = targetLevel - startingLevel;
 
-  const hasArtificialColor = Boolean(
-    assessment?.roots?.existing_artificial_colour ||
-    assessment?.mid_lengths?.existing_artificial_colour ||
-    assessment?.ends?.existing_artificial_colour
-  );
+  const zones = [
+    assessment?.roots,
+    assessment?.mid_lengths,
+    assessment?.ends,
+  ].filter((z): z is NonNullable<typeof z> => Boolean(z));
+
+  const hasArtificialColor = zones.some((z) => z.existing_artificial_colour);
+  const hasSeverelyDamaged = zones.some((z) => z.condition === "SEVERELY_DAMAGED");
+  const maxDarkeningDelta =
+    zones.length > 0
+      ? Math.min(...zones.map((z) => targetLevel - (z.observed_level || targetLevel)))
+      : levelDelta;
 
   const greyPercentage = Math.max(
     assessment?.roots?.grey_percentage || 0,
-    assessment?.mid_lengths?.grey_percentage || 0
+    assessment?.mid_lengths?.grey_percentage || 0,
+    assessment?.ends?.grey_percentage || 0
   );
 
   const hasHenna = Boolean(assessment?.history?.has_metallic_salts_or_henna);
   const hasRelaxer = Boolean(assessment?.history?.has_sodium_hydroxide_relaxer);
+  const hasHardWater = Boolean(
+    assessment?.history?.has_hard_water ||
+      assessment?.history?.previous_chemical_services?.some((s) =>
+        /hard water|well water|borewell/i.test(s)
+      )
+  );
 
   const exposedPigment = UNDERLYING_PIGMENTS[targetLevel] || UNDERLYING_PIGMENTS[7];
 
   const safetyAlerts: Array<{ en: string; hi: string; severity: "WARNING" | "BLOCKED" | "INFO" }> = [];
+
+  if (hasHardWater) {
+    safetyAlerts.push({
+      en: "Hard Water / Mineral Exposure: Pre-treat with Metal Detox chelation prior to colour or lift.",
+      hi: "Professional Salon Step",
+      severity: "WARNING",
+    });
+  }
+
+  if (hasSeverelyDamaged) {
+    safetyAlerts.push({
+      en: "Severely Damaged Hair Fiber detected: Alkaline bleach lift is prohibited; use gentle deposit-only (1.9% / 6 Vol) on damaged ends.",
+      hi: "Professional Salon Step",
+      severity: "WARNING",
+    });
+  }
 
   if (hasHenna) {
     safetyAlerts.push({
@@ -232,9 +262,15 @@ export function calculateHairAchievementPlan(
     });
   }
 
-  if (greyPercentage >= 30) {
+  if (greyPercentage >= 50) {
     safetyAlerts.push({
-      en: `${greyPercentage}% Grey Hair detected. Add 50% Natural Base (/0) to guarantee 100% opaque grey coverage.`,
+      en: `${greyPercentage}% White Hair detected. Blend 1/2 (50%) Natural Base (/0) + 20 Vol (6%) developer (1:1) for opaque coverage.`,
+      hi: `Professional Salon Step`,
+      severity: "INFO",
+    });
+  } else if (greyPercentage >= 30) {
+    safetyAlerts.push({
+      en: `${greyPercentage}% Grey Hair detected. Blend 1/3 (33%) Natural Base (/0) with 20–30 Vol max for even coverage.`,
       hi: `Professional Salon Step`,
       severity: "INFO",
     });
@@ -247,8 +283,96 @@ export function calculateHairAchievementPlan(
   let isBleachRequired = false;
   let isRepigmentationRequired = false;
 
-  // CASE 1: LIFTING OVER PREVIOUSLY COLOURED HAIR
-  if (levelDelta > 0 && hasArtificialColor) {
+  // CASE 0: HARD WATER CHELATION PRE-TREATMENT + REORDERED CASES
+  if (hasHardWater) {
+    steps.push({
+      stepNumber: 1,
+      icon: "💧",
+      titleEn: "Step 1: Metal Detox & Chelation Pre-Treatment",
+      titleHi: "Professional Salon Step",
+      instructionEn: "Spray or apply Metal Detox chelating pre-treatment onto dry lengths before chemical service to neutralize copper/iron buildup.",
+      instructionHi: "Professional Salon Step",
+      chemicalActionEn: "Binds heavy-metal ions so peroxide develops evenly without exothermic hot spots or greenish cast.",
+      chemicalActionHi: "Professional Salon Step",
+      timing: "10 minutes (air dry / leave-in)",
+      developerRequired: "No Developer (Pre-Treatment)",
+      mixingRatio: "Direct Spray (20g)",
+      audioEn: "Step 1: Apply Metal Detox chelating pre-treatment before colour or lightener.",
+      audioHi: "Professional Salon Step",
+      isCrucial: true,
+    });
+  }
+
+  // CASE 1A: SEVERELY DAMAGED ENDS DEPOSIT-ONLY (Never suggest Bleach Cleansing on snapping hair)
+  if (hasSeverelyDamaged && maxDarkeningDelta <= 0 && levelDelta <= 1) {
+    actionType = "SAME_LEVEL";
+    actionSummaryEn = `Gentle Multi-Zone Deposit & Severely Damaged Ends Acidic Glaze (No Bleach).`;
+    actionSummaryHi = `Professional Salon Step`;
+
+    const nextNum = steps.length + 1;
+    steps.push({
+      stepNumber: nextNum,
+      icon: "🛡️",
+      titleEn: `Step ${nextNum}: Roots & Lengths Balanced Deposit`,
+      titleHi: "Professional Salon Step",
+      instructionEn: `Mix Level ${targetLevel} ${target.primary_tone} with 10 Vol (3%) or 20 Vol (6%) on healthy roots/mids and gentle 6 Vol (1.9%) acidic gloss on severely damaged ends.`,
+      instructionHi: "Professional Salon Step",
+      chemicalActionEn: "Protects snapping ends with lowest-alkalinity 1.9% deposit while balancing roots cleanly.",
+      chemicalActionHi: "Professional Salon Step",
+      timing: "Roots 30–35m | Ends last 15m",
+      developerRequired: "6% (20V) Roots / 1.9% (6V) Ends",
+      mixingRatio: "1:1 / 1:1.5",
+      audioEn: "Apply gentle low-volume deposit on damaged ends without bleaching.",
+      audioHi: "Professional Salon Step",
+      isCrucial: true,
+    });
+  }
+
+  // CASE 1B: ZONAL REPIGMENTATION WHEN ENDS/MIDS REQUIRE -2+ LEVELS DARKENING (e.g. L10 -> L5)
+  else if (maxDarkeningDelta <= -2 && zones.some((z) => (z.observed_level || 1) >= targetLevel + 2)) {
+    actionType = "REPIGMENTATION_DARKEN";
+    isRepigmentationRequired = true;
+    actionSummaryEn = `Zonal Repigmentation (-${Math.abs(maxDarkeningDelta)} Levels on Lengths): Warm filler mandatory before Level ${targetLevel} deposit.`;
+    actionSummaryHi = "Professional Salon Step";
+
+    const fillerStepNum = steps.length + 1;
+    steps.push({
+      stepNumber: fillerStepNum,
+      icon: "⚠️",
+      titleEn: `Step ${fillerStepNum}: Pre-Pigmentation / Repigmentation Filler (Porous Lengths)`,
+      titleHi: "Professional Salon Step",
+      instructionEn: `Apply warm copper/gold filler onto bleached lighter mid-lengths and ends to restore missing pheomelanin before applying Level ${targetLevel} target shade. Blot excess; do NOT rinse.`,
+      instructionHi: "Professional Salon Step",
+      chemicalActionEn: "Replaces lost warm red-orange-yellow pigment so dark colour locks solidly without hollow greenish fade.",
+      chemicalActionHi: "Professional Salon Step",
+      timing: "10–15 minutes (Blot excess)",
+      developerRequired: "1.9% (6 Vol) or Warm Water",
+      mixingRatio: "1:2",
+      audioEn: "Apply warm filler to lightened lengths before depositing final dark shade.",
+      audioHi: "Professional Salon Step",
+      isCrucial: true,
+    });
+
+    const lockNum = fillerStepNum + 1;
+    steps.push({
+      stepNumber: lockNum,
+      icon: "🥣",
+      titleEn: `Step ${lockNum}: Target Level ${targetLevel} Depth Deposit`,
+      titleHi: "Professional Salon Step",
+      instructionEn: `Apply target Level ${targetLevel} ${target.primary_tone}${target.secondary_tone ? "/" + target.secondary_tone : ""} over filled lengths & roots using 1.9% (6V) or 3% (10V) developer.`,
+      instructionHi: "Professional Salon Step",
+      chemicalActionEn: "Seals oxidative dye smoothly across filled cortex for uniform root-to-tip richness.",
+      chemicalActionHi: "Professional Salon Step",
+      timing: "25–30 minutes",
+      developerRequired: "1.9% (6 Vol) or 3% (10 Vol)",
+      mixingRatio: "1:1",
+      audioEn: "Deposit final dark shade over filled hair for 25 to 30 minutes.",
+      audioHi: "Professional Salon Step",
+    });
+  }
+
+  // CASE 1: LIFTING OVER PREVIOUSLY COLOURED HAIR (Non-severely-damaged)
+  else if (levelDelta > 0 && hasArtificialColor && !hasSeverelyDamaged) {
     actionType = "ARTIFICIAL_DECOLORIZE";
     isBleachRequired = true;
     actionSummaryEn = `Artificial Color Lift: Pre-lightening required (+${levelDelta} levels lift). Tint cannot lift tint.`;
@@ -319,21 +443,31 @@ export function calculateHairAchievementPlan(
   // CASE 2: VIRGIN HAIR LIFT (Delta > 0, No Artificial Color)
   else if (levelDelta > 0) {
     actionType = "VIRGIN_LIFT";
-    const devVol = levelDelta === 1 ? 20 : levelDelta === 2 ? 20 : levelDelta === 3 ? 30 : 40;
+    let devVol = levelDelta <= 1 ? 20 : levelDelta === 2 ? 30 : 40;
+    if (greyPercentage >= 50) {
+      devVol = 20;
+    } else if ((greyPercentage >= 30 || (assessment?.roots?.is_on_scalp ?? true)) && devVol > 30) {
+      devVol = 30;
+    }
     const devPct = devVol === 20 ? "6%" : devVol === 30 ? "9%" : "12%";
 
     if (levelDelta <= 3) {
       actionSummaryEn = `Single-Process Permanent Lift: +${levelDelta} levels lift using ${devVol} Vol (${devPct}) developer.`;
       actionSummaryHi = `Professional Salon Step`;
 
+      const greyRatioText =
+        greyPercentage >= 50
+          ? "Include 1/2 (50%) Natural base (/0) for solid white coverage."
+          : greyPercentage >= 30
+            ? "Include 1/3 (33%) Natural base (/0) for grey blending."
+            : "";
+
       steps.push({
         stepNumber: 1,
         icon: "🥣",
         titleEn: `Step 1: Formula Preparation (${devVol} Vol Developer)`,
         titleHi: `Step 1: Formula Preparation (${devVol} Vol Developer)`,
-        instructionEn: `Mix target shade Level ${targetLevel} ${target.primary_tone} with ${devVol} Vol (${devPct}) developer in a 1:1 ratio. ${
-          greyPercentage >= 30 ? "Include 50% Natural base (/0) for grey coverage." : ""
-        }`,
+        instructionEn: `Mix target shade Level ${targetLevel} ${target.primary_tone} with ${devVol} Vol (${devPct}) developer in a 1:1 ratio. ${greyRatioText}`,
         instructionHi: `Mix target shade Level ${targetLevel} with ${devVol} Vol (${devPct}) developer 1:1 on digital scale.`,
         chemicalActionEn: `Hydrogen peroxide lifts natural melanin by ${levelDelta} levels while simultaneously depositing target reflect.`,
         chemicalActionHi: `Professional Salon Step`,
@@ -507,12 +641,19 @@ export function calculateHairAchievementPlan(
       actionSummaryEn = `Going Darker (-${depthDarkened} Levels): Pre-pigmentation / Repigmentation filler MANDATORY to prevent hollow greenish fade!`;
       actionSummaryHi = `Professional Salon Step`;
 
+      const fillerProtocol =
+        depthDarkened === 2
+          ? `Add 1/4 (25%) Warm Gold filler (/3 at Level ${targetLevel}) directly in single-bowl deposit or apply as primer.`
+          : depthDarkened === 3
+            ? `Add 1/3 (33%) Copper/Gold priming filler (/34 or /4 at Level ${Math.min(10, targetLevel + 1)}) onto porous lengths first.`
+            : `Mandatory 2-step repigmentation: Apply diluted warm Red/Copper filler (1:2 with warm water) onto dry hair, blot excess (do NOT rinse), then overlay target dark shade.`;
+
       steps.push({
         stepNumber: 1,
         icon: "⚠️",
         titleEn: "Step 1: Pre-Pigmentation / Repigmentation (Color Filler)",
         titleHi: "Professional Salon Step",
-        instructionEn: `CRITICAL STEP: Light hair lacks warm melanin. Apply a warm copper/gold filler (Level ${targetLevel} /4 or /3 mixed with warm water or 1.9% dev) onto porous lengths. Blot excess; do NOT rinse!`,
+        instructionEn: `CRITICAL STEP: Light hair lacks warm melanin. ${fillerProtocol}`,
         instructionHi: `Professional Salon Step`,
         chemicalActionEn: "Restores missing foundational warm pheomelanin so dark tint has a base to anchor upon, preventing hollow muddy/green results.",
         chemicalActionHi: "Restores missing warm undertone filler to prevent hollow or muddy results.",
@@ -612,6 +753,126 @@ export function calculateHairAchievementPlan(
     actionType,
     actionSummaryEn,
     actionSummaryHi,
+    exposedPigment,
+    steps,
+    hasArtificialColor,
+    isBleachRequired,
+    isRepigmentationRequired,
+    isGreyCoverageNeeded: greyPercentage >= 30,
+    greyPercentage,
+    safetyAlerts,
+  };
+}
+
+/**
+ * Builds a 1:1 synchronized Step-by-Step Guide directly from the verified
+ * backend FormulationResultResponse stages, safety checks, and regional notes.
+ */
+export function buildPlanFromFormulation(
+  assessment: HairAssessmentInput | null,
+  target: TargetColourInput,
+  formulation: FormulationResultResponse
+): HairAchievementPlan {
+  const startingLevel: UniversalLevel = (assessment?.roots?.observed_level || 4) as UniversalLevel;
+  const targetLevel: UniversalLevel = (target.universal_level || 7) as UniversalLevel;
+  const levelDelta = targetLevel - startingLevel;
+  const exposedPigment = UNDERLYING_PIGMENTS[targetLevel] || UNDERLYING_PIGMENTS[7];
+
+  const greyPercentage = Math.max(
+    assessment?.roots?.grey_percentage || 0,
+    assessment?.mid_lengths?.grey_percentage || 0,
+    assessment?.ends?.grey_percentage || 0
+  );
+  const hasArtificialColor = Boolean(
+    assessment?.roots?.existing_artificial_colour ||
+      assessment?.mid_lengths?.existing_artificial_colour ||
+      assessment?.ends?.existing_artificial_colour
+  );
+
+  const safetyAlerts: HairAchievementPlan["safetyAlerts"] = [];
+  for (const chk of formulation.safety_checks || []) {
+    if (chk.status !== "PASS") {
+      safetyAlerts.push({
+        en: `${chk.title}: ${chk.detail}`,
+        hi: "Professional Salon Step",
+        severity: chk.status === "BLOCKED" ? "BLOCKED" : "WARNING",
+      });
+    }
+  }
+  for (const w of formulation.warnings || []) {
+    if (!safetyAlerts.some((a) => a.en.includes(w))) {
+      safetyAlerts.push({ en: w, hi: "Professional Salon Step", severity: "INFO" });
+    }
+  }
+
+  const isBleachRequired = formulation.stages.some(
+    (s) =>
+      s.service_type === "LIGHTENING" ||
+      s.products.some((p) => p.product_type === "LIGHTENER")
+  );
+  const isRepigmentationRequired = formulation.stages.some((s) =>
+    s.products.some((p) => p.product_type === "FILLER")
+  );
+
+  let actionType: HairAchievementPlan["actionType"] = "SAME_LEVEL";
+  if (isBleachRequired) actionType = "ARTIFICIAL_DECOLORIZE";
+  else if (isRepigmentationRequired) actionType = "REPIGMENTATION_DARKEN";
+  else if (levelDelta > 0) actionType = "VIRGIN_LIFT";
+  else if (levelDelta < 0) actionType = "DIRECT_DARKEN";
+
+  const steps: AchievementStep[] = formulation.stages.map((st, idx) => {
+    const stepNumber = st.stage_number || idx + 1;
+    const prodSummary = st.products
+      .map((p) => `${p.shade_code || p.product_name}${p.weight_grams != null ? ` (${p.weight_grams}g)` : ""}`)
+      .join(" + ");
+    const devText = st.developer
+      ? `${st.developer.concentration_percent}%${st.developer.volume_in_vol ? ` (${st.developer.volume_in_vol} Vol)` : ""} ${st.developer.developer_name}`.trim()
+      : "No Developer";
+    const zoneLabel = st.target_regions.map((r) => r.replace(/_/g, " ")).join(", ");
+    const isChelation = st.products.some((p) => p.product_type === "CHELATING_TREATMENT");
+    const isFiller = st.products.some((p) => p.product_type === "FILLER");
+    const isLighten = st.service_type === "LIGHTENING" || st.products.some((p) => p.product_type === "LIGHTENER");
+
+    const icon = isChelation ? "💧" : isFiller ? "⚠️" : isLighten ? "⚡" : st.service_type === "TONING" ? "💎" : "🥣";
+    const matchingRegionNotes = formulation.regions
+      ?.filter((r) => st.target_regions.includes(r.region))
+      .flatMap((r) => [r.grey_coverage_notes, r.repigmentation_notes, r.porosity_compensation_notes, r.special_mix_notes])
+      .filter((n): n is string => Boolean(n));
+
+    return {
+      stepNumber,
+      icon,
+      titleEn: st.stage_description,
+      titleHi: "Professional Salon Step",
+      instructionEn: `${st.application_instructions} [Mix: ${prodSummary}${st.developer ? ` + ${devText} (${st.developer.weight_grams ?? ""}g)` : ""} • Regions: ${zoneLabel}]`,
+      instructionHi: "Professional Salon Step",
+      chemicalActionEn:
+        matchingRegionNotes && matchingRegionNotes.length > 0
+          ? matchingRegionNotes.join(" • ")
+          : `Rules: ${st.rules_applied?.join(", ") || st.service_type}`,
+      chemicalActionHi: "Professional Salon Step",
+      timing: st.development_time_range || `${st.development_time_minutes} min`,
+      developerRequired: st.developer
+        ? `${st.developer.volume_in_vol ? `${st.developer.volume_in_vol} Vol (` : ""}${st.developer.concentration_percent}%${st.developer.volume_in_vol ? ")" : ""}`
+        : "Pre-Treatment (No Peroxide)",
+      mixingRatio: st.mixing_ratio_text,
+      audioEn: `${st.stage_description}. Mix ${prodSummary}. ${st.application_instructions}`,
+      audioHi: "Professional Salon Step",
+      isCrucial: isChelation || isFiller || isLighten || st.target_regions.includes("ENDS"),
+    };
+  });
+
+  const actionSummaryEn = `${formulation.service_classification.replace(/_/g, " ")} (${
+    formulation.shared_regional_formulation ? "Uniform Bowl" : "Separate Regional Bowls"
+  }) • ${formulation.stages.length} Verified Stage${formulation.stages.length === 1 ? "" : "s"}`;
+
+  return {
+    startingLevel,
+    targetLevel,
+    levelDelta,
+    actionType,
+    actionSummaryEn,
+    actionSummaryHi: "Professional Salon Step",
     exposedPigment,
     steps,
     hasArtificialColor,

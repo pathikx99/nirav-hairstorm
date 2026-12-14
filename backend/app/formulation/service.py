@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.app.catalogue.store import JsonCatalogueStore
+from backend.app.catalogue.store import CatalogueVersionRecord, JsonCatalogueStore
 from backend.app.formulation.engine import FormulationEngine
 from backend.app.formulation.enums import (
     FormulationResultStatusEnum,
@@ -23,6 +23,7 @@ from backend.app.formulation.enums import (
     ServiceClassificationEnum,
 )
 from backend.app.formulation.schemas import (
+    CrossBrandPlanSummary,
     FormulationEvaluateRequest,
     FormulationResultResponse,
     HairAssessmentInput,
@@ -113,6 +114,7 @@ class FormulationService:
         # Mode 2: Cross-Brand Comparison
         # -------------------------------------------------------------------
         elif request.mode == ProcessModeEnum.CROSS_BRAND_COMPARISON:
+            manufacturers: list[Any]
             if isinstance(db, JsonCatalogueStore):
                 manufacturers = [
                     m
@@ -139,7 +141,7 @@ class FormulationService:
             # Evaluate each manufacturer
             evaluated_results: list[FormulationResultResponse] = []
             for m in manufacturers:
-                res = await cls._evaluate_single_manufacturer(
+                eval_res = await cls._evaluate_single_manufacturer(
                     assessment=assessment,
                     target=target,
                     manufacturer=m,
@@ -147,20 +149,74 @@ class FormulationService:
                     technique=str(request.technique) if request.technique else None,
                     db=db,
                 )
-                evaluated_results.append(res)
+                evaluated_results.append(eval_res)
 
-            # Return the best (e.g. eligible or draft) result, or the first one with comparisons attached
-            primary = evaluated_results[0]
-            # Attach comparative warnings/notes
+            # Rank evaluated results: ELIGIBLE_FOR_REVIEW > REQUIRES_PROFESSIONAL_REVIEW > others,
+            # preferring lower predicted CIEDE2000 and non-empty stages.
+            status_rank = {
+                FormulationResultStatusEnum.ELIGIBLE_FOR_REVIEW: 0,
+                FormulationResultStatusEnum.REQUIRES_PROFESSIONAL_REVIEW: 1,
+                FormulationResultStatusEnum.APPROVED_BY_COLOURIST: 2,
+                FormulationResultStatusEnum.DRAFT: 3,
+                FormulationResultStatusEnum.INSUFFICIENT_INFORMATION: 4,
+                FormulationResultStatusEnum.BLOCKED: 5,
+            }
+
+            def _rank_key(res: FormulationResultResponse) -> tuple[int, int, float, int]:
+                de = res.predicted_result.predicted_delta_e00
+                return (
+                    status_rank.get(res.status, 9),
+                    0 if res.stages else 1,
+                    float(de) if de is not None else 999.0,
+                    len(res.warnings),
+                )
+
+            ranked_results = sorted(evaluated_results, key=_rank_key)
+            primary = ranked_results[0]
+
+            alternatives: list[CrossBrandPlanSummary] = []
+            for r in ranked_results:
+                if r.manufacturer_id is None or r.manufacturer_name is None:
+                    continue
+                shades_used = [
+                    p.shade_code
+                    for st in r.stages
+                    for p in st.products
+                    if p.shade_code
+                ]
+                devs_used = [
+                    int(st.developer.volume_in_vol)
+                    for st in r.stages
+                    if st.developer and st.developer.volume_in_vol is not None
+                ]
+                alternatives.append(
+                    CrossBrandPlanSummary(
+                        manufacturer_id=r.manufacturer_id,
+                        manufacturer_name=r.manufacturer_name,
+                        status=r.status,
+                        service_classification=r.service_classification,
+                        stages_count=len(r.stages),
+                        primary_shades=list(dict.fromkeys(shades_used)),
+                        developer_volumes=devs_used,
+                        predicted_delta_e00=r.predicted_result.predicted_delta_e00,
+                        warnings_count=len(r.warnings),
+                    )
+                )
+
             comp_warnings = list(primary.warnings)
             comp_warnings.append(
                 f"Cross-brand evaluation performed across {len(evaluated_results)} manufacturers: "
                 + ", ".join(
-                    [f"{r.manufacturer_name} ({r.status.value})" for r in evaluated_results]
+                    [f"{r.manufacturer_name} ({r.status.value})" for r in ranked_results]
                 )
             )
 
-            return primary.model_copy(update={"warnings": comp_warnings})
+            return primary.model_copy(
+                update={
+                    "warnings": comp_warnings,
+                    "cross_brand_alternatives": alternatives,
+                }
+            )
 
         raise HTTPException(status_code=400, detail=f"Unsupported mode: {request.mode}")
 
@@ -175,6 +231,11 @@ class FormulationService:
         technique: str | None = None,
     ) -> FormulationResultResponse:
         """Loads manufacturer records from JSON store or database and runs FormulationEngine."""
+        catalogue_version: CatalogueVersion | CatalogueVersionRecord | None
+        product_lines: list[Any]
+        shades: list[Any]
+        developers: list[Any]
+        rules: list[Any]
         if isinstance(db, JsonCatalogueStore):
             catalogue_version = db.get_catalogue_version(manufacturer.id, market)
             if catalogue_version is None:

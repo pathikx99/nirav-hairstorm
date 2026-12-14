@@ -71,7 +71,7 @@ export default function HomePage() {
       localStorage.setItem("nh_hair_assessment", JSON.stringify(startingAssessment));
       localStorage.setItem("nh_target_colour", JSON.stringify(targetColour));
       localStorage.setItem("nh_process_mode", "PREFERRED_MANUFACTURER");
-      localStorage.setItem("nh_manufacturer_id", "531e1113-7fe3-4c6e-a106-96d13f3b3e1d");
+      localStorage.removeItem("nh_manufacturer_id");
     } catch {
       // ignore
     }

@@ -4,13 +4,14 @@ Manufacturer and Product Line API endpoints.
 
 from __future__ import annotations
 
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.catalogue.store import JsonCatalogueStore
+from backend.app.catalogue.store import JsonCatalogueStore, ManufacturerRecord
 from backend.app.database.session import get_db
 from backend.app.manufacturers.schemas import (
     ManufacturerCreate,
@@ -51,6 +52,7 @@ async def get_manufacturer(
     db: JsonCatalogueStore | AsyncSession = Depends(get_db),
 ) -> Any:
     """Retrieve a single manufacturer by UUID."""
+    m: ManufacturerRecord | Manufacturer | None
     if isinstance(db, JsonCatalogueStore):
         m = db.get_manufacturer(manufacturer_id)
         if not m:

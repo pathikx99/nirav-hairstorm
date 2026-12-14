@@ -135,7 +135,7 @@ def test_calibrated_visualizer_physical_accuracy():
     def hex_to_lab(hex_str: str) -> tuple[float, float, float]:
         h = hex_str.lstrip("#")
         r, g, b = tuple(int(h[i:i+2], 16) for i in (0, 2, 4))
-        
+
         def inv_gamma(v: int) -> float:
             v_norm = v / 255.0
             return ((v_norm + 0.055) / 1.055) ** 2.4 if v_norm > 0.04045 else v_norm / 12.92
@@ -167,7 +167,7 @@ def test_calibrated_visualizer_physical_accuracy():
         swatch_id = swatch["swatch_id"]
         target = swatch["cielab"]
         key = (swatch["primary_tone"], swatch["uhcr_level"])
-        
+
         cal_hex = calibrated_curves.get(key)
         assert cal_hex is not None, f"Missing calibration key for {swatch_id}"
 

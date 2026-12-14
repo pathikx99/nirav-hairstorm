@@ -127,8 +127,30 @@ export interface PredictedResult {
     secondary_tone?: ToneFamily | null;
     tone_intensity: ToneIntensity;
   } | null;
+  lab_measurement?: {
+    l_star?: number | string | null;
+    a_star?: number | string | null;
+    b_star?: number | string | null;
+    status?: string;
+  } | null;
+  predicted_delta_e00?: number | null;
+  metamerism_d65_to_a?: number | null;
+  metamerism_d65_to_led?: number | null;
+  metamerism_risk?: "LOW" | "MODERATE" | "HIGH" | null;
   confidence: "HIGH" | "MEDIUM" | "LOW" | "INSUFFICIENT";
   guarantee_disclaimer: string;
+}
+
+export interface CrossBrandPlanSummary {
+  manufacturer_id: string;
+  manufacturer_name: string;
+  status: FormulationResultStatus;
+  service_classification: ServiceClassification;
+  stages_count: number;
+  primary_shades: string[];
+  developer_volumes: number[];
+  predicted_delta_e00?: number | null;
+  warnings_count: number;
 }
 
 export interface FormulationResultResponse {
@@ -151,6 +173,7 @@ export interface FormulationResultResponse {
   predicted_result: PredictedResult;
   source_references: string[];
   chemical_equivalence: "NOT_ESTABLISHED";
+  cross_brand_alternatives?: CrossBrandPlanSummary[];
   evaluated_at: string;
   technique?: string;
   exposed_underlying_pigment?: string | null;

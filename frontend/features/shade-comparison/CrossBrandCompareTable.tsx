@@ -193,6 +193,12 @@ export function CrossBrandCompareTable({
                     </span>
                     <span className="block text-[10px] text-neutral-400 mt-1 font-mono">
                       D = {c.composite_distance.toFixed(3)}
+                      {(c.measured_delta_e00 ?? c.estimated_delta_e00) != null && (
+                        <span className="ml-1.5 text-sky-400">
+                          • ΔE₀₀ = {(c.measured_delta_e00 ?? c.estimated_delta_e00)!.toFixed(1)}
+                          {c.measured_delta_e00 != null ? " (Measured)" : " (KM)"}
+                        </span>
+                      )}
                     </span>
                   </td>
 

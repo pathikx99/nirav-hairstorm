@@ -4,12 +4,20 @@ type HairPreviewShade = Pick<ReturnType<typeof getHairPreviewShade>, "base" | "s
 export interface PhotoHairShade extends HairPreviewShade {
   greyShare?: number;
   referenceColour?: boolean;
+  technique?: string;
+}
+
+export interface HairPhotoPaintOptions {
+  technique?: string;
+  caliber?: "FINE" | "MEDIUM" | "COARSE_RESISTANT";
+  coily?: boolean;
 }
 
 export const HAIR_PHOTOS = {
   SILKY_STRAIGHT: "/hair/macro-straight.webp",
   WAVY: "/hair/macro-wave.webp",
   CURLY: "/hair/macro-tight.webp",
+  COILY: "/hair/macro-tight.webp",
 } as const;
 
 interface HairPhoto {
@@ -102,6 +110,7 @@ export function lightPhotoShade(shade: PhotoHairShade, light: Parameters<typeof 
     shadow: getDisplayedHairColor(shade.shadow, light, shade.referenceColour),
     highlight: getDisplayedHairColor(shade.highlight, light, shade.referenceColour),
     greyShare: shade.greyShare,
+    technique: shade.technique,
   };
 }
 
@@ -126,6 +135,14 @@ function createHairMaterial([low, mid, high]: HairPhoto["reference"], shade: Hai
   const highlight = rgb(shade.highlight).map((channel) => linearRgb[channel]);
   const diffuse = new Float32Array(256 * 3);
   const sheen = new Float32Array(256);
+  // Marschner TRT secondary specular: light passes through cortex twice, so transmittance
+  // squares relative to normalized cortical reflectance and boosts chromatic warmth/richness.
+  const baseLuma = Math.max(0.015, 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2]);
+  const trtColor = [
+    Math.min(1, base[0] * Math.pow(Math.max(0.15, base[0] / baseLuma), 0.75) * 1.42 + highlight[0] * 0.28),
+    Math.min(1, base[1] * Math.pow(Math.max(0.15, base[1] / baseLuma), 0.75) * 1.35 + highlight[1] * 0.24),
+    Math.min(1, base[2] * Math.pow(Math.max(0.15, base[2] / baseLuma), 0.75) * 1.32 + highlight[2] * 0.22),
+  ];
   const centre = linearRgb[mid];
   const shadowRange = Math.max(0.003, centre - linearRgb[low]);
   const lightRange = Math.max(0.012, linearRgb[high] - centre);
@@ -134,9 +151,8 @@ function createHairMaterial([low, mid, high]: HairPhoto["reference"], shade: Hai
     const source = linearRgb[value];
     const shadeDepth = Math.max(0, (centre - source) / shadowRange);
     const illumination = Math.max(0, (source - centre) / lightRange);
-    // Deep strand gaps keep losing light past the shadow reference. Highlights
-    // roll off smoothly so bright parts of the photo keep their contour.
-    const occlusion = 1 / (1 + Math.max(0, shadeDepth - 1) * 1.5);
+    // Deep strand gaps keep losing light past the shadow reference (crevice entrapment).
+    const occlusion = 1 / (1 + Math.max(0, shadeDepth - 1) * 1.65);
     const reflected = illumination / (1 + illumination);
     sheen[value] = reflected * reflected;
     for (let channel = 0; channel < 3; channel++) {
@@ -146,27 +162,47 @@ function createHairMaterial([low, mid, high]: HairPhoto["reference"], shade: Hai
     }
   }
 
-  return { diffuse, sheen };
+  return { diffuse, sheen, trtColor };
 }
 
 export function paintHairPhoto(
   canvas: HTMLCanvasElement,
   photo: HairPhoto,
   shade: PhotoHairShade,
-  silver = "#a49f98",
+  silver = "#b8b5b0",
   glossy = false,
+  options: HairPhotoPaintOptions = {},
 ) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const { width, height, data: source } = photo.pixels;
+  if (width <= 0 || height <= 0 || source.length < width * height * 4) return;
   const material = createHairMaterial(photo.reference, shade);
-  const silverMaterial = createHairMaterial(photo.reference, { shadow: "#625f5c", base: silver, highlight: "#d7d3cc" });
+  // Darkened root shade for Shadow Root / Color Melt / Balayage depth
+  const rootShade: HairPreviewShade = {
+    base: shade.shadow,
+    shadow: "#0c0a09",
+    highlight: shade.base,
+  };
+  const rootMaterial = createHairMaterial(photo.reference, rootShade);
+  // Real canities (white hair) has medullary air vacuoles scattering light with a pearl-silver cool cast
+  const silverMaterial = createHairMaterial(photo.reference, {
+    shadow: "#5a595c",
+    base: silver,
+    highlight: "#eceae6",
+  });
   const frame = new ImageData(width, height);
   const output = frame.data;
   const detailRadius = width > 600 ? 2 : 1;
   const greyShare = Math.max(0, Math.min(1, shade.greyShare ?? 0));
+  const technique = (options.technique ?? shade.technique ?? "ALL_OVER").toUpperCase();
+  const caliberScale = options.caliber === "FINE" ? 0.85 : options.caliber === "COARSE_RESISTANT" ? 1.18 : 1.0;
+  const coilyContrast = options.coily ? 1.16 : 1.0;
+
   for (let y = 0; y < height; y++) {
+    const ty = y / Math.max(1, height - 1);
     for (let x = 0; x < width; x++) {
+      const tx = x / Math.max(1, width - 1);
       const index = y * width + x;
       const pixel = index * 4;
       const luminance = photo.luminance[index];
@@ -175,26 +211,46 @@ export function paintHairPhoto(
       const right = index + detailRadius;
       const hasDetail = x >= detailRadius && x < width - detailRadius;
       const ridge = hasDetail ? luminance - (photo.luminance[left] + photo.luminance[right]) / 2 : 0;
-      const fibreExposure = 1 + Math.max(-0.18, Math.min(0.22, ridge / 85));
+      const fibreExposure = 1 + Math.max(-0.2, Math.min(0.24, (ridge / 80) * caliberScale * coilyContrast));
       const sourceRed = source[pixel];
       const sourceGreen = source[pixel + 1];
       const sourceBlue = source[pixel + 2];
       const chroma = Math.max(sourceRed, sourceGreen, sourceBlue) - Math.min(sourceRed, sourceGreen, sourceBlue);
-      // Near-neutral highlights and bright ridges carry more surface reflection.
-      // This reflection stays independent of the chosen pigment.
       const highlightNeutrality = 1 - Math.min(1, chroma / Math.max(1, luminance));
       const sheen = material.sheen[luminance];
-      const ridgeShine = Math.max(0, Math.min(1, ridge / 16));
-      const reflection = sheen * (0.35 * highlightNeutrality + 0.65 * ridgeShine) * (glossy ? 0.16 : 0.10);
+      const ridgeShine = Math.max(0, Math.min(1, ridge / 15));
+
+      // Marschner R (primary crisp neutral surface glint) + TRT (pigment-saturated secondary sheen)
+      const specStrength = sheen * (0.35 * highlightNeutrality + 0.65 * ridgeShine);
+      const primaryR = specStrength * (glossy ? 0.22 : 0.12) * (options.coily ? 0.82 : 1.0);
+      const secondaryTRT = Math.pow(sheen, 0.72) * (0.45 + 0.55 * (1 - ridgeShine)) * (glossy ? 0.24 : 0.16);
+
       const grey = greyShare === 1 ? 1 : greyShare > 0
-        ? Math.max(0, Math.min(1, (greyShare - photo.strandRank[index] / 255) * 8 + 0.5))
+        ? Math.max(0, Math.min(1, (greyShare - photo.strandRank[index] / 255) * 7.5 + 0.5))
         : 0;
+
+      // Technique depth weight (0 = full target, 1 = natural deeper root/lowlight)
+      let rootWeight = 0;
+      if (technique === "SHADOW_ROOT") {
+        rootWeight = ty < 0.2 ? 0.92 : ty < 0.45 ? 0.92 * (1 - (ty - 0.2) / 0.25) : 0;
+      } else if (technique === "COLOR_MELT") {
+        rootWeight = Math.max(0, Math.min(1, 1 - ty / 0.68)) * 0.88;
+      } else if (technique === "BALAYAGE") {
+        const ribbonWave = 0.5 + 0.5 * Math.sin(tx * Math.PI * 7 + photo.strandRank[index] * 0.02);
+        const startPaint = 0.22 + ribbonWave * 0.26;
+        rootWeight = ty < startPaint ? 0.82 : Math.max(0, (1 - (ty - startPaint) / 0.28) * 0.55);
+      }
+
       for (let channel = 0; channel < 3; channel++) {
-        const pigment = material.diffuse[tone + channel];
+        const targetPigment = material.diffuse[tone + channel];
+        const deeperRoot = rootMaterial.diffuse[tone + channel];
+        const zonedPigment = mix(targetPigment, deeperRoot, rootWeight);
         const silverTone = silverMaterial.diffuse[tone + channel];
-        const diffuse = Math.min(1, mix(pigment, silverTone, grey) * fibreExposure);
-        const fibre = mix(diffuse, 0.78, reflection);
-        output[pixel + channel] = displayRgb[Math.round(fibre * SRGB_STEPS)];
+        const baseColor = Math.min(1, mix(zonedPigment, silverTone, grey) * fibreExposure);
+        // Apply TRT colored subsurface bloom then crisp neutral R cuticle highlight
+        const withTrt = mix(baseColor, material.trtColor[channel], secondaryTRT * (1 - grey * 0.75) * (1 - rootWeight * 0.6));
+        const fibre = mix(withTrt, grey > 0.5 ? 0.92 : 0.84, primaryR + (grey > 0.5 ? primaryR * 0.35 : 0));
+        output[pixel + channel] = displayRgb[Math.round(Math.max(0, Math.min(1, fibre)) * SRGB_STEPS)];
       }
       output[pixel + 3] = source[pixel + 3];
     }

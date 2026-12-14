@@ -5,8 +5,6 @@ Validates the anatomical, trichological, and photographic realism requirements o
 
 import json
 from pathlib import Path
-import pytest
-
 
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 REFERENCE_CATALOG = WORKSPACE_ROOT / "data" / "references" / "clinical_salon_reference_catalog.json"
@@ -15,7 +13,7 @@ REFERENCE_CATALOG = WORKSPACE_ROOT / "data" / "references" / "clinical_salon_ref
 def test_clinical_salon_reference_catalog_exists():
     """Verify Phase 5 verified clinical and salon reference dataset exists and is valid JSON."""
     assert REFERENCE_CATALOG.exists(), f"Reference catalog missing at {REFERENCE_CATALOG}"
-    with open(REFERENCE_CATALOG, "r", encoding="utf-8") as f:
+    with open(REFERENCE_CATALOG, encoding="utf-8") as f:
         data = json.load(f)
 
     assert "catalog_version" in data
@@ -27,7 +25,7 @@ def test_clinical_salon_reference_catalog_exists():
 
 def test_trichological_reference_categories():
     """Verify key trichological validation categories are documented with verified provenance."""
-    with open(REFERENCE_CATALOG, "r", encoding="utf-8") as f:
+    with open(REFERENCE_CATALOG, encoding="utf-8") as f:
         data = json.load(f)
 
     categories = {ref["category"] for ref in data["references"]}

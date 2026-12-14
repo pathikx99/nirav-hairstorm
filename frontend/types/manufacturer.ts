@@ -26,6 +26,13 @@ export interface CandidateShadeMatch {
   composite_distance: number;
   level_distance: number;
   tone_distance: number;
+  measured_delta_e00?: number | null;
+  estimated_delta_e00?: number | null;
+  predicted_cielab?: {
+    l_star: number;
+    a_star: number;
+    b_star: number;
+  } | null;
   accuracy_percentage?: number;
   substitution_recipe?: string;
   recommended_developer?: string;

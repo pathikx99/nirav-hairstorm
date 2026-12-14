@@ -32,7 +32,12 @@ from backend.app.models.manufacturers import (
     ProductRule,
     ShadeMapping,
 )
-from backend.app.universal_colour.enums import HairRegionEnum, ToneFamilyEnum, UniversalLevel
+from backend.app.universal_colour.enums import (
+    HairRegionEnum,
+    MeasurementStatusEnum,
+    ToneFamilyEnum,
+    UniversalLevel,
+)
 
 
 def _build_mock_wella_context():
@@ -394,3 +399,110 @@ def test_formulation_engine_multi_stage_for_precoloured_hair():
     assert res.stages[0].developer.concentration_percent == Decimal("6.0")  # max 6% on scalp
     assert res.stages[1].service_type == ServiceClassificationEnum.TONING
     assert res.stages[1].products[0].shade_code == "7/43"
+
+
+def test_formulation_engine_emits_spectral_prediction_and_zonal_grey_parity():
+    """Verify Kubelka-Munk PredictedResult population and multi-bowl grey blending on ends."""
+    mfg, lines, shades, devs, rules, cat_ver = _build_mock_wella_context()
+
+    # Virgin Level 5 roots with 0% grey, Level 7 bleached ends with 60% grey targeting Level 7/43
+    assessment = HairAssessmentInput(
+        history=ClientHistoryInput(patch_test_completed_48h=True),
+        roots=HairRegionInput(
+            region=HairRegionEnum.ROOTS,
+            observed_level=UniversalLevel(5),
+            grey_percentage=0,
+        ),
+        mid_lengths=HairRegionInput(
+            region=HairRegionEnum.MID_LENGTHS,
+            observed_level=UniversalLevel(5),
+            grey_percentage=60,
+        ),
+        ends=HairRegionInput(
+            region=HairRegionEnum.ENDS,
+            observed_level=UniversalLevel(7),
+            grey_percentage=60,
+        ),
+    )
+    target = TargetColourInput(
+        universal_level=UniversalLevel(7),
+        primary_tone=ToneFamilyEnum.COPPER,
+        secondary_tone=ToneFamilyEnum.GOLD,
+    )
+
+    res = FormulationEngine.evaluate(
+        assessment=assessment,
+        target=target,
+        manufacturer=mfg,
+        product_lines=lines,
+        shades=shades,
+        developers=devs,
+        rules=rules,
+        catalogue_version=cat_ver,
+    )
+
+    assert res.status == FormulationResultStatusEnum.ELIGIBLE_FOR_REVIEW
+    assert res.predicted_result.lab_measurement is not None
+    assert res.predicted_result.lab_measurement.status == MeasurementStatusEnum.PROVISIONAL
+    assert res.predicted_result.predicted_delta_e00 is not None
+    assert res.predicted_result.metamerism_risk in ("LOW", "MODERATE", "HIGH")
+
+    # Mid-lengths & Ends bowls with 60% grey must ALSO include Pure Natural (7/0), not just Bowl 1
+    non_root_stages = [
+        st for st in res.stages
+        if any(r in (HairRegionEnum.MID_LENGTHS, HairRegionEnum.ENDS) for r in st.target_regions)
+        and HairRegionEnum.ROOTS not in st.target_regions
+    ]
+    assert len(non_root_stages) >= 1
+    for st in non_root_stages:
+        assert "7/0" in {p.shade_code for p in st.products}
+
+
+def test_formulation_engine_blocks_magma_on_scalp_under_principle6():
+    """Verify SafetyValidationService.validate_product_and_application_rules blocks Magma on-scalp."""
+    mfg, lines, shades, devs, rules, cat_ver = _build_mock_wella_context()
+    # Replace lightener shade with Wella Magma (strictly off-scalp highlight product)
+    shades[3].shade_code = "MAGMA-LIGHTENER"
+    shades[3].shade_name = "Wella Magma Lightener Powder"
+
+    assessment = HairAssessmentInput(
+        history=ClientHistoryInput(patch_test_completed_48h=True),
+        roots=HairRegionInput(
+            region=HairRegionEnum.ROOTS,
+            observed_level=UniversalLevel(5),
+            existing_artificial_colour=True,
+            is_on_scalp=True,
+        ),
+        mid_lengths=HairRegionInput(
+            region=HairRegionEnum.MID_LENGTHS,
+            observed_level=UniversalLevel(5),
+            existing_artificial_colour=True,
+            is_on_scalp=False,
+        ),
+        ends=HairRegionInput(
+            region=HairRegionEnum.ENDS,
+            observed_level=UniversalLevel(5),
+            existing_artificial_colour=True,
+            is_on_scalp=False,
+        ),
+    )
+    target = TargetColourInput(
+        universal_level=UniversalLevel(7),
+        primary_tone=ToneFamilyEnum.COPPER,
+        secondary_tone=ToneFamilyEnum.GOLD,
+    )
+
+    res = FormulationEngine.evaluate(
+        assessment=assessment,
+        target=target,
+        manufacturer=mfg,
+        product_lines=lines,
+        shades=shades,
+        developers=devs,
+        rules=rules,
+        catalogue_version=cat_ver,
+    )
+
+    assert res.status == FormulationResultStatusEnum.BLOCKED
+    assert res.stages == []
+    assert any(c.check_code == "SAFETY_MAGMA_ON_SCALP" and c.status == SafetyStatusEnum.BLOCKED for c in res.safety_checks)

@@ -97,6 +97,8 @@ class CandidateShadeResult(BaseModel):
     universal_mapping: dict[str, Any]
     match_classification: MatchClassificationEnum
     measured_delta_e00: float | None = None
+    estimated_delta_e00: float | None = None
+    predicted_cielab: dict[str, float] | None = None
     evidence_quality: str
     mapping_status: str
     chemical_equivalence: ChemicalEquivalenceEnum = ChemicalEquivalenceEnum.NOT_ESTABLISHED

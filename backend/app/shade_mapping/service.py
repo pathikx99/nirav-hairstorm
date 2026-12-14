@@ -49,11 +49,16 @@ from backend.app.shade_mapping.schemas import (
     CrossBrandCompareResponse,
 )
 from backend.app.shade_mapping.tone_matrix import calculate_compound_tone_distance
+from backend.app.universal_colour.colour_science import ciede2000
 from backend.app.universal_colour.enums import (
     ColourFamilyEnum,
     MeasurementStatusEnum,
     ToneFamilyEnum,
     ToneIntensityEnum,
+)
+from backend.app.universal_colour.kubelka_munk import (
+    estimate_shade_cielab,
+    lookup_physical_swatch_lab,
 )
 
 
@@ -82,9 +87,10 @@ class ShadeMappingEngine:
         min_lvl = max(1, target_level - request.max_level_difference)
         max_lvl = min(10, target_level + request.max_level_difference)
 
+        shades: list[Any] = []
+        additive_shades: list[Any] = []
+
         if isinstance(session, JsonCatalogueStore):
-            shades = []
-            additive_shades = []
             for shade in session.shades.values():
                 if not shade.active_status or shade.market != request.market or not shade.shade_mappings:
                     continue
@@ -161,7 +167,7 @@ class ShadeMappingEngine:
             stmt = stmt.where(ShadeMapping.uhcr_level.between(min_lvl, max_lvl))
 
             res = await session.execute(stmt)
-            shades = res.scalars().unique().all()
+            shades = list(res.scalars().unique().all())
 
             # Fetch verified additive tubes (SPECIAL_MIX / CORRECTOR) in same market for custom intermixes
             add_stmt = (
@@ -187,7 +193,7 @@ class ShadeMappingEngine:
             )
             if request.manufacturer_ids:
                 add_stmt = add_stmt.where(Manufacturer.id.in_(request.manufacturer_ids))
-            additive_shades = (await session.execute(add_stmt)).scalars().unique().all()
+            additive_shades = list((await session.execute(add_stmt)).scalars().unique().all())
 
         # Index modifiers & natural bases by manufacturer for dual-tube intermix resolution
         sec_mod_by_mfg: dict[tuple[UUID, str], Any] = {}
@@ -195,19 +201,19 @@ class ShadeMappingEngine:
         booster_by_mfg: dict[tuple[UUID, str], Any] = {}
 
         for sh in shades:
-            if not sh.shade_mappings:
+            if not sh.shade_mappings or not sh.product or not sh.product.product_line or not sh.product.product_line.manufacturer:
                 continue
             sm = sh.shade_mappings[0]
             mfg_uuid = sh.product.product_line.manufacturer.id
             if sm.uhcr_level == target_level and sm.primary_tone == ToneFamilyEnum.NATURAL.value and sm.secondary_tone is None:
-                key = (mfg_uuid, target_level)
-                if key not in natural_by_mfg or sh.shade_code in (f"{target_level}/0", f"{target_level}-0", f"{target_level}.0", str(target_level)):
-                    natural_by_mfg[key] = sh
+                mfg_lvl_key = (mfg_uuid, target_level)
+                if mfg_lvl_key not in natural_by_mfg or sh.shade_code in (f"{target_level}/0", f"{target_level}-0", f"{target_level}.0", str(target_level)):
+                    natural_by_mfg[mfg_lvl_key] = sh
             if sm.uhcr_level == target_level and target_secondary is not None and sm.primary_tone == target_secondary.value and sm.secondary_tone is None:
                 sec_mod_by_mfg.setdefault((mfg_uuid, sm.primary_tone), sh)
 
         for ash in additive_shades:
-            if not ash.shade_mappings:
+            if not ash.shade_mappings or not ash.product or not ash.product.product_line or not ash.product.product_line.manufacturer:
                 continue
             am = ash.shade_mappings[0]
             if ash.shade_code in ("0/00", "0-00", "0.00", "000SSS", "0SP", "Pastelfier"):
@@ -220,6 +226,29 @@ class ShadeMappingEngine:
         candidates: list[CandidateShadeResult] = []
         catalogue_versions_map: dict[UUID, dict[str, Any]] = {}
 
+        has_valid_target_measurement = (
+            request.include_physical_measurements
+            and target.measurement is not None
+            and target.measurement.status == MeasurementStatusEnum.VALID
+            and target.measurement.l_star is not None
+            and target.measurement.a_star is not None
+            and target.measurement.b_star is not None
+        )
+        if has_valid_target_measurement:
+            assert target.measurement is not None
+            target_ref_lab = (
+                float(target.measurement.l_star),  # type: ignore[arg-type]
+                float(target.measurement.a_star),  # type: ignore[arg-type]
+                float(target.measurement.b_star),  # type: ignore[arg-type]
+            )
+        else:
+            target_ref_lab = estimate_shade_cielab(
+                level=target_level,
+                primary_tone=target_primary.value,
+                secondary_tone=target_secondary.value if target_secondary else None,
+                tone_intensity=target_intensity.value,
+            )
+
         for shade in shades:
             if not shade.shade_mappings:
                 continue
@@ -227,6 +256,12 @@ class ShadeMappingEngine:
 
             # Track catalogue version for reproducibility (Principle 10)
             cat = shade.catalogue_version
+            product = shade.product
+            product_line = product.product_line if product else None
+            manufacturer = product_line.manufacturer if product_line else None
+            if not (cat and product and product_line and manufacturer):
+                continue
+
             if cat.id not in catalogue_versions_map:
                 catalogue_versions_map[cat.id] = {
                     "catalogue_version_id": str(cat.id),
@@ -260,18 +295,29 @@ class ShadeMappingEngine:
             )
             calculate_intensity_distance(target_intensity, cand_intensity)
 
-            # CIEDE2000 physical colour difference if both swatches measured
-            delta_e: float | None = None
-            if (
-                request.include_physical_measurements
-                and target.measurement is not None
-                and target.measurement.status == MeasurementStatusEnum.VALID
-                and target.measurement.l_star is not None
-                and target.measurement.a_star is not None
-                and target.measurement.b_star is not None
-            ):
-                # When physical swatch measurement exists on candidate:
-                pass  # Available when swatch dataset is integrated
+            # CIEDE2000 physical colour difference & Kubelka-Munk spectral estimate
+            phys_cand_lab = lookup_physical_swatch_lab(manufacturer.name, shade.shade_code)
+            cand_lab = phys_cand_lab or estimate_shade_cielab(
+                level=cand_level,
+                primary_tone=cand_primary.value,
+                secondary_tone=cand_secondary.value if cand_secondary else None,
+                tone_intensity=cand_intensity.value,
+            )
+            est_delta_e = round(
+                ciede2000(
+                    target_ref_lab[0], target_ref_lab[1], target_ref_lab[2],
+                    cand_lab[0], cand_lab[1], cand_lab[2],
+                ),
+                2,
+            )
+            delta_e: float | None = (
+                est_delta_e if (has_valid_target_measurement and phys_cand_lab is not None) else None
+            )
+            pred_cielab_dict = {
+                "l_star": round(cand_lab[0], 2),
+                "a_star": round(cand_lab[1], 2),
+                "b_star": round(cand_lab[2], 2),
+            }
 
             comp_dist = calculate_composite_distance(
                 target_level=target_level,
@@ -301,10 +347,6 @@ class ShadeMappingEngine:
                 tone_distance=d_t,
                 delta_e00=delta_e,
             )
-
-            product = shade.product
-            product_line = product.product_line
-            manufacturer = product_line.manufacturer
 
             # Calibrated Match Accuracy Percentage
             rounded_dist = round(comp_dist, 4)
@@ -398,6 +440,8 @@ class ShadeMappingEngine:
                     },
                     match_classification=match_class,
                     measured_delta_e00=delta_e,
+                    estimated_delta_e00=est_delta_e,
+                    predicted_cielab=pred_cielab_dict,
                     evidence_quality=mapping.mapping_method,
                     mapping_status=mapping.verification_status,
                     chemical_equivalence=ChemicalEquivalenceEnum.NOT_ESTABLISHED,
@@ -446,6 +490,19 @@ class ShadeMappingEngine:
                     )
                     i_time = 40 if "proads" in m_low else (30 if "goldwell" in m_low else 35)
                     dev_g = 60 if i_ratio == "1:1" else 90
+                    intermix_lab = estimate_shade_cielab(
+                        level=target_level,
+                        primary_tone=target_primary.value,
+                        secondary_tone=target_secondary.value if target_secondary else None,
+                        tone_intensity="INTENSE",
+                    )
+                    intermix_delta_e = round(
+                        ciede2000(
+                            target_ref_lab[0], target_ref_lab[1], target_ref_lab[2],
+                            intermix_lab[0], intermix_lab[1], intermix_lab[2],
+                        ),
+                        2,
+                    )
                     candidates.append(
                         CandidateShadeResult(
                             manufacturer=mfg_obj.name,
@@ -466,6 +523,12 @@ class ShadeMappingEngine:
                             },
                             match_classification=MatchClassificationEnum.THEORETICAL_SHADE_MATCH,
                             measured_delta_e00=None,
+                            estimated_delta_e00=intermix_delta_e,
+                            predicted_cielab={
+                                "l_star": round(intermix_lab[0], 2),
+                                "a_star": round(intermix_lab[1], 2),
+                                "b_star": round(intermix_lab[2], 2),
+                            },
                             evidence_quality="MANUFACTURER_DOCUMENT",
                             mapping_status=VerificationStatusEnum.VERIFIED.value,
                             chemical_equivalence=ChemicalEquivalenceEnum.NOT_ESTABLISHED,
@@ -482,7 +545,14 @@ class ShadeMappingEngine:
                     )
 
         # ── 3. Rank Candidates by Composite Distance ─────────────────────
-        candidates.sort(key=lambda c: (c.composite_distance, c.level_distance, c.tone_distance))
+        candidates.sort(
+            key=lambda c: (
+                c.composite_distance,
+                c.level_distance,
+                c.tone_distance,
+                c.estimated_delta_e00 if c.estimated_delta_e00 is not None else 999.0,
+            )
+        )
 
         if request.manufacturer_ids is None and len(candidates) > request.limit:
             # Ensure best match from each represented manufacturer stays visible in Top N
@@ -490,18 +560,18 @@ class ShadeMappingEngine:
             seen_keys: set[tuple[UUID, str]] = set()
             seen_mfgs: set[UUID] = set()
             for c in candidates:
-                key = (c.manufacturer_id, c.shade_code)
+                cand_key: tuple[UUID, str] = (c.manufacturer_id, c.shade_code)
                 if c.manufacturer_id not in seen_mfgs and len(selected) < request.limit:
                     selected.append(c)
-                    seen_keys.add(key)
+                    seen_keys.add(cand_key)
                     seen_mfgs.add(c.manufacturer_id)
             for c in candidates:
                 if len(selected) >= request.limit:
                     break
-                key = (c.manufacturer_id, c.shade_code)
-                if key not in seen_keys:
+                cand_key = (c.manufacturer_id, c.shade_code)
+                if cand_key not in seen_keys:
                     selected.append(c)
-                    seen_keys.add(key)
+                    seen_keys.add(cand_key)
             selected.sort(key=lambda c: (c.composite_distance, c.level_distance, c.tone_distance))
             limited_candidates = selected
         else:

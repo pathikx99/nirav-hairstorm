@@ -30,12 +30,19 @@ export function PhotoAnalysisModal({
   const [analyzing, setAnalyzing] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<ClientHairPhotoAnalysis | null>(null);
+  const [wbPickMode, setWbPickMode] = useState(false);
+  const lastImgRef = useRef<{ img: HTMLImageElement; dataUrl: string } | null>(null);
 
   if (!isOpen) return null;
 
-  const handleProcessImage = (img: HTMLImageElement, dataUrl: string) => {
+  const handleProcessImage = (
+    img: HTMLImageElement,
+    dataUrl: string,
+    wbRoi?: { x: number; y: number; radius?: number },
+  ) => {
     setAnalyzing(true);
     try {
+      lastImgRef.current = { img, dataUrl };
       const canvas = document.createElement("canvas");
       const maxDim = 800;
       let w = img.naturalWidth || img.width;
@@ -59,7 +66,12 @@ export function PhotoAnalysisModal({
       const imgData = ctx.getImageData(0, 0, w, h);
 
       const { hairMask, hairBounds } = segmentHairFromImageData(imgData);
-      const result = analyzeHairFromImageData(imgData, hairMask, hairBounds);
+      const result = analyzeHairFromImageData(
+        imgData,
+        hairMask,
+        hairBounds,
+        wbRoi ? { whiteBalanceCardRoi: wbRoi, hasReferenceCard: true } : {},
+      );
 
       setPhotoPreview(dataUrl);
       setAnalysis(result);
@@ -71,6 +83,21 @@ export function PhotoAnalysisModal({
     } finally {
       setAnalyzing(false);
     }
+  };
+
+  const handleImageClickWb = (e: React.MouseEvent<HTMLImageElement>) => {
+    if (!wbPickMode || !lastImgRef.current) return;
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const { img, dataUrl } = lastImgRef.current;
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const maxDim = 800;
+    const scale = Math.min(1, maxDim / Math.max(w, h));
+    const px = Math.round(((e.clientX - rect.left) / rect.width) * w * scale);
+    const py = Math.round(((e.clientY - rect.top) / rect.height) * h * scale);
+    setWbPickMode(false);
+    handleProcessImage(img, dataUrl, { x: px, y: py, radius: 10 });
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -151,9 +178,24 @@ export function PhotoAnalysisModal({
                 <img
                   src={photoPreview}
                   alt="Client Preview"
-                  className="w-32 h-32 mx-auto rounded-xl object-cover border border-amber-500/50 shadow-md"
+                  onClick={handleImageClickWb}
+                  className={`w-40 h-40 mx-auto rounded-xl object-cover border border-amber-500/50 shadow-md ${
+                    wbPickMode ? "cursor-crosshair ring-2 ring-sky-400" : ""
+                  }`}
                 />
-                <p className="text-xs text-amber-400 font-bold">Photo Loaded • Click to change photo</p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setWbPickMode((v) => !v);
+                    }}
+                    className="rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[10px] font-bold text-sky-300 hover:bg-sky-500/25 cursor-pointer"
+                  >
+                    {wbPickMode ? "Click neutral card on thumbnail..." : "🎯 Sample White/Grey Card"}
+                  </button>
+                  <p className="text-xs text-amber-400 font-bold">Click box to replace photo</p>
+                </div>
               </div>
             ) : (
               <>
@@ -181,9 +223,15 @@ export function PhotoAnalysisModal({
               <div className="flex items-center justify-between border-b border-neutral-900 pb-2">
                 <span className="text-xs font-bold text-white">Measured Starting Levels</span>
                 <span className="text-[10px] text-amber-400 font-mono">
+                  {analysis.whiteBalanceStatus === "CALIBRATED" ? "WB Calibrated • " : "Uncalibrated • "}
                   {(analysis.roots.confidence * 100).toFixed(0)}% Confidence
                 </span>
               </div>
+              {analysis.lightingWarning && (
+                <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
+                  {analysis.lightingWarning}
+                </p>
+              )}
 
               <div className="grid grid-cols-3 gap-2 text-center text-xs">
                 <div className="rounded border border-neutral-800 p-2">

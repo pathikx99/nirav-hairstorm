@@ -11,7 +11,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.catalogue.store import JsonCatalogueStore
+from backend.app.catalogue.store import (
+    JsonCatalogueStore,
+    ManufacturerShadeRecord,
+    ShadeMappingRecord,
+)
 from backend.app.database.session import get_db
 from backend.app.manufacturers.schemas import (
     ManufacturerShadeRead,
@@ -57,6 +61,7 @@ async def get_shade(
     db: JsonCatalogueStore | AsyncSession = Depends(get_db),
 ) -> Any:
     """Retrieve a single manufacturer shade by UUID."""
+    shade: ManufacturerShadeRecord | ManufacturerShade | None
     if isinstance(db, JsonCatalogueStore):
         shade = db.get_shade(shade_id)
         if not shade:
@@ -83,6 +88,7 @@ async def get_shade_mapping(
     db: JsonCatalogueStore | AsyncSession = Depends(get_db),
 ) -> Any:
     """Retrieve the UHCR universal mapping for a specific shade."""
+    mapping: ShadeMappingRecord | ShadeMapping | None
     if isinstance(db, JsonCatalogueStore):
         mapping = db.get_shade_mapping(shade_id)
         if not mapping:

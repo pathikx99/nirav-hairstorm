@@ -11,8 +11,13 @@ import {
   getHairPreviewShade,
   getGreyFibreColor,
 } from "../../services/hairColorimetryService";
-import { GeneratedHairStrands } from "./GeneratedHairStrands";
-import { lightPhotoShade } from "../../services/hairPhotoPreview";
+import {
+  GeneratedHairStrands,
+  type StrandCaliber,
+  type StrandTexture,
+} from "./GeneratedHairStrands";
+import { HairPhotoSwatch } from "./HairPhotoSwatch";
+import { HAIR_PHOTOS, lightPhotoShade } from "../../services/hairPhotoPreview";
 import { LightingMode, useApp } from "../../context/AppContext";
 
 interface HairStrandMacroStudioProps {
@@ -61,7 +66,10 @@ export function HairStrandMacroStudio({
     }
   };
 
-  const [strandTexture, setStrandTexture] = useState<"WAVY" | "SILKY_STRAIGHT" | "CURLY">("WAVY");
+  const [strandTexture, setStrandTexture] = useState<StrandTexture>("WAVY");
+  const [renderMode, setRenderMode] = useState<"FIBRES" | "PHOTO">("FIBRES");
+  const [caliber, setCaliber] = useState<StrandCaliber>("MEDIUM");
+  const [lightAngle, setLightAngle] = useState<number>(0);
 
   // Interactive Zoom & Pan State (1.0x to 4.0x)
   const [zoom, setZoom] = useState<number>(1.0);
@@ -338,42 +346,100 @@ export function HairStrandMacroStudio({
           </div>
         </div>
 
-        {/* Texture Switcher */}
-        <div className="flex items-center gap-1 bg-neutral-900/90 p-1 rounded-xl border border-neutral-800 text-[10px] font-bold self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setStrandTexture("WAVY")}
-            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-              strandTexture === "WAVY"
-                ? "bg-amber-500 text-neutral-950 font-black shadow-xs"
-                : "text-neutral-400 hover:text-white"
-            }`}
-          >
-            Waves
-          </button>
-          <button
-            type="button"
-            onClick={() => setStrandTexture("SILKY_STRAIGHT")}
-            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-              strandTexture === "SILKY_STRAIGHT"
-                ? "bg-amber-500 text-neutral-950 font-black shadow-xs"
-                : "text-neutral-400 hover:text-white"
-            }`}
-          >
-            Straight
-          </button>
-          <button
-            type="button"
-            onClick={() => setStrandTexture("CURLY")}
-            className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-              strandTexture === "CURLY"
-                ? "bg-amber-500 text-neutral-950 font-black shadow-xs"
-                : "text-neutral-400 hover:text-white"
-            }`}
-          >
-            Curls
-          </button>
+        {/* Texture & Mode Controls */}
+        <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-auto">
+          <div className="flex items-center gap-0.5 bg-neutral-900/90 p-1 rounded-xl border border-neutral-800 text-[10px] font-bold">
+            {(
+              [
+                { id: "SILKY_STRAIGHT" as const, label: "Straight" },
+                { id: "WAVY" as const, label: "Waves" },
+                { id: "CURLY" as const, label: "Curls" },
+                { id: "COILY" as const, label: "Coils 4C" },
+              ]
+            ).map((tex) => (
+              <button
+                key={tex.id}
+                type="button"
+                aria-pressed={strandTexture === tex.id}
+                onClick={() => setStrandTexture(tex.id)}
+                className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
+                  strandTexture === tex.id
+                    ? "bg-amber-500 text-neutral-950 font-black shadow-xs"
+                    : "text-neutral-400 hover:text-white"
+                }`}
+              >
+                {tex.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-0.5 bg-neutral-900/90 p-1 rounded-xl border border-neutral-800 text-[10px] font-bold">
+            <button
+              type="button"
+              aria-pressed={renderMode === "FIBRES"}
+              onClick={() => setRenderMode("FIBRES")}
+              className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
+                renderMode === "FIBRES"
+                  ? "bg-sky-500 text-neutral-950 font-black"
+                  : "text-neutral-400 hover:text-white"
+              }`}
+            >
+              🧬 Fibres
+            </button>
+            <button
+              type="button"
+              aria-pressed={renderMode === "PHOTO"}
+              onClick={() => setRenderMode("PHOTO")}
+              className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
+                renderMode === "PHOTO"
+                  ? "bg-sky-500 text-neutral-950 font-black"
+                  : "text-neutral-400 hover:text-white"
+              }`}
+            >
+              📷 Photo
+            </button>
+          </div>
         </div>
+      </div>
+
+      {/* Micro Caliber & Specular Tilt Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-neutral-400 bg-neutral-900/40 rounded-xl px-3 py-1.5 border border-neutral-800/70">
+        <div className="flex items-center gap-1.5">
+          <span className="font-bold uppercase tracking-wider text-neutral-500">Caliber:</span>
+          {(
+            [
+              { id: "FINE" as const, label: "Fine" },
+              { id: "MEDIUM" as const, label: "Medium" },
+              { id: "COARSE_RESISTANT" as const, label: "Coarse" },
+            ]
+          ).map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={caliber === c.id}
+              onClick={() => setCaliber(c.id)}
+              className={`px-2 py-0.5 rounded-md font-bold cursor-pointer transition-colors ${
+                caliber === c.id
+                  ? "bg-neutral-200 text-neutral-950"
+                  : "bg-neutral-800/80 text-neutral-300 hover:text-white"
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+
+        <label className="flex items-center gap-2 font-bold text-neutral-400">
+          <span>Light Angle</span>
+          <input
+            type="range"
+            min={-20}
+            max={20}
+            value={Math.round(lightAngle * 100)}
+            onChange={(e) => setLightAngle(Number(e.target.value) / 100)}
+            className="w-20 accent-amber-400 cursor-pointer"
+          />
+        </label>
       </div>
 
       {/* Main High-Definition Hair Strand Canvas Viewport */}
@@ -402,15 +468,32 @@ export function HairStrandMacroStudio({
             top: `calc(${(1 - zoom) * 50}% + ${pan.y}px)`,
           }}
         >
-          <GeneratedHairStrands
-            texture={strandTexture}
-            bleached={isBleached}
-            shade={lightPhotoShade({ ...shade, greyShare: greyPercentage / 100 }, activeLight)}
-            silver={getGreyFibreColor(activeLight)}
-            glossy={technique === "GLOSS_TONING"}
-            width={1600}
-            className="block h-full w-full object-cover pointer-events-none"
-          />
+          {renderMode === "PHOTO" ? (
+            <HairPhotoSwatch
+              source={HAIR_PHOTOS[strandTexture]}
+              shade={lightPhotoShade({ ...shade, greyShare: greyPercentage / 100, technique }, activeLight)}
+              silver={getGreyFibreColor(activeLight)}
+              glossy={technique === "GLOSS_TONING"}
+              technique={technique}
+              caliber={caliber}
+              coily={strandTexture === "COILY"}
+              maxSize={zoom > 1.8 ? 1400 : 1000}
+              className="block h-full w-full object-cover pointer-events-none"
+            />
+          ) : (
+            <GeneratedHairStrands
+              texture={strandTexture}
+              bleached={isBleached}
+              technique={technique}
+              caliber={caliber}
+              lightAngle={lightAngle}
+              shade={lightPhotoShade({ ...shade, greyShare: greyPercentage / 100 }, activeLight)}
+              silver={getGreyFibreColor(activeLight)}
+              glossy={technique === "GLOSS_TONING"}
+              width={zoom >= 2.5 ? 2200 : 1600}
+              className="block h-full w-full object-cover pointer-events-none"
+            />
+          )}
         </div>
 
       </div>
@@ -578,6 +661,9 @@ export function HairStrandMacroStudio({
                 <GeneratedHairStrands
                   texture={strandTexture}
                   bleached={isBleached}
+                  technique={technique}
+                  caliber={caliber}
+                  lightAngle={lightAngle}
                   shade={lightPhotoShade({ ...shade, greyShare: greyPercentage / 100 }, "DAYLIGHT")}
                   silver={getGreyFibreColor("DAYLIGHT")}
                   glossy={technique === "GLOSS_TONING"}
@@ -622,6 +708,9 @@ export function HairStrandMacroStudio({
                 <GeneratedHairStrands
                   texture={strandTexture}
                   bleached={isBleached}
+                  technique={technique}
+                  caliber={caliber}
+                  lightAngle={lightAngle}
                   shade={lightPhotoShade({ ...shade, greyShare: greyPercentage / 100 }, "WARM")}
                   silver={getGreyFibreColor("WARM")}
                   glossy={technique === "GLOSS_TONING"}
@@ -666,6 +755,9 @@ export function HairStrandMacroStudio({
                 <GeneratedHairStrands
                   texture={strandTexture}
                   bleached={isBleached}
+                  technique={technique}
+                  caliber={caliber}
+                  lightAngle={lightAngle}
                   shade={lightPhotoShade({ ...shade, greyShare: greyPercentage / 100 }, "COOL")}
                   silver={getGreyFibreColor("COOL")}
                   glossy={technique === "GLOSS_TONING"}

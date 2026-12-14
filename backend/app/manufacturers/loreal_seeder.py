@@ -90,12 +90,12 @@ async def seed_loreal_india(session: AsyncSession) -> dict[str, int]:
     source_docs: dict[str, SourceDocument] = {}
     for doc_info in profile_data["source_documents"]:
         doc_key = doc_info["key"]
-        stmt = select(SourceDocument).where(
+        doc_stmt = select(SourceDocument).where(
             SourceDocument.manufacturer_id == m.id,
             SourceDocument.title == doc_info["title"],
         )
-        res = await session.execute(stmt)
-        doc = res.scalar_one_or_none()
+        doc_res = await session.execute(doc_stmt)
+        doc = doc_res.scalar_one_or_none()
         if doc is None:
             doc = SourceDocument(
                 id=uuid.uuid4(),
@@ -122,13 +122,13 @@ async def seed_loreal_india(session: AsyncSession) -> dict[str, int]:
 
     # 3. Catalogue Version
     cat_info = profile_data["catalogue_version"]
-    stmt = select(CatalogueVersion).where(
+    cat_stmt = select(CatalogueVersion).where(
         CatalogueVersion.manufacturer_id == m.id,
         CatalogueVersion.market == cat_info["market"],
         CatalogueVersion.version == cat_info["version"],
     )
-    res = await session.execute(stmt)
-    cat_ver = res.scalar_one_or_none()
+    cat_res = await session.execute(cat_stmt)
+    cat_ver = cat_res.scalar_one_or_none()
     if cat_ver is None:
         cat_ver = CatalogueVersion(
             id=uuid.uuid4(),
@@ -142,13 +142,13 @@ async def seed_loreal_india(session: AsyncSession) -> dict[str, int]:
         counts["catalogue_versions"] += 1
 
     # 4. Product Line: Majirel
-    stmt = select(ProductLine).where(
+    pl_stmt = select(ProductLine).where(
         ProductLine.manufacturer_id == m.id,
         ProductLine.name == "Majirel",
         ProductLine.market == "IN",
     )
-    res = await session.execute(stmt)
-    pl = res.scalar_one_or_none()
+    pl_res = await session.execute(pl_stmt)
+    pl = pl_res.scalar_one_or_none()
     if pl is None:
         pl = ProductLine(
             id=uuid.uuid4(),
@@ -164,12 +164,12 @@ async def seed_loreal_india(session: AsyncSession) -> dict[str, int]:
         counts["product_lines"] += 1
 
     # 5. Product: Majirel Color Cream
-    stmt = select(ManufacturerProduct).where(
+    prod_stmt = select(ManufacturerProduct).where(
         ManufacturerProduct.product_line_id == pl.id,
         ManufacturerProduct.product_code == "LP-MAJIREL",
     )
-    res = await session.execute(stmt)
-    prod = res.scalar_one_or_none()
+    prod_res = await session.execute(prod_stmt)
+    prod = prod_res.scalar_one_or_none()
     if prod is None:
         prod = ManufacturerProduct(
             id=uuid.uuid4(),
@@ -189,13 +189,13 @@ async def seed_loreal_india(session: AsyncSession) -> dict[str, int]:
     # 6. Developers
     developers_data = _load_json("developers.json")
     for dev_info in developers_data:
-        stmt = select(Developer).where(
+        dev_stmt = select(Developer).where(
             Developer.manufacturer_id == m.id,
             Developer.product_name == dev_info["product_name"],
             Developer.market == dev_info["market"],
         )
-        res = await session.execute(stmt)
-        dev = res.scalar_one_or_none()
+        dev_res = await session.execute(dev_stmt)
+        dev = dev_res.scalar_one_or_none()
         if dev is None:
             dev = Developer(
                 id=uuid.uuid4(),
@@ -219,14 +219,14 @@ async def seed_loreal_india(session: AsyncSession) -> dict[str, int]:
     shades_data = _load_json("majirel_shades.json")
     for s_info in shades_data:
         code = s_info["shade_code"]
-        stmt = select(ManufacturerShade).where(
+        shade_stmt = select(ManufacturerShade).where(
             ManufacturerShade.product_id == prod.id,
             ManufacturerShade.shade_code == code,
             ManufacturerShade.market == "IN",
             ManufacturerShade.catalogue_version_id == cat_ver.id,
         )
-        res = await session.execute(stmt)
-        shade = res.scalar_one_or_none()
+        shade_res = await session.execute(shade_stmt)
+        shade = shade_res.scalar_one_or_none()
 
         if shade is None:
             shade = ManufacturerShade(
@@ -274,13 +274,13 @@ async def seed_loreal_india(session: AsyncSession) -> dict[str, int]:
     # 8. Rules
     rules_data = _load_json("product_rules.json")
     for r_info in rules_data:
-        stmt = select(ProductRule).where(
+        rule_stmt = select(ProductRule).where(
             ProductRule.product_id == prod.id,
             ProductRule.rule_type == r_info["rule_type"],
             ProductRule.rule_version == r_info.get("rule_version", "1.0"),
         )
-        res = await session.execute(stmt)
-        rule = res.scalar_one_or_none()
+        rule_res = await session.execute(rule_stmt)
+        rule = rule_res.scalar_one_or_none()
 
         if rule is None:
             rule = ProductRule(

@@ -163,3 +163,99 @@ def test_hard_water_chelation_pre_treatment_validity():
     assert len(stages_14) == 2
     assert stages_14[0]["stage_number"] == 1
     assert "Chelating Treatment" in stages_14[0]["product"]
+
+
+def test_live_engine_execution_matches_empirical_trials() -> None:
+    """Execute the live formulation API on all 15 empirical trials and verify chemical parity."""
+    from fastapi.testclient import TestClient
+
+    from backend.app.catalogue.store import JsonCatalogueStore
+    from backend.app.main import create_app
+
+    store = JsonCatalogueStore.get()
+    store.ensure_loaded()
+    by_name = {m.name: str(m.id) for m in store.manufacturers.values()}
+
+    with open(TRIALS_PATH, encoding="utf-8") as f:
+        trials = json.load(f)["trials"]
+
+    cond_map = {
+        "VIRGIN": "HEALTHY",
+        "HEALTHY": "HEALTHY",
+        "MODERATELY_DAMAGED": "MODERATELY_DAMAGED",
+        "SEVERELY_DAMAGED": "SEVERELY_DAMAGED",
+    }
+    por_map = {"LOW": "LOW", "NORMAL": "NORMAL", "HIGH": "HIGH", "EXTREME": "HIGH"}
+
+    live_results: dict[str, dict] = {}
+    with TestClient(create_app()) as client:
+        for t in trials:
+            sh = t["starting_hair"]
+            tc = t["target_colour"]
+            pf = t["predicted_formulation"]
+            lvl = sh["natural_level"]
+            art = sh.get("artificial_colour_present", False)
+            cond = cond_map.get(sh.get("condition", "HEALTHY"), "HEALTHY")
+            por = por_map.get(sh.get("porosity", "NORMAL"), "NORMAL")
+
+            def _reg(name: str, scalp: bool, _lvl=lvl, _art=art, _sh=sh, _por=por, _cond=cond) -> dict:
+                return {
+                    "region": name,
+                    "observed_level": _lvl,
+                    "observed_undertone": "NATURAL",
+                    "existing_artificial_colour": _art,
+                    "is_bleached": _art and _lvl >= 8,
+                    "grey_percentage": _sh.get("grey_percentage", 0.0),
+                    "porosity": _por,
+                    "condition": _cond,
+                    "is_on_scalp": scalp,
+                    "colourist_confirmed": True,
+                }
+
+            resp = client.post(
+                "/api/v1/formulations/evaluate",
+                json={
+                    "mode": "PREFERRED_MANUFACTURER",
+                    "manufacturer_id": by_name[pf["manufacturer"]],
+                    "market": "IN",
+                    "assessment": {
+                        "market": "IN",
+                        "history": {
+                            "has_allergy_history": False,
+                            "patch_test_completed_48h": True,
+                            "scalp_condition": "normal",
+                            "previous_chemical_services": ["bleach"] if art else [],
+                            "has_hard_water": bool(sh.get("has_hard_water", False)),
+                        },
+                        "roots": _reg("ROOTS", True),
+                        "mid_lengths": _reg("MID_LENGTHS", False),
+                        "ends": _reg("ENDS", False),
+                    },
+                    "target_colour": {
+                        "universal_level": tc["universal_level"],
+                        "primary_tone": tc["primary_tone"],
+                        "secondary_tone": tc.get("secondary_tone"),
+                        "tone_intensity": "STANDARD",
+                    },
+                },
+            )
+            assert resp.status_code == 200, f"{t['trial_id']} HTTP {resp.status_code}"
+            data = resp.json()
+            assert data["status"] in ("ELIGIBLE_FOR_REVIEW", "REQUIRES_PROFESSIONAL_REVIEW"), t["trial_id"]
+            assert len(data["stages"]) >= 1, f"{t['trial_id']} returned no stages"
+            live_results[t["trial_id"]] = data
+
+    # Verify live chemical alignment with key empirical trial protocols
+    t1_codes = [p["shade_code"] for p in live_results["TRIAL-KP-LIFT-2L-001"]["stages"][0]["products"]]
+    assert "7/43" in t1_codes
+    assert float(live_results["TRIAL-KP-LIFT-2L-001"]["stages"][0]["developer"]["concentration_percent"]) == 9.0
+
+    t3_codes = [p["shade_code"] for p in live_results["TRIAL-KP-GREY-50PCT-003"]["stages"][0]["products"]]
+    assert "7/0" in t3_codes and "7/43" in t3_codes
+
+    assert live_results["TRIAL-LOREAL-MAJIREL-2L-004"]["stages"][0]["products"][0]["shade_code"] == "7.1"
+    assert len(live_results["TRIAL-MULTI-STAGE-ARTIFICIAL-005"]["stages"]) == 2
+    assert len(live_results["TRIAL-REPIG-4L-TWO-STEP-008"]["stages"]) == 2
+    assert len(live_results["TRIAL-REPIG-5L-TWO-STEP-009"]["stages"]) == 2
+    assert live_results["TRIAL-HARD-WATER-CHELATION-014"]["stages"][0]["products"][0]["shade_code"] == "CHELATING-PREP"
+

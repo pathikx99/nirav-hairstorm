@@ -407,6 +407,147 @@ export function computeHairColorimetry(
 }
 
 // ---------------------------------------------------------------------------
+// Perceptual Colour Math: Linear sRGB, CIE XYZ, Bradford CAT, OKLab & CIEDE2000
+// ---------------------------------------------------------------------------
+
+export function rgbToOklab(rByte: number, gByte: number, bByte: number): [number, number, number] {
+  const r = srgbByteToLinear(rByte);
+  const g = srgbByteToLinear(gByte);
+  const b = srgbByteToLinear(bByte);
+
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+export function oklabToRgb(L: number, a: number, b: number): [number, number, number] {
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.291485548 * b;
+
+  const l = l_ * l_ * l_;
+  const m = m_ * m_ * m_;
+  const s = s_ * s_ * s_;
+
+  const linR = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  const linG = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const linB = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
+
+  return [linearToSrgbByte(linR), linearToSrgbByte(linG), linearToSrgbByte(linB)];
+}
+
+export function hexToOklab(hex: string): [number, number, number] {
+  const [r, g, b] = hexToRgb(hex);
+  return rgbToOklab(r, g, b);
+}
+
+export function oklabToHex(L: number, a: number, b: number): string {
+  const [r, g, cB] = oklabToRgb(L, a, b);
+  return rgbToHex(r, g, cB);
+}
+
+export function hexToCielab(hex: string): [number, number, number] {
+  const [rb, gb, bb] = hexToRgb(hex);
+  const r = srgbByteToLinear(rb);
+  const g = srgbByteToLinear(gb);
+  const b = srgbByteToLinear(bb);
+
+  const X = r * 0.4124564 + g * 0.3575761 + b * 0.1804375;
+  const Y = r * 0.2126729 + g * 0.7151522 + b * 0.072175;
+  const Z = r * 0.0193339 + g * 0.119192 + b * 0.9503041;
+
+  const f = (t: number) =>
+    t > 0.008856451679 ? Math.cbrt(t) : 7.787037 * t + 16.0 / 116.0;
+
+  const fx = f(Math.max(0, X / 0.95047));
+  const fy = f(Math.max(0, Y / 1.0));
+  const fz = f(Math.max(0, Z / 1.08883));
+
+  return [
+    Math.max(0, 116.0 * fy - 16.0),
+    500.0 * (fx - fy),
+    200.0 * (fy - fz),
+  ];
+}
+
+export function ciede2000Lab(
+  L1: number,
+  a1: number,
+  b1: number,
+  L2: number,
+  a2: number,
+  b2: number
+): number {
+  const C1 = Math.hypot(a1, b1);
+  const C2 = Math.hypot(a2, b2);
+  const Cbar = (C1 + C2) / 2.0;
+  const Cbar7 = Math.pow(Cbar, 7);
+  const G = 0.5 * (1.0 - Math.sqrt(Cbar7 / (Cbar7 + Math.pow(25.0, 7))));
+
+  const a1p = (1.0 + G) * a1;
+  const a2p = (1.0 + G) * a2;
+  const C1p = Math.hypot(a1p, b1);
+  const C2p = Math.hypot(a2p, b2);
+
+  const deg = (rad: number) => (rad * 180.0) / Math.PI;
+  const rad = (d: number) => (d * Math.PI) / 180.0;
+
+  const h1p = C1p < 1e-12 ? 0.0 : (deg(Math.atan2(b1, a1p)) + 360.0) % 360.0;
+  const h2p = C2p < 1e-12 ? 0.0 : (deg(Math.atan2(b2, a2p)) + 360.0) % 360.0;
+
+  const dLp = L2 - L1;
+  const dCp = C2p - C1p;
+  let dhp = 0.0;
+  if (C1p * C2p !== 0) {
+    const diff = h2p - h1p;
+    dhp = Math.abs(diff) <= 180 ? diff : diff > 180 ? diff - 360 : diff + 360;
+  }
+  const dHp = 2.0 * Math.sqrt(C1p * C2p) * Math.sin(rad(dhp / 2.0));
+
+  const Lbp = (L1 + L2) / 2.0;
+  const Cbp = (C1p + C2p) / 2.0;
+  let hbp = h1p + h2p;
+  if (C1p * C2p !== 0) {
+    hbp = Math.abs(h1p - h2p) <= 180 ? (h1p + h2p) / 2.0 : h1p + h2p < 360 ? (h1p + h2p + 360) / 2.0 : (h1p + h2p - 360) / 2.0;
+  }
+
+  const T =
+    1.0 -
+    0.17 * Math.cos(rad(hbp - 30.0)) +
+    0.24 * Math.cos(rad(2.0 * hbp)) +
+    0.32 * Math.cos(rad(3.0 * hbp + 6.0)) -
+    0.2 * Math.cos(rad(4.0 * hbp - 63.0));
+
+  const dTheta = 30.0 * Math.exp(-Math.pow((hbp - 275.0) / 25.0, 2));
+  const Cbp7 = Math.pow(Cbp, 7);
+  const Rc = 2.0 * Math.sqrt(Cbp7 / (Cbp7 + Math.pow(25.0, 7)));
+  const Lbp50_2 = Math.pow(Lbp - 50.0, 2);
+  const Sl = 1.0 + (0.015 * Lbp50_2) / Math.sqrt(20.0 + Lbp50_2);
+  const Sc = 1.0 + 0.045 * Cbp;
+  const Sh = 1.0 + 0.015 * Cbp * T;
+  const Rt = -Math.sin(rad(2.0 * dTheta)) * Rc;
+
+  return Math.sqrt(
+    Math.pow(dLp / Sl, 2) +
+      Math.pow(dCp / Sc, 2) +
+      Math.pow(dHp / Sh, 2) +
+      Rt * (dCp / Sc) * (dHp / Sh)
+  );
+}
+
+export function ciede2000Hex(hex1: string, hex2: string): number {
+  const [L1, a1, b1] = hexToCielab(hex1);
+  const [L2, a2, b2] = hexToCielab(hex2);
+  return ciede2000Lab(L1, a1, b1, L2, a2, b2);
+}
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
@@ -414,32 +555,87 @@ export function getGreyFibreColor(mode: "DAYLIGHT" | "WARM" | "COOL"): string {
   return applyMetamerism("#a49f98", mode);
 }
 
-// Lower preview brightness consistently while preserving the shade's RGB ratios.
-export function getDisplayedHairColor(hex: string, mode: Parameters<typeof applyMetamerism>[1], referenceColour = false): string {
+// Perceptual lightness normalization in OKLab so dark levels keep rich melanin depth
+// without crushing highlights or shifting hue in gamma-encoded sRGB.
+export function getDisplayedHairColor(
+  hex: string,
+  mode: Parameters<typeof applyMetamerism>[1],
+  referenceColour = false
+): string {
   const lit = applyMetamerism(hex, mode);
   if (referenceColour) return lit;
-  const [r, g, b] = hexToRgb(lit);
-  const brightness = 0.82;
-  return rgbToHex(r * brightness, g * brightness, b * brightness);
+  const [L, a, b] = hexToOklab(lit);
+  const scaledL = Math.max(0.02, Math.min(0.98, L * 0.935));
+  return oklabToHex(scaledL, a * 0.98, b * 0.98);
 }
 
-// Apply a subtle screen tint for the chosen viewing light.
+/**
+ * Bradford Chromatic Adaptation Transform (CAT02/Bradford cone space) simulating
+ * real-world hair reflectance appearance under:
+ * - DAYLIGHT (CIE D65, 6500K natural sun)
+ * - WARM (3000K Warm Salon Halogen/Tungsten balance; boosts amber/copper flare)
+ * - COOL (4000K Cool Studio LED / F11; accentuates violet/ash reflection & contrast)
+ */
 export function applyMetamerism(hex: string, mode: "DAYLIGHT" | "WARM" | "COOL"): string {
-  const [r, g, b] = hexToRgb(hex);
-  if (mode === "DAYLIGHT") {
-    return hex;
-  } else if (mode === "WARM") {
-    const wr = Math.min(255, Math.round(r * 1.025));
-    const wg = Math.min(255, Math.round(g * 1.008));
-    const wb = Math.max(0, Math.round(b * 0.975));
-    return rgbToHex(wr, wg, wb);
-  } else if (mode === "COOL") {
-    const cr = Math.max(0, Math.round(r * 0.975));
-    const cg = Math.min(255, Math.round(g * 1.005));
-    const cb = Math.min(255, Math.round(b * 1.025));
-    return rgbToHex(cr, cg, cb);
-  }
-  return hex;
+  if (mode === "DAYLIGHT") return hex;
+
+  const [rb, gb, bb] = hexToRgb(hex);
+  const r = srgbByteToLinear(rb);
+  const g = srgbByteToLinear(gb);
+  const b = srgbByteToLinear(bb);
+
+  // Linear sRGB -> CIE XYZ (D65)
+  const X = r * 0.4124564 + g * 0.3575761 + b * 0.1804375;
+  const Y = r * 0.2126729 + g * 0.7151522 + b * 0.072175;
+  const Z = r * 0.0193339 + g * 0.119192 + b * 0.9503041;
+
+  // Bradford matrix M_A
+  const rho = 0.8951 * X + 0.2664 * Y - 0.1614 * Z;
+  const gam = -0.7502 * X + 1.7135 * Y + 0.0367 * Z;
+  const bet = 0.0389 * X - 0.0685 * Y + 1.0296 * Z;
+
+  // Cone white points: D65 reference vs partial viewer-adapted 3000K Warm / 4000K Cool LED
+  // Using partial adaptation blend on the monitor's D65 white keeps hair colour believable
+  // instead of washing white highlights yellow or cyan.
+  const d65 = [0.941428, 1.040417, 1.089532];
+  const targetCone =
+    mode === "WARM"
+      ? [1.012, 0.996, 0.725] // 3000K salon bulb illuminant weighting in Bradford cone space
+      : [0.904, 1.018, 1.186]; // 4000K cool LED / daylight-office balance
+
+  const catStrength = mode === "WARM" ? 0.46 : 0.42;
+  const sRho = 1.0 + catStrength * (targetCone[0] / d65[0] - 1.0);
+  const sGam = 1.0 + catStrength * (targetCone[1] / d65[1] - 1.0);
+  const sBet = 1.0 + catStrength * (targetCone[2] / d65[2] - 1.0);
+
+  // Subtle phenolic spectral metamerism asymmetry:
+  // Long-wavelength red/copper hair reflects disproportionately under 3000K tungsten,
+  // while cool ash/violet hair holds cleaner neutrality under 4000K LED.
+  const redWarmthBias = Math.max(0, r - b);
+  const blueCoolBias = Math.max(0, b - r);
+  const rhoAdj = rho * sRho * (mode === "WARM" ? 1 + 0.035 * redWarmthBias : 1 - 0.02 * blueCoolBias);
+  const gamAdj = gam * sGam;
+  const betAdj = bet * sBet * (mode === "COOL" ? 1 + 0.03 * blueCoolBias : 1 - 0.025 * redWarmthBias);
+
+  // Inverse Bradford M_A^-1
+  const X2 = 0.9869929 * rhoAdj - 0.1470543 * gamAdj + 0.1599627 * betAdj;
+  const Y2 = 0.4323053 * rhoAdj + 0.5183603 * gamAdj + 0.0492912 * betAdj;
+  const Z2 = -0.0085287 * rhoAdj + 0.0400428 * gamAdj + 0.9684867 * betAdj;
+
+  // CIE XYZ -> Linear sRGB
+  const linR = +3.2404542 * X2 - 1.5371385 * Y2 - 0.4985314 * Z2;
+  const linG = -0.969266 * X2 + 1.8760108 * Y2 + 0.041556 * Z2;
+  const linB = +0.0556434 * X2 - 0.2040259 * Y2 + 1.0572252 * Z2;
+
+  return rgbToHex(linearToSrgbByte(linR), linearToSrgbByte(linG), linearToSrgbByte(linB));
+}
+
+export function estimateIlluminantShiftDeltaE(
+  hex: string,
+  mode: "WARM" | "COOL"
+): number {
+  const lit = applyMetamerism(hex, mode);
+  return Number(ciede2000Hex(hex, lit).toFixed(2));
 }
 
 const TONE_DIGIT_MAP: Record<ToneFamily, string> = {
@@ -538,8 +734,11 @@ function blendHex(hex1: string, hex2: string, weight1: number): string {
 }
 
 function adjustLightness(hex: string, factor: number): string {
-  const [r, g, b] = hexToRgb(hex);
-  return rgbToHex(r * factor, g * factor, b * factor);
+  // OKLab lightness scaling preserves hue angle without distorting warm/cool reflect
+  const [L, a, b] = hexToOklab(hex);
+  const nextL = Math.max(0.02, Math.min(0.98, L * Math.pow(Math.max(0.1, factor), 0.78)));
+  const chromaScale = factor > 1 ? 1.0 + (factor - 1.0) * 0.25 : 0.92 + factor * 0.08;
+  return oklabToHex(nextL, a * chromaScale, b * chromaScale);
 }
 
 function getUndertoneEn(lvl: UniversalLevel): string {

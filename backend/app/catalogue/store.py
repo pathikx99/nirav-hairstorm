@@ -31,7 +31,7 @@ def _det_uuid(kind: str, key: str) -> uuid.UUID:
 
 
 def _now() -> datetime.datetime:
-    return datetime.datetime.now(datetime.timezone.utc)
+    return datetime.datetime.now(datetime.UTC)
 
 
 @dataclass

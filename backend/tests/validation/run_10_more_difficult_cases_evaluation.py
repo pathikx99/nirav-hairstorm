@@ -4,10 +4,11 @@ Benchmarking Nirav Hairstorm Platform against Professional Colorist Standards
 """
 
 import json
+
 import requests
 
 API_URL = "http://localhost:8000/api/v1/formulations/evaluate"
-MFG_WELLA = "e7f4535aa52849eaa8aca5c8ec538991"
+MFG_WELLA = "40d83d91-01cd-5c47-b781-d098354bb65b"
 
 CASES_11_TO_20 = [
     {

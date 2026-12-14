@@ -15,10 +15,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.app.catalogue.store import JsonCatalogueStore
+from backend.app.catalogue.store import JsonCatalogueStore, ManufacturerShadeRecord
 from backend.app.database.session import get_db
 from backend.app.models.manufacturers import (
+    ManufacturerProduct,
     ManufacturerShade,
+    ProductLine,
 )
 from backend.app.shade_mapping.schemas import (
     CrossBrandCompareRequest,
@@ -62,14 +64,19 @@ async def resolve_shade_mapping(
     Resolve a manufacturer shade to its UHCR universal colour classification.
     Preserves original shade notation and looks up verified mapping.
     """
+    shade: ManufacturerShadeRecord | ManufacturerShade | None
     if isinstance(db, JsonCatalogueStore):
-        matches = [
-            s
-            for s in db.shades.values()
-            if s.shade_code == payload.shade_code
-            and s.market == payload.market
-            and (payload.product_id is None or s.product_id == payload.product_id)
-        ]
+        matches = []
+        for s in db.shades.values():
+            if s.shade_code != payload.shade_code or s.market != payload.market:
+                continue
+            if payload.product_id is not None and s.product_id != payload.product_id:
+                continue
+            if payload.manufacturer_id is not None:
+                pl = s.product.product_line if s.product else None
+                if pl is None or pl.manufacturer_id != payload.manufacturer_id:
+                    continue
+            matches.append(s)
         shade = matches[0] if matches else None
     else:
         stmt = (
@@ -82,9 +89,15 @@ async def resolve_shade_mapping(
         )
         if payload.product_id:
             stmt = stmt.where(ManufacturerShade.product_id == payload.product_id)
+        if payload.manufacturer_id:
+            stmt = (
+                stmt.join(ManufacturerProduct, ManufacturerShade.product_id == ManufacturerProduct.id)
+                .join(ProductLine, ManufacturerProduct.product_line_id == ProductLine.id)
+                .where(ProductLine.manufacturer_id == payload.manufacturer_id)
+            )
 
         res = await db.execute(stmt)
-        shade = res.scalar_one_or_none()
+        shade = res.scalars().first()
 
     if not shade:
         raise HTTPException(

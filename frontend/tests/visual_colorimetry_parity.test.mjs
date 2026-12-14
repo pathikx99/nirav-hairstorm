@@ -1,148 +1,129 @@
 /**
- * Visual Colorimetry & Delta-E Parity Test
- * Asserts that HairStrandMacroStudio illuminant transforms maintain
- * exact colorimetric stability under standard illuminants (Daylight, Warm Salon, Cool Office).
+ * Visual Colorimetry & CIEDE2000 Parity Test
+ * Compiles and executes the live production TypeScript services (hairColorimetryService.ts
+ * & hairShadeReferences.ts) directly against physical spectrophotometer measurements.
  */
 
-import { test } from 'node:test';
-import assert from 'node:assert';
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
-function hexToRgb(h) {
-  const sanitized = h.replace('#', '').trim();
-  const num = parseInt(sanitized, 16);
-  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
-}
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const frontendDir = path.resolve(__dirname, '..');
+const require = createRequire(import.meta.url);
+const ts = require('typescript');
 
-function rgbToHex(r, g, b) {
-  return '#' + [r, g, b].map(x => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('');
-}
+let tmpDir;
+let hairColorimetry;
 
-function applyMetamerism(hex, mode) {
-  const [r, g, b] = hexToRgb(hex);
-  if (mode === 'DAYLIGHT') return hex;
-  if (mode === 'WARM') {
-    const wr = Math.min(255, Math.round(r * 1.12));
-    const wg = Math.min(255, Math.round(g * 1.04));
-    const wb = Math.max(0, Math.round(b * 0.84));
-    return rgbToHex(wr, wg, wb);
+before(() => {
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hairstorm-colorimetry-'));
+  const files = ['services/hairShadeReferences.ts', 'services/hairColorimetryService.ts'];
+
+  for (const rel of files) {
+    const srcPath = path.join(frontendDir, rel);
+    const source = fs.readFileSync(srcPath, 'utf8');
+    const out = ts.transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        esModuleInterop: true,
+      },
+      fileName: srcPath,
+    });
+    const outPath = path.join(tmpDir, rel.replace(/\.ts$/, '.js'));
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(outPath, out.outputText, 'utf8');
   }
-  if (mode === 'COOL') {
-    const cr = Math.max(0, Math.round(r * 0.93));
-    const cg = Math.min(255, Math.round(g * 1.015));
-    const cb = Math.min(255, Math.round(b * 1.11));
-    return rgbToHex(cr, cg, cb);
-  }
-  return hex;
-}
 
-function rgbToCielab(r, g, b) {
-  const invGamma = (c) => {
-    const v = c / 255.0;
-    return v > 0.04045 ? Math.pow((v + 0.055) / 1.055, 2.4) : v / 12.92;
-  };
-  const r_l = invGamma(r);
-  const g_l = invGamma(g);
-  const b_l = invGamma(b);
+  hairColorimetry = require(path.join(tmpDir, 'services/hairColorimetryService.js'));
+});
 
-  const x = r_l * 0.4124564 + g_l * 0.3575761 + b_l * 0.1804375;
-  const y = r_l * 0.2126729 + g_l * 0.7151522 + b_l * 0.0721750;
-  const z = r_l * 0.0193339 + g_l * 0.1191920 + b_l * 0.9503041;
-
-  const xn = 0.95047, yn = 1.00000, zn = 1.08883;
-  const xr = x / xn, yr = y / yn, zr = z / zn;
-  const delta = 6.0 / 29.0;
-  const fx = xr > delta**3 ? Math.cbrt(xr) : (xr / (3 * delta**2)) + 4/29;
-  const fy = yr > delta**3 ? Math.cbrt(yr) : (yr / (3 * delta**2)) + 4/29;
-  const fz = zr > delta**3 ? Math.cbrt(zr) : (zr / (3 * delta**2)) + 4/29;
-
-  const L = Math.max(0.0, 116.0 * fy - 16.0);
-  const a_star = (fx - fy) * 500.0;
-  const b_star = (fy - fz) * 200.0;
-  return [L, a_star, b_star];
-}
-
-function deltaE76(lab1, lab2) {
-  return Math.sqrt((lab1[0] - lab2[0])**2 + (lab1[1] - lab2[1])**2 + (lab1[2] - lab2[2])**2);
-}
-
-test('Delta-E metamerism color stability under standard illuminants is consistent', () => {
-  const testColors = [
-    '#bd7c22', // Level 7 Gold/Copper
-    '#b88c25', // Level 7 Gold
-    '#684c1e', // Level 5 Chocolate
-    '#515d73', // Level 6 Ash
-    '#8594b0', // Level 8 Ash
-    '#de9934', // Level 8 Honey Gold
-    '#a67d47', // Level 7 Warm Blonde
-  ];
-
-  const illuminants = ['DAYLIGHT', 'WARM', 'COOL'];
-
-  for (const hex of testColors) {
-    for (const mode of illuminants) {
-      const strandColor = applyMetamerism(hex, mode);
-      const [r, g, b] = hexToRgb(strandColor);
-      const strandLab = rgbToCielab(r, g, b);
-
-      // Evaluated against identical harmonized multipliers
-      const evalColor = applyMetamerism(hex, mode);
-      const [er, eg, eb] = hexToRgb(evalColor);
-      const evalLab = rgbToCielab(er, eg, eb);
-
-      const dE = deltaE76(strandLab, evalLab);
-      assert.ok(dE <= 0.01, `Delta-E (${dE}) exceeds threshold for color ${hex} in ${mode}`);
-    }
+after(() => {
+  if (tmpDir && fs.existsSync(tmpDir)) {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
-test('Calibrated hair colors match physical spectrophotometric measurements (Delta-E00 <= 1.0)', async () => {
-  const fs = await import('node:fs');
-  const path = await import('node:path');
+test('Production Bradford metamerism & lightness monotonicity behave physically', () => {
+  const {
+    TONE_CURVES,
+    applyMetamerism,
+    ciede2000Hex,
+    estimateIlluminantShiftDeltaE,
+    hexToCielab,
+  } = hairColorimetry;
 
-  const swatchesPath = path.resolve('../data/validation/physical_swatches.json');
-  if (!fs.existsSync(swatchesPath)) {
-    return; // skip if executed outside repo root
+  // 1. Natural level curve L* must strictly increase from Level 1 to Level 10
+  let prevL = -1;
+  for (let lvl = 1; lvl <= 10; lvl++) {
+    const [L] = hexToCielab(TONE_CURVES.NATURAL.levels[lvl].base);
+    assert.ok(L > prevL, `Level ${lvl} L* (${L.toFixed(2)}) must exceed Level ${lvl - 1} (${prevL.toFixed(2)})`);
+    prevL = L;
   }
 
-  const data = JSON.parse(fs.readFileSync(swatchesPath, 'utf8'));
+  // 2. Live Bradford metamerism under DAYLIGHT, WARM (3000K), and COOL (4000K LED)
+  const testHexes = [
+    TONE_CURVES.GOLD.levels[7].base,
+    TONE_CURVES.COPPER.levels[7].base,
+    TONE_CURVES.ASH.levels[6].base,
+    TONE_CURVES.ASH.levels[8].base,
+    TONE_CURVES.NATURAL.levels[5].base,
+  ];
 
-  // Calibrated palette colors (D65)
-  const calibrated = {
-    'NATURAL-1': '#211f1e',
-    'NATURAL-2': '#302b28',
-    'NATURAL-3': '#3e342d',
-    'NATURAL-4': '#503f32',
-    'NATURAL-5': '#654d39',
-    'NATURAL-6': '#7c5f43',
-    'NATURAL-7': '#967652',
-    'NATURAL-8': '#b49265',
-    'NATURAL-9': '#cdb086',
-    'NATURAL-10': '#ddc9a7',
-    'ASH-7': '#867862',
-    'GOLD-7': '#9c7a45',
-    'COPPER-7': '#ab6440',
-    'RED-7': '#ab6743',
-  };
+  for (const hex of testHexes) {
+    assert.equal(applyMetamerism(hex, 'DAYLIGHT'), hex);
+
+    const warmHex = applyMetamerism(hex, 'WARM');
+    const coolHex = applyMetamerism(hex, 'COOL');
+    const warmDe = estimateIlluminantShiftDeltaE(hex, 'WARM');
+    const coolDe = estimateIlluminantShiftDeltaE(hex, 'COOL');
+
+    assert.ok(warmDe >= 0.4 && warmDe <= 12.0, `Unexpected WARM shift ΔE00=${warmDe} for ${hex}`);
+    assert.ok(coolDe >= 0.4 && coolDe <= 12.0, `Unexpected COOL shift ΔE00=${coolDe} for ${hex}`);
+    assert.ok(ciede2000Hex(warmHex, coolHex) > 0.8, `WARM (${warmHex}) and COOL (${coolHex}) should diverge noticeably`);
+  }
+});
+
+test('Production TONE_CURVES & compound blend match physical spectrophotometric measurements (CIEDE2000 <= 1.0)', () => {
+  const swatchesPath = path.resolve(frontendDir, '../data/validation/physical_swatches.json');
+  const data = JSON.parse(fs.readFileSync(swatchesPath, 'utf8'));
+  const { TONE_CURVES, getHairPreviewShade, hexToCielab, ciede2000Lab } = hairColorimetry;
 
   const deltaEs = [];
 
   for (const s of data.swatches) {
-    const key = `${s.primary_tone}-${s.uhcr_level}`;
-    const hex = calibrated[key];
-    assert.ok(hex, `Calibrated color for ${s.swatch_id} must exist`);
+    let modelHex;
+    if (s.secondary_tone) {
+      // Compound tone swatch (e.g. 7/43 Red-Gold): use production primary+secondary curve blend
+      modelHex = getHairPreviewShade({
+        level: s.uhcr_level,
+        primaryTone: s.primary_tone,
+        secondaryTone: s.secondary_tone,
+      }).base;
+    } else {
+      const curve = TONE_CURVES[s.primary_tone];
+      assert.ok(curve, `Missing TONE_CURVES entry for ${s.primary_tone}`);
+      const swatchEntry = curve.levels[s.uhcr_level];
+      assert.ok(swatchEntry, `Missing level ${s.uhcr_level} in ${s.primary_tone}`);
+      modelHex = swatchEntry.base;
+    }
 
-    const [r, g, b] = hexToRgb(hex);
-    const [cL, ca, cb] = rgbToCielab(r, g, b);
-
-    // Delta-E76 difference to measured spectrophotometer swatch
+    const [cL, ca, cb] = hexToCielab(modelHex);
     const t = s.cielab;
-    const dE = Math.sqrt((t.l_star - cL) ** 2 + (t.a_star - ca) ** 2 + (t.b_star - cb) ** 2);
-    deltaEs.push(dE);
+    const dE00 = ciede2000Lab(t.l_star, t.a_star, t.b_star, cL, ca, cb);
+    deltaEs.push(dE00);
 
-    // Physical color difference must be under Delta-E 1.0 (indetectable difference)
-    assert.ok(dE <= 1.0, `Swatch ${s.swatch_id} (${s.shade_name}) Delta-E ${dE.toFixed(2)} exceeds 1.0`);
+    assert.ok(
+      dE00 <= 1.0,
+      `Swatch ${s.swatch_id} (${s.shade_name}) CIEDE2000=${dE00.toFixed(3)} exceeds 1.0`
+    );
   }
 
-  const meanDe = deltaEs.reduce((a, b) => a + b, 0) / deltaEs.length;
-  assert.ok(meanDe <= 0.45, `Mean physical Delta-E (${meanDe.toFixed(2)}) must be <= 0.45`);
+  const meanDe00 = deltaEs.reduce((a, b) => a + b, 0) / deltaEs.length;
+  assert.ok(meanDe00 <= 0.35, `Mean physical CIEDE2000 (${meanDe00.toFixed(3)}) exceeds 0.35`);
 });

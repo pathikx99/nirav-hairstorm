@@ -77,6 +77,9 @@ async def test_cross_brand_shade_comparison_engine(
     assert wella_cand["chemical_equivalence"] == "NOT_ESTABLISHED"
     assert wella_cand["level_distance"] == 0.0
     assert wella_cand["tone_distance"] == 0.0
+    assert wella_cand["estimated_delta_e00"] is not None
+    assert wella_cand["predicted_cielab"] is not None
+    assert 35.0 <= wella_cand["predicted_cielab"]["l_star"] <= 65.0
 
     # Verify L'Oréal 7.1 candidate attributes
     assert loreal_cand["manufacturer"] == "L'Oréal Professionnel"
@@ -87,6 +90,7 @@ async def test_cross_brand_shade_comparison_engine(
     assert loreal_cand["chemical_equivalence"] == "NOT_ESTABLISHED"
     assert loreal_cand["level_distance"] == 0.0
     assert loreal_cand["tone_distance"] == 0.0
+    assert loreal_cand["estimated_delta_e00"] is not None
 
     # 6. Verify Ranking Order: Level 7 Ash shades must be ranked before different levels or tones
     top_2_codes = {results[0]["shade_code"], results[1]["shade_code"]}

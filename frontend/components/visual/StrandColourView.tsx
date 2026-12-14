@@ -3,13 +3,15 @@
 import React from "react";
 import { ToneFamily, UniversalLevel } from "../../types/uhcr";
 import { ApplicationTechnique } from "../../types/formulation";
-import { LightingMode } from "../../context/AppContext";
+import { LightingMode, useApp } from "../../context/AppContext";
+import { ClientPhotoTryOn } from "./ClientPhotoTryOn";
 import {
   getDisplayedHairColor,
   computeHairColorimetry,
   getSalonShadeCode,
   getUndertoneColor,
   getHairPreviewShade,
+  estimateIlluminantShiftDeltaE,
   type HairShadeSpec,
 } from "../../services/hairColorimetryService";
 import { HairPhotoSwatch } from "./HairPhotoSwatch";
@@ -70,6 +72,7 @@ export function StrandColourView({
   onLevelChange,
   onShadeChange,
 }: StrandColourViewProps) {
+  const context = useApp();
   const previewShade = getHairPreviewShade(activeSpec);
   const activeColorimetry = computeHairColorimetry(
     activeSpec.level,
@@ -142,13 +145,36 @@ export function StrandColourView({
           </span>
         </div>
 
-        <figure className="space-y-2 text-center">
-          <div
-            role="img"
-            aria-label={`Selected colour ${activeDisplayHex.toUpperCase()}`}
-            className="mx-auto aspect-square w-full max-w-44 rounded-xl border border-white/25"
-            style={{ backgroundColor: activeDisplayHex }}
-          />
+        <figure className="space-y-2.5 text-center">
+          {/* Realistic curved cylindrical hair tress swatch with directional specular luster */}
+          <div className="mx-auto w-full max-w-48 overflow-hidden rounded-2xl border border-white/20 bg-neutral-900 shadow-lg">
+            <div className="relative h-28 w-full">
+              <HairPhotoSwatch
+                className="block h-full w-full object-cover scale-105"
+                shade={lightPhotoShade(previewShade, lightingMode)}
+                greyPercentage={activeSpec.greyPercentage || 0}
+              />
+              {/* Cylindrical hair-bundle shadow & dual specular rim */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    "linear-gradient(90deg, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.08) 28%, rgba(255,255,255,0.14) 50%, rgba(0,0,0,0.12) 74%, rgba(0,0,0,0.48) 100%)",
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-1/3 h-6 opacity-45 mix-blend-screen"
+                style={{
+                  background: `radial-gradient(ellipse at 50% 50%, ${activeDisplayHex} 0%, transparent 72%)`,
+                }}
+              />
+              <span className="absolute bottom-1.5 right-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white/90 border border-white/15">
+                {lightingMode === "WARM" ? "3000K" : lightingMode === "COOL" ? "4000K" : "D65"}
+              </span>
+            </div>
+          </div>
           <figcaption>
             <span className="block text-xs font-black text-white">
               {exposedPigment?.name ?? activeShadeInfo.name}
@@ -157,7 +183,13 @@ export function StrandColourView({
               {exposedPigment ? "Exposed pigment" : activeColorimetry.undertoneSummaryEn}
             </span>
             <span className="mt-0.5 block font-mono text-[10px] text-amber-300/90">
-              {activeDisplayHex.toUpperCase()}
+              {activeDisplayHex.toUpperCase()} • ΔE₀₀ shift{" "}
+              {lightingMode === "WARM"
+                ? estimateIlluminantShiftDeltaE(previewShade.base, "WARM").toFixed(1)
+                : lightingMode === "COOL"
+                  ? estimateIlluminantShiftDeltaE(previewShade.base, "COOL").toFixed(1)
+                  : "0.0"}{" "}
+              vs D65
             </span>
           </figcaption>
         </figure>
@@ -217,9 +249,10 @@ export function StrandColourView({
                     : "border-neutral-800 bg-neutral-950 hover:border-neutral-700"
                 }`}
               >
-                <div
-                  className="w-full h-3.5 rounded-sm border border-white/15 mb-1"
-                  style={{ backgroundColor: lt.hex }}
+                <HairPhotoSwatch
+                  className="w-full h-5 rounded-md border border-white/15 mb-1 object-cover block"
+                  shade={lightPhotoShade(previewShade, lt.mode)}
+                  greyPercentage={activeSpec.greyPercentage || 0}
                 />
                 <span className="text-[9px] font-bold text-neutral-200 block text-center">
                   {lt.label}
@@ -267,6 +300,20 @@ export function StrandColourView({
           </div>
         )}
       </div>
+
+      {context.clientPhoto && (
+        <div className="lg:col-span-12">
+          <ClientPhotoTryOn
+            photoDataUrl={context.clientPhoto}
+            targetHex={previewShade.base}
+            rootHex={technique === "SHADOW_ROOT" || technique === "BALAYAGE" ? previewShade.shadow : previewShade.base}
+            targetLevel={activeSpec.level}
+            greyPercentage={activeSpec.greyPercentage || 0}
+            technique={technique}
+            lightingMode={lightingMode}
+          />
+        </div>
+      )}
     </div>
   );
 }

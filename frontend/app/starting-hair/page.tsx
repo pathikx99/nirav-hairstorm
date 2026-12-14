@@ -74,6 +74,8 @@ export default function StartingHairPage() {
     previous_chemical_services: [],
     has_metallic_salts_or_henna: false,
     has_sodium_hydroxide_relaxer: false,
+    hair_texture: "MEDIUM",
+    has_hard_water: false,
   });
 
   // Safely load saved assessment data from localStorage on client mount
@@ -94,11 +96,13 @@ export default function StartingHairPage() {
 
   const [contraindicationWarningOpen, setContraindicationWarningOpen] = useState(false);
 
+  const normalizedScalp = (history.scalp_condition || "normal").toLowerCase();
+  const hasScalpBlock = ["abraded", "inflamed", "irritated", "broken_skin"].includes(normalizedScalp);
+
   const hasHardContraindication =
     history.has_allergy_history ||
     history.has_sodium_hydroxide_relaxer ||
-    history.scalp_condition === "abraded" ||
-    history.scalp_condition === "inflamed";
+    hasScalpBlock;
 
   const executeProceed = () => {
     const assessment: HairAssessmentInput = {
@@ -178,6 +182,8 @@ export default function StartingHairPage() {
       grey_percentage: currentRegion.grey_percentage,
       existing_artificial_colour: currentRegion.existing_artificial_colour,
       is_bleached: currentRegion.is_bleached,
+      porosity: currentRegion.porosity,
+      condition: currentRegion.condition,
     }));
     setMidLengths((prev) => ({
       ...prev,
@@ -186,6 +192,8 @@ export default function StartingHairPage() {
       grey_percentage: currentRegion.grey_percentage,
       existing_artificial_colour: currentRegion.existing_artificial_colour,
       is_bleached: currentRegion.is_bleached,
+      porosity: currentRegion.porosity,
+      condition: currentRegion.condition,
     }));
     setEnds((prev) => ({
       ...prev,
@@ -194,6 +202,8 @@ export default function StartingHairPage() {
       grey_percentage: currentRegion.grey_percentage,
       existing_artificial_colour: currentRegion.existing_artificial_colour,
       is_bleached: currentRegion.is_bleached,
+      porosity: currentRegion.porosity,
+      condition: currentRegion.condition,
     }));
   };
 
@@ -494,6 +504,80 @@ export default function StartingHairPage() {
                 </button>
               </div>
             </div>
+
+            {/* Porosity & Fiber Condition (Per Zone) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <fieldset className="rounded-2xl border border-neutral-800 bg-neutral-950/70 p-4 space-y-2.5">
+                <legend className="text-xs font-bold text-white flex items-center gap-2">
+                  <span>🧽 Cuticle Porosity (Zone Intake Speed)</span>
+                </legend>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      { value: "LOW", label: "Low", desc: "Glass / Resistant" },
+                      { value: "NORMAL", label: "Normal", desc: "Balanced" },
+                      { value: "HIGH", label: "High", desc: "Porous / Bleached" },
+                      { value: "EXTREME", label: "Extreme", desc: "Rapid grab risk" },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = currentRegion.porosity === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setCurrentRegion({ ...currentRegion, porosity: opt.value })}
+                        className={`rounded-xl px-2.5 py-2 text-left border transition-all cursor-pointer ${
+                          selected
+                            ? "border-amber-400 bg-amber-500/20 text-amber-200 ring-1 ring-amber-400"
+                            : "border-neutral-800 bg-neutral-900 text-neutral-300 hover:bg-neutral-800"
+                        }`}
+                      >
+                        <span className="block text-xs font-black">{opt.label}</span>
+                        <span className="block text-[10px] text-neutral-400">{opt.desc}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <fieldset className="rounded-2xl border border-neutral-800 bg-neutral-950/70 p-4 space-y-2.5">
+                <legend className="text-xs font-bold text-white flex items-center gap-2">
+                  <span>🧬 Fiber Condition &amp; Elasticity</span>
+                </legend>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(
+                    [
+                      { value: "VIRGIN", label: "Virgin", desc: "Untreated" },
+                      { value: "HEALTHY", label: "Healthy", desc: "Normal bounce" },
+                      { value: "MODERATELY_DAMAGED", label: "Moderate", desc: "Dry / Heat stressed" },
+                      { value: "SEVERELY_DAMAGED", label: "Severe", desc: "Blocks bleach lift" },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = currentRegion.condition === opt.value;
+                    const isDanger = opt.value === "SEVERELY_DAMAGED";
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setCurrentRegion({ ...currentRegion, condition: opt.value })}
+                        className={`rounded-xl px-2.5 py-2 text-left border transition-all cursor-pointer ${
+                          selected
+                            ? isDanger
+                              ? "border-rose-400 bg-rose-500/25 text-rose-200 ring-1 ring-rose-400"
+                              : "border-emerald-400 bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400"
+                            : "border-neutral-800 bg-neutral-900 text-neutral-300 hover:bg-neutral-800"
+                        }`}
+                      >
+                        <span className="block text-xs font-black">{opt.label}</span>
+                        <span className="block text-[10px] text-neutral-400">{opt.desc}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            </div>
           </div>
         </div>
 
@@ -527,14 +611,16 @@ export default function StartingHairPage() {
                 <p className="text-xs text-neutral-400 mt-0.5">
                   Henna: {history.has_metallic_salts_or_henna ? "⚠️ Yes" : "✓ None"} •
                   Allergy: {history.has_allergy_history ? "🛑 Yes" : "✓ None"} •
-                  Patch Test: {history.patch_test_completed_48h ? "✓ Verified" : "Pending"}
+                  Scalp: {normalizedScalp === "normal" ? "✓ Healthy" : `⚠️ ${history.scalp_condition}`} •
+                  Caliber: {history.hair_texture || "MEDIUM"}
+                  {history.has_hard_water ? " • 💧 Hard Water" : ""}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
               <span className="text-xs font-bold text-amber-400 hidden sm:inline">
-                {safetyExpanded ? "Collapse Checkpoints ▲" : "Review All 5 Questions ▼"}
+                {safetyExpanded ? "Collapse Checkpoints ▲" : "Review All Checkpoints ▼"}
               </span>
               <span className="text-sm text-neutral-400">
                 {safetyExpanded ? "▲" : "▼"}
@@ -632,8 +718,8 @@ export default function StartingHairPage() {
                 {history.has_sodium_hydroxide_relaxer && (
                   <p>• <strong>Sodium Hydroxide / Lye Relaxer:</strong> Bleaching or oxidative high-lift over lye relaxers can cause severe structural dissolution and chemical breakage.</p>
                 )}
-                {(history.scalp_condition === "abraded" || history.scalp_condition === "inflamed") && (
-                  <p>• <strong>Compromised Scalp Barrier:</strong> Chemical application directly onto abraded or inflamed scalp is strictly prohibited.</p>
+                {hasScalpBlock && (
+                  <p>• <strong>Compromised Scalp Barrier ({history.scalp_condition}):</strong> Chemical application directly onto abraded, irritated, or inflamed scalp is strictly prohibited.</p>
                 )}
                 <p className="text-neutral-400 text-[11px] pt-1">
                   You may proceed to preview colors and non-oxidative alternatives, but chemical mixing will remain strictly blocked.

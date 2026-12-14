@@ -63,30 +63,30 @@ export function VisualGreySelector({ value, hair, onChange }: VisualGreySelector
         type: "info" as const,
         icon: "ℹ️",
         badge: `${value}% White • Low White Coverage`,
-        text: "Under 30% white: Fashion shade covers well with 20 Vol (6%). Natural base is optional.",
+        text: "Under 30% white: Fashion shade covers directly with 20 Vol (6%). Natural base is optional.",
       };
     }
-    if (value <= 50) {
+    if (value < 50) {
       return {
         type: "warning" as const,
         icon: "⚠️",
-        badge: `${value}% White • Blend 25% Base`,
-        text: "30%–50% White: Add 25% Natural Base (/0 or /00) + 75% Fashion shade with 20 Vol (6%) developer to guarantee solid coverage.",
+        badge: `${value}% White • Blend 1/3 (33%) Base`,
+        text: "30%–49% White: Add 1/3 (33%) Natural Base (/0) + 2/3 (67%) Fashion shade. Cap lift developer at 20–30 Vol (6–9%).",
       };
     }
     if (value < 80) {
       return {
         type: "warning" as const,
         icon: "⚠️",
-        badge: `${value}% White • Blend 50% Base (1:1)`,
-        text: "50%–80% White: Blend 50% Natural Base (/0 or /00) + 50% Fashion shade with 20 Vol (6%) developer. Equal parts required to prevent translucent results.",
+        badge: `${value}% White • Blend 1/2 (50%) Base (1:1)`,
+        text: "50%–79% White: Blend 1/2 (50%) Natural Base (/0) + 1/2 (50%) Fashion shade with 20 Vol (6%) developer (1:1) to prevent translucent results.",
       };
     }
     return {
       type: "alert" as const,
       icon: "🛑",
-      badge: `${value}% White • Resistant Canities`,
-      text: "80%–100% White: Double-Pigment Intense Natural Base (/00) + 20 Vol (6%) mandatory. Pre-softening or 1:1 mixing required for 100% solid opacity.",
+      badge: `${value}% White • Resistant Canities (50% /00)`,
+      text: "80%–100% White: Blend 1/2 (50%) Double-Pigment Intense Natural Base (/00) + 1/2 (50%) Fashion shade with 20 Vol (6%) mandatory for solid coverage.",
     };
   };
 

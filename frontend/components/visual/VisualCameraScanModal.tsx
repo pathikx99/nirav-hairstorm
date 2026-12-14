@@ -7,6 +7,7 @@ import {
   segmentHairFromImageData,
   analyzeHairFromImageData,
   ClientHairPhotoAnalysis,
+  HairAnalysisOptions,
 } from "../../services/clientHairPhotoService";
 
 interface VisualCameraScanModalProps {
@@ -34,6 +35,9 @@ export function VisualCameraScanModal({
   const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [analysisResult, setAnalysisResult] = useState<ClientHairPhotoAnalysis | null>(null);
+  const [wbPickMode, setWbPickMode] = useState<boolean>(false);
+  const [wbPoint, setWbPoint] = useState<{ x: number; y: number } | null>(null);
+  const lastImageRef = useRef<HTMLImageElement | null>(null);
 
   // Stop camera stream safely
   const stopCamera = useCallback(() => {
@@ -90,9 +94,10 @@ export function VisualCameraScanModal({
   }, [isOpen, startCamera, stopCamera]);
 
   // Analyze an image (from video capture or file upload)
-  const processImage = (img: HTMLImageElement) => {
+  const processImage = (img: HTMLImageElement, options: HairAnalysisOptions = {}) => {
     setIsAnalyzing(true);
     try {
+      lastImageRef.current = img;
       const canvas = document.createElement("canvas");
       const maxDim = 800;
       let w = img.naturalWidth || img.width;
@@ -118,7 +123,7 @@ export function VisualCameraScanModal({
 
       const imgData = ctx.getImageData(0, 0, w, h);
       const { hairMask, hairBounds } = segmentHairFromImageData(imgData);
-      const analysis = analyzeHairFromImageData(imgData, hairMask, hairBounds);
+      const analysis = analyzeHairFromImageData(imgData, hairMask, hairBounds, options);
 
       setAnalysisResult(analysis);
       context.setClientPhoto(dataUrl, true);
@@ -128,6 +133,35 @@ export function VisualCameraScanModal({
     } finally {
       setIsAnalyzing(false);
     }
+  };
+
+  const handlePhotoClickForWhiteBalance = (e: React.MouseEvent<HTMLImageElement>) => {
+    if (!wbPickMode || !lastImageRef.current) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const img = lastImageRef.current;
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    const maxDim = 800;
+    const scale = Math.min(1, maxDim / Math.max(w, h));
+    const canvasW = Math.round(w * scale);
+    const canvasH = Math.round(h * scale);
+
+    const displayScale = Math.min(rect.width / canvasW, rect.height / canvasH);
+    const drawnW = canvasW * displayScale;
+    const drawnH = canvasH * displayScale;
+    const offsetX = (rect.width - drawnW) / 2;
+    const offsetY = (rect.height - drawnH) / 2;
+
+    const px = Math.round((e.clientX - rect.left - offsetX) / displayScale);
+    const py = Math.round((e.clientY - rect.top - offsetY) / displayScale);
+    if (px < 0 || py < 0 || px >= canvasW || py >= canvasH) return;
+
+    setWbPoint({ x: px, y: py });
+    setWbPickMode(false);
+    processImage(lastImageRef.current, {
+      whiteBalanceCardRoi: { x: px, y: py, radius: 12 },
+      hasReferenceCard: true,
+    });
   };
 
   // Capture snapshot from live video
@@ -254,8 +288,16 @@ export function VisualCameraScanModal({
             <img
               src={capturedPhoto}
               alt="Client Hair Capture"
-              className="absolute inset-0 w-full h-full object-contain bg-black"
+              onClick={handlePhotoClickForWhiteBalance}
+              className={`absolute inset-0 w-full h-full object-contain bg-black ${
+                wbPickMode ? "cursor-crosshair" : ""
+              }`}
             />
+          )}
+          {capturedPhoto && wbPickMode && (
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 rounded-xl bg-amber-500 text-neutral-950 px-3 py-1.5 text-xs font-black shadow-lg">
+              Click any neutral white/grey card or white surface in frame
+            </div>
           )}
 
           {/* Analyzing Spinner */}
@@ -309,20 +351,50 @@ export function VisualCameraScanModal({
         {/* Live Measured Levels Display */}
         {analysisResult && (
           <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between border-b border-neutral-900 pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-900 pb-2">
               <span className="text-xs font-black text-white flex items-center gap-1.5">
                 <span>✨</span> Exact Measured Hair Levels:
               </span>
-              <span className="text-[10px] text-emerald-400 font-mono font-bold">
-                ✓ Pixel Colorimetry Confirmed
-              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setWbPickMode((v) => !v)}
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                    wbPickMode
+                      ? "bg-amber-500 text-neutral-950 border-amber-300"
+                      : "bg-neutral-900 text-sky-300 border-sky-500/40 hover:bg-neutral-800"
+                  }`}
+                >
+                  {wbPickMode ? "Cancel Card Sample" : wbPoint ? "✓ Re-Calibrate White Card" : "🎯 Sample White/Grey Card"}
+                </button>
+                <span
+                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
+                    analysisResult.whiteBalanceStatus === "CALIBRATED"
+                      ? "bg-emerald-500/15 text-emerald-400"
+                      : "bg-amber-500/15 text-amber-300"
+                  }`}
+                >
+                  {analysisResult.whiteBalanceStatus === "CALIBRATED" ? "WB Calibrated" : "Uncalibrated"} ({Math.round(analysisResult.roots.confidence * 100)}%)
+                </span>
+              </div>
             </div>
+
+            {analysisResult.lightingWarning && (
+              <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
+                {analysisResult.lightingWarning}
+              </p>
+            )}
 
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-2">
                 <span className="block text-[9px] text-neutral-400 uppercase font-black">Zone 1 Roots</span>
                 <span className="text-sm font-black text-amber-400">Level {analysisResult.roots.level}</span>
                 <span className="block text-[10px] text-neutral-300 font-bold">{analysisResult.roots.tone}</span>
+                {analysisResult.roots.cielab && (
+                  <span className="block text-[9px] text-neutral-500 font-mono">
+                    L*{analysisResult.roots.cielab[0]} a*{analysisResult.roots.cielab[1]} b*{analysisResult.roots.cielab[2]}
+                  </span>
+                )}
                 {analysisResult.roots.greyPercentage !== undefined && analysisResult.roots.greyPercentage > 0 && (
                   <span className="block text-[9px] text-slate-300 font-mono">
                     {analysisResult.roots.greyPercentage}% Grey
@@ -334,12 +406,22 @@ export function VisualCameraScanModal({
                 <span className="block text-[9px] text-neutral-400 uppercase font-black">Zone 2 Mid</span>
                 <span className="text-sm font-black text-amber-400">Level {analysisResult.midLengths.level}</span>
                 <span className="block text-[10px] text-neutral-300 font-bold">{analysisResult.midLengths.tone}</span>
+                {analysisResult.midLengths.cielab && (
+                  <span className="block text-[9px] text-neutral-500 font-mono">
+                    L*{analysisResult.midLengths.cielab[0]} a*{analysisResult.midLengths.cielab[1]} b*{analysisResult.midLengths.cielab[2]}
+                  </span>
+                )}
               </div>
 
               <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-2">
                 <span className="block text-[9px] text-neutral-400 uppercase font-black">Zone 3 Ends</span>
                 <span className="text-sm font-black text-amber-400">Level {analysisResult.ends.level}</span>
                 <span className="block text-[10px] text-neutral-300 font-bold">{analysisResult.ends.tone}</span>
+                {analysisResult.ends.cielab && (
+                  <span className="block text-[9px] text-neutral-500 font-mono">
+                    L*{analysisResult.ends.cielab[0]} a*{analysisResult.ends.cielab[1]} b*{analysisResult.ends.cielab[2]}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -370,6 +452,8 @@ export function VisualCameraScanModal({
                 onClick={() => {
                   setCapturedPhoto(null);
                   setAnalysisResult(null);
+                  setWbPoint(null);
+                  setWbPickMode(false);
                   startCamera();
                 }}
                 className="py-3 px-4 rounded-2xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 font-bold text-xs"

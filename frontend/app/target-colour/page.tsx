@@ -48,9 +48,7 @@ export default function TargetColourPage() {
   );
   const [processMode, setProcessMode] = useState<ProcessMode>("PREFERRED_MANUFACTURER");
   const [manufacturers, setManufacturers] = useState<Manufacturer[]>([]);
-  const [selectedManufacturerId, setSelectedManufacturerId] = useState<string>(
-    "531e1113-7fe3-4c6e-a106-96d13f3b3e1d"
-  );
+  const [selectedManufacturerId, setSelectedManufacturerId] = useState<string>("");
   const [assessmentData, setAssessmentData] = useState<HairAssessmentInput | null>(null);
 
   // Load client-stored assessment and target preferences safely after hydration
@@ -97,37 +95,58 @@ export default function TargetColourPage() {
       } catch {
         const mock: Manufacturer[] = [
           {
-            id: "e7f4535a-a528-49ea-a8ac-a5c8ec538991",
-            name: "Wella Professionals India",
+            id: "40d83d91-01cd-5c47-b781-d098354bb65b",
+            name: "Wella Professionals",
             slug: "wella-india",
             supported_markets: ["IN"],
             status: "ACTIVE",
           },
           {
-            id: "6d6e2531-4f08-40f2-9309-848e648871b1",
-            name: "L'Oréal Professionnel India",
+            id: "44066682-ed96-551f-8668-2809b68c762b",
+            name: "L'Oréal Professionnel",
             slug: "loreal-india",
             supported_markets: ["IN"],
             status: "ACTIVE",
           },
           {
-            id: "8aecb983-ad8b-4104-9069-3c1a08554c0b",
-            name: "Schwarzkopf Professional India",
+            id: "d0f86d26-b161-5f03-ac91-eaad9093b6cc",
+            name: "Schwarzkopf Professional",
             slug: "schwarzkopf-india",
             supported_markets: ["IN"],
             status: "ACTIVE",
           },
           {
-            id: "69d41060-a79a-4c46-af15-5f8f29b322d0",
-            name: "Alfaparf Milano Professional India",
+            id: "5b866158-87a5-5eb9-9470-ec25b7aae1b7",
+            name: "Alfaparf Milano Professional",
             slug: "alfaparf-milano-india",
             supported_markets: ["IN"],
             status: "ACTIVE",
           },
           {
-            id: "9300688e-8055-459b-b3d3-a474a8bf59f7",
-            name: "Proads Professional India",
+            id: "25596dd3-e075-5b4c-9319-b33e17ec3150",
+            name: "Proads Professional",
             slug: "proads-professional-india",
+            supported_markets: ["IN"],
+            status: "ACTIVE",
+          },
+          {
+            id: "5781bbb7-52f4-54c4-a687-d553e1be9239",
+            name: "Keune Haircosmetics",
+            slug: "keune-india",
+            supported_markets: ["IN"],
+            status: "ACTIVE",
+          },
+          {
+            id: "bb905296-e72d-5a77-93f8-61bae46e5066",
+            name: "Goldwell Professional",
+            slug: "goldwell-india",
+            supported_markets: ["IN"],
+            status: "ACTIVE",
+          },
+          {
+            id: "75a02097-c356-52f9-88a4-731b5e552779",
+            name: "Matrix Professional",
+            slug: "matrix-india",
             supported_markets: ["IN"],
             status: "ACTIVE",
           },

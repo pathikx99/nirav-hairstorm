@@ -124,7 +124,7 @@ class CIELChValues(BaseModel):
     a_star: Decimal = Field(description="CIELAB a* (used to derive C* and h°).")
     b_star: Decimal = Field(description="CIELAB b* (used to derive C* and h°).")
 
-    @computed_field  # type: ignore[misc]
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def chroma_c(self) -> float:
         """Chroma C* = sqrt(a*² + b*²)."""
@@ -132,7 +132,7 @@ class CIELChValues(BaseModel):
         b = float(self.b_star)
         return math.sqrt(a * a + b * b)
 
-    @computed_field  # type: ignore[misc]
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def hue_angle(self) -> float:
         """Hue angle h° in degrees [0, 360)."""
@@ -348,6 +348,14 @@ class PhotoRegionPrediction(BaseModel):
     )
 
 
+def _default_photo_regions() -> dict[str, PhotoRegionPrediction | None]:
+    return {
+        HairRegionEnum.ROOTS.value: None,
+        HairRegionEnum.MID_LENGTHS.value: None,
+        HairRegionEnum.ENDS.value: None,
+    }
+
+
 class PhotoAssessment(BaseModel):
     """
     Complete photo-based hair colour assessment including capture metadata
@@ -360,11 +368,7 @@ class PhotoAssessment(BaseModel):
         description="Photographic capture conditions.",
     )
     regions: dict[str, PhotoRegionPrediction | None] = Field(
-        default_factory=lambda: {
-            HairRegionEnum.ROOTS.value: None,
-            HairRegionEnum.MID_LENGTHS.value: None,
-            HairRegionEnum.ENDS.value: None,
-        },
+        default_factory=_default_photo_regions,
         description=(
             "Per-region predictions keyed by HairRegionEnum values. "
             "Standard keys: 'ROOTS', 'MID_LENGTHS', 'ENDS'."

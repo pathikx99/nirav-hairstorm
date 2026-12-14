@@ -8,9 +8,9 @@ import json
 import requests
 
 API_URL = "http://localhost:8000/api/v1/formulations/evaluate"
-MFG_WELLA = "e7f4535aa52849eaa8aca5c8ec538991"
-MFG_LOREAL = "6d6e25314f0840f29309848e648871b1"
-MFG_SCHWARZKOPF = "8aecb983ad8b410490693c1a08554c0b"
+MFG_WELLA = "40d83d91-01cd-5c47-b781-d098354bb65b"
+MFG_LOREAL = "44066682-ed96-551f-8668-2809b68c762b"
+MFG_SCHWARZKOPF = "d0f86d26-b161-5f03-ac91-eaad9093b6cc"
 
 CASES = [
     {
