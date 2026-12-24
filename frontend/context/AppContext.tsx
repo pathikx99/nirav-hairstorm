@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { readTechnique } from "../services/consultationStorage";
 import { ApplicationTechnique } from "../types/formulation";
 import { ClientHairPhotoAnalysis } from "../services/clientHairPhotoService";
 
@@ -26,6 +27,7 @@ interface AppContextValue {
   setClientPhoto: (photo: string | null, isCustom?: boolean) => void;
   clientHairAnalysis: ClientHairPhotoAnalysis | null;
   setClientHairAnalysis: (analysis: ClientHairPhotoAnalysis | null) => void;
+  clearClientSession: () => void;
   // Sound & Speech
   speak: (hi: string, en: string) => void;
   stopSpeaking: () => void;
@@ -51,34 +53,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [clientHairAnalysis, setClientHairAnalysis] = useState<ClientHairPhotoAnalysis | null>(null);
 
   useEffect(() => {
-    try {
-      const savedMode = localStorage.getItem("nh_app_mode") as AppMode;
-      if (savedMode === "STYLIST" || savedMode === "CHEMIST") setModeState(savedMode);
-      const savedConsult = localStorage.getItem("nh_consultation_mode") as ConsultationMode;
-      if (savedConsult === "PRO") setConsultationModeState("PRO");
-      else setConsultationModeState("PRO");
-      const savedTech = localStorage.getItem("nh_active_technique") as ApplicationTechnique;
-      if (savedTech) setActiveTechniqueState(savedTech);
-      const savedLight = localStorage.getItem("nh_lighting_mode") as LightingMode;
-      if (savedLight) setLightingModeState(savedLight);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const savedMode = localStorage.getItem("nh_app_mode") as AppMode;
+        if (savedMode === "STYLIST" || savedMode === "CHEMIST") setModeState(savedMode);
+        const savedConsult = localStorage.getItem("nh_consultation_mode") as ConsultationMode;
+        if (savedConsult === "PRO") setConsultationModeState("PRO");
+        else setConsultationModeState("PRO");
+        const savedTech = readTechnique(localStorage.getItem("nh_active_technique"));
+        if (savedTech) setActiveTechniqueState(savedTech);
+        const savedLight = localStorage.getItem("nh_lighting_mode") as LightingMode;
+        if (savedLight) setLightingModeState(savedLight);
 
-      // Load saved customer photo
-      const savedPhoto = localStorage.getItem("nh_client_photo");
-      if (savedPhoto) {
-        setClientPhotoState(savedPhoto);
-        setIsCustomClientPhoto(true);
-      } else {
-        setClientPhotoState(null);
-        setIsCustomClientPhoto(false);
-      }
+        // Load saved customer photo only if it is a safe raster data URL
+        const savedPhoto = localStorage.getItem("nh_client_photo");
+        if (savedPhoto && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(savedPhoto)) {
+          setClientPhotoState(savedPhoto);
+          setIsCustomClientPhoto(true);
+        } else {
+          setClientPhotoState(null);
+          setIsCustomClientPhoto(false);
+        }
 
-      const savedAnalysis = localStorage.getItem("nh_client_hair_analysis");
-      if (savedAnalysis) {
-        setClientHairAnalysis(JSON.parse(savedAnalysis));
+        const savedAnalysis = localStorage.getItem("nh_client_hair_analysis");
+        if (savedAnalysis) {
+          const parsedAnalysis = JSON.parse(savedAnalysis);
+          if (parsedAnalysis && typeof parsedAnalysis === "object" && !Array.isArray(parsedAnalysis)) {
+            setClientHairAnalysis(parsedAnalysis);
+          }
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
-    }
+    });
+    return () => { cancelled = true; };
   }, []);
 
   const setMode = (newMode: AppMode) => {
@@ -150,6 +160,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const clearClientSession = () => {
+    setActiveTechniqueState("ALL_OVER");
+    setClientPhotoState(null);
+    setIsCustomClientPhoto(false);
+    setClientHairAnalysis(null);
+    try {
+      for (const key of [
+        "nh_hair_assessment",
+        "nh_target_colour",
+        "nh_client_photo",
+        "nh_is_custom_client_photo",
+        "nh_client_hair_analysis",
+        "nh_active_mfg_id",
+        "nh_manufacturer_id",
+        "nh_target_blend",
+        "nh_process_mode",
+        "nh_active_technique",
+      ]) {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   // Safe no-ops
   const noop = () => {};
 
@@ -171,6 +206,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setClientPhoto,
         clientHairAnalysis,
         setClientHairAnalysis: setClientHairAnalysisHandler,
+        clearClientSession,
         speak: noop,
         stopSpeaking: noop,
         playChime: noop,

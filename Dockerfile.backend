@@ -19,9 +19,14 @@ COPY data /app/data
 COPY database /app/database
 COPY alembic.ini /app/alembic.ini
 
-# Ensure entrypoint script is executable
+# Ensure entrypoint script is executable and run as dedicated non-root user
 COPY backend/entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh && \
+    groupadd --system hairstorm && \
+    useradd --system --gid hairstorm --no-create-home hairstorm && \
+    chown -R hairstorm:hairstorm /app
+
+USER hairstorm
 
 EXPOSE 8000
 

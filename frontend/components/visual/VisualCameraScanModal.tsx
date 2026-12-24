@@ -39,8 +39,11 @@ export function VisualCameraScanModal({
   const [wbPoint, setWbPoint] = useState<{ x: number; y: number } | null>(null);
   const lastImageRef = useRef<HTMLImageElement | null>(null);
 
+  const cameraRequest = useRef(0);
+
   // Stop camera stream safely
   const stopCamera = useCallback(() => {
+    cameraRequest.current++;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -50,6 +53,8 @@ export function VisualCameraScanModal({
 
   // Start live webcam / phone camera
   const startCamera = useCallback(async () => {
+    stopCamera();
+    const request = cameraRequest.current;
     setCameraError(null);
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -65,31 +70,40 @@ export function VisualCameraScanModal({
         audio: false,
       });
 
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play();
+      if (cameraRequest.current !== request) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
       }
+      streamRef.current = stream;
       setCameraActive(true);
     } catch (err: unknown) {
+      if (cameraRequest.current !== request) return;
       const msg = err instanceof Error ? err.message : "Unable to access camera.";
       setCameraError(msg);
       setCameraActive(false);
     }
-  }, []);
+  }, [stopCamera]);
 
   useEffect(() => {
-    if (isOpen) {
-      // Auto-start camera when modal opens
-      startCamera();
-    } else {
+    const video = videoRef.current;
+    if (!cameraActive || !video) return;
+    video.srcObject = streamRef.current;
+    return () => { video.srcObject = null; };
+  }, [cameraActive]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void startCamera();
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
       stopCamera();
       setCapturedPhoto(null);
       setAnalysisResult(null);
       setCameraError(null);
-    }
-    return () => {
-      stopCamera();
     };
   }, [isOpen, startCamera, stopCamera]);
 
@@ -187,6 +201,15 @@ export function VisualCameraScanModal({
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!file.type.startsWith("image/") || file.type === "image/svg+xml") {
+      setCameraError("Unsupported file type. Upload a raster image (JPEG, PNG, or WebP).");
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setCameraError("Photo exceeds the 15 MB upload limit.");
+      return;
+    }
+    setCameraError(null);
 
     stopCamera();
     const reader = new FileReader();
@@ -285,6 +308,7 @@ export function VisualCameraScanModal({
 
           {/* Captured / Uploaded Photo Preview */}
           {capturedPhoto && (
+            /* eslint-disable-next-line @next/next/no-img-element -- dynamic camera/upload data URL preview */
             <img
               src={capturedPhoto}
               alt="Client Hair Capture"
@@ -432,7 +456,7 @@ export function VisualCameraScanModal({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp,image/heic"
             className="hidden"
             onChange={handleFileUpload}
           />

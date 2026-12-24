@@ -200,9 +200,16 @@ export function rgbToUndertone(r: number, g: number, b: number): ToneFamily {
   let hueDeg = (Math.atan2(bStar, aStar) * 180) / Math.PI;
   if (hueDeg < 0) hueDeg += 360;
 
+  // Natural dark/medium brown eumelanin-pheomelanin hair (Levels 2-5) exhibits warm ochre
+  // CM-26dG chroma (C* 12-18) at hue 48°-78° without being true golden blonde.
+  if (lStar < 40 && chroma < 18.5 && hueDeg >= 48 && hueDeg <= 78) {
+    return "NATURAL";
+  }
+
   if (hueDeg < 28) return chroma > 18 && bStar < 8 ? "RED" : "MAHOGANY";
-  if (hueDeg >= 28 && hueDeg < 54) return "COPPER";
+  if (hueDeg >= 28 && (hueDeg < 54 || (hueDeg < 57 && aStar > 16))) return "COPPER";
   if (hueDeg >= 54 && hueDeg < 82) return lStar >= 58 ? "YELLOW" : "GOLD";
+  if (lStar >= 58 && hueDeg >= 82 && hueDeg < 104 && aStar >= -4) return "YELLOW";
   if (hueDeg >= 82 && hueDeg < 165) return "GREEN";
   if (hueDeg >= 165 && hueDeg < 252) return "ASH";
   if (hueDeg >= 252 && hueDeg < 292) return "PEARL";
@@ -348,14 +355,15 @@ export function segmentHairFromImageData(
         inInnerFaceBox && vertGrad > strandGrad * 1.45 && strandGrad < 8;
 
       let isHairCandidate = false;
+      const inCenterCrown = normX > 0.24 && normX < 0.76 && normY < 0.75;
       if (!isSkin && !isPureBg && !likelyBrowOrEye) {
         if (Y < 185 * sensitivity) {
           // Very uniform low-gradient outer blocks are usually solid background or dark shirt
           const outerEdge = normX < 0.14 || normX > 0.86 || normY > 0.72;
           isHairCandidate = !outerEdge || hasStrandTexture;
         } else if (Y >= 185 && Y < 238) {
-          // Blonde or white hair: needs subtle pigment tint or palpable strand ridge contrast
-          if (r > b || Math.abs(r - b) > 7 || (sat < 0.16 && hasStrandTexture)) {
+          // Blonde or white hair: needs subtle pigment tint, strand ridge contrast, or smooth center silhouette
+          if (r > b || Math.abs(r - b) > 7 || (sat < 0.16 && hasStrandTexture) || (inCenterCrown && Y < 226)) {
             isHairCandidate = true;
           }
         }
@@ -528,7 +536,7 @@ export function analyzeHairFromImageData(
       return {
         level: defaultLevel,
         tone: "NATURAL",
-        confidence: isCalibrated ? 0.72 : 0.56,
+        confidence: 0,
         averageLuminance: 60,
         averageRgb: [60, 45, 35],
         cielab: [26, 4, 6],
@@ -600,7 +608,10 @@ export function analyzeHairFromImageData(
   const glareRatio =
     (rootsAcc.glareCount + midAcc.glareCount) /
     Math.max(1, rootsAcc.totalCount + midAcc.totalCount);
-  if (!isCalibrated) {
+  if (totalHairPixels === 0) {
+    lightingWarning =
+      "No hair fibers detected in photo. Hold camera closer to dry hair in natural light or select hair level manually.";
+  } else if (!isCalibrated) {
     lightingWarning =
       "Uncalibrated phone white-balance: undertone accuracy improves when clicking a neutral/white card in frame.";
   } else if (glareRatio > 0.22) {

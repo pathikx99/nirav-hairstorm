@@ -88,7 +88,6 @@ class ShadeMappingEngine:
         max_lvl = min(10, target_level + request.max_level_difference)
 
         shades: list[Any] = []
-        additive_shades: list[Any] = []
 
         if isinstance(session, JsonCatalogueStore):
             for shade in session.shades.values():
@@ -109,8 +108,6 @@ class ShadeMappingEngine:
 
                 mapping = shade.shade_mappings[0]
                 is_additive = mapping.colour_family in ("CORRECTOR", "SPECIAL_MIX")
-                if is_additive:
-                    additive_shades.append(shade)
 
                 if request.require_verified_mapping and mapping.verification_status != VerificationStatusEnum.VERIFIED.value:
                     continue
@@ -168,59 +165,6 @@ class ShadeMappingEngine:
 
             res = await session.execute(stmt)
             shades = list(res.scalars().unique().all())
-
-            # Fetch verified additive tubes (SPECIAL_MIX / CORRECTOR) in same market for custom intermixes
-            add_stmt = (
-                select(ManufacturerShade)
-                .join(ManufacturerProduct, ManufacturerShade.product_id == ManufacturerProduct.id)
-                .join(ProductLine, ManufacturerProduct.product_line_id == ProductLine.id)
-                .join(Manufacturer, ProductLine.manufacturer_id == Manufacturer.id)
-                .join(CatalogueVersion, ManufacturerShade.catalogue_version_id == CatalogueVersion.id)
-                .join(ShadeMapping, ShadeMapping.manufacturer_shade_id == ManufacturerShade.id)
-                .options(
-                    selectinload(ManufacturerShade.shade_mappings),
-                    selectinload(ManufacturerShade.product)
-                    .selectinload(ManufacturerProduct.product_line)
-                    .selectinload(ProductLine.manufacturer),
-                )
-                .where(
-                    ManufacturerShade.market == request.market,
-                    ManufacturerShade.active_status.is_(True),
-                    Manufacturer.status == ManufacturerStatusEnum.ACTIVE.value,
-                    CatalogueVersion.status == CatalogueStatusEnum.PUBLISHED.value,
-                    ShadeMapping.colour_family.in_(["CORRECTOR", "SPECIAL_MIX"]),
-                )
-            )
-            if request.manufacturer_ids:
-                add_stmt = add_stmt.where(Manufacturer.id.in_(request.manufacturer_ids))
-            additive_shades = list((await session.execute(add_stmt)).scalars().unique().all())
-
-        # Index modifiers & natural bases by manufacturer for dual-tube intermix resolution
-        sec_mod_by_mfg: dict[tuple[UUID, str], Any] = {}
-        natural_by_mfg: dict[tuple[UUID, int], Any] = {}
-        booster_by_mfg: dict[tuple[UUID, str], Any] = {}
-
-        for sh in shades:
-            if not sh.shade_mappings or not sh.product or not sh.product.product_line or not sh.product.product_line.manufacturer:
-                continue
-            sm = sh.shade_mappings[0]
-            mfg_uuid = sh.product.product_line.manufacturer.id
-            if sm.uhcr_level == target_level and sm.primary_tone == ToneFamilyEnum.NATURAL.value and sm.secondary_tone is None:
-                mfg_lvl_key = (mfg_uuid, target_level)
-                if mfg_lvl_key not in natural_by_mfg or sh.shade_code in (f"{target_level}/0", f"{target_level}-0", f"{target_level}.0", str(target_level)):
-                    natural_by_mfg[mfg_lvl_key] = sh
-            if sm.uhcr_level == target_level and target_secondary is not None and sm.primary_tone == target_secondary.value and sm.secondary_tone is None:
-                sec_mod_by_mfg.setdefault((mfg_uuid, sm.primary_tone), sh)
-
-        for ash in additive_shades:
-            if not ash.shade_mappings or not ash.product or not ash.product.product_line or not ash.product.product_line.manufacturer:
-                continue
-            am = ash.shade_mappings[0]
-            if ash.shade_code in ("0/00", "0-00", "0.00", "000SSS", "0SP", "Pastelfier"):
-                continue
-            mfg_uuid = ash.product.product_line.manufacturer.id
-            booster_by_mfg.setdefault((mfg_uuid, am.primary_tone), ash)
-            sec_mod_by_mfg.setdefault((mfg_uuid, am.primary_tone), ash)
 
         # ── 2. Evaluate Candidates & Calculate Distances ──────────────────
         candidates: list[CandidateShadeResult] = []
@@ -355,71 +299,6 @@ class ShadeMappingEngine:
             else:
                 accuracy_pct = max(50, min(99, int(round((1.0 - 1.25 * rounded_dist) * 100))))
 
-            # Brand-Specific Substitution Recipe Formulation
-            m_name_lower = manufacturer.name.lower()
-            is_cand_highlift = (
-                mapping.colour_family in ("SPECIAL_BLONDE", "HIGH_LIFT")
-                or any(shade.shade_code.startswith(pre) for pre in ("12/", "11.", "12-", "10-", "11-", "13.", "1000", "1038", "1511", "1517", "2000", "3000", "11N", "11A", "11V", "12B", "UL-"))
-                or (shade.shade_name and any(p in shade.shade_name.lower() for p in ("highlift", "superlift", "platinum", "special blonde", "ultimate blonde", "ultra-lift")))
-            )
-
-            if is_cand_highlift:
-                cand_ratio = "1:2"
-                cand_time = 55 if "alfaparf" in m_name_lower else (45 if any(k in m_name_lower for k in ("keune", "goldwell", "matrix")) else 50)
-                cand_dev = "40 Vol (12%) Highlift Developer"
-            elif "wella" in m_name_lower:
-                cand_ratio = "1:1"
-                cand_time = 35
-                cand_dev = "Welloxon Perfect 20 Vol (6%)"
-            elif "schwarzkopf" in m_name_lower:
-                cand_ratio = "1:1"
-                cand_time = 35
-                cand_dev = "Igora Royal Oil Developer 6% (20 Vol)"
-            elif "proads" in m_name_lower:
-                cand_ratio = "1:1"
-                cand_time = 40
-                cand_dev = "Proads Developer 20 Vol (6%)"
-            elif "keune" in m_name_lower:
-                cand_ratio = "1:1"
-                cand_time = 35
-                cand_dev = "Keune Tinta Cream Developer 20 Vol (6%)"
-            elif "goldwell" in m_name_lower:
-                cand_ratio = "1:1"
-                cand_time = 30
-                cand_dev = "Goldwell System Developer Lotion 20 Vol (6%)"
-            elif "matrix" in m_name_lower:
-                cand_ratio = "1:1"
-                cand_time = 35
-                cand_dev = "Matrix Cream Developer 20 Vol (6%)"
-            elif "alfaparf" in m_name_lower:
-                cand_ratio = "1:1.5"
-                cand_time = 35
-                cand_dev = "Oxid'o 20 Vol (6%) Cream Developer"
-            else:  # l'oréal
-                cand_ratio = "1:1.5"
-                cand_time = 35
-                cand_dev = "Oxydant Crème 20 Vol (6%)"
-
-            if cand_ratio == "1:1":
-                cand_recipe = f"Mix 60g {shade.shade_code} + 60g {cand_dev} (1:1). Process {cand_time} min."
-            elif cand_ratio == "1:1.5":
-                cand_recipe = f"Mix 60g {shade.shade_code} + 90g {cand_dev} (1:1.5). Process {cand_time} min."
-            else:  # 1:2
-                cand_recipe = f"Mix 60g {shade.shade_code} + 120g {cand_dev} (1:2). Process {cand_time} min."
-
-            if target_secondary is not None and cand_secondary is None and cand_primary == target_primary:
-                mod_shade = sec_mod_by_mfg.get((manufacturer.id, target_secondary.value))
-                if mod_shade is not None:
-                    dev_grams = 60 if cand_ratio == "1:1" else (90 if cand_ratio == "1:1.5" else 120)
-                    is_booster = mod_shade.shade_mappings[0].colour_family in ("CORRECTOR", "SPECIAL_MIX")
-                    base_g, mod_g = (50, 10) if is_booster else (45, 15)
-                    cand_recipe = (
-                        f"Mix {base_g}g {shade.shade_code} + {mod_g}g {mod_shade.shade_code} "
-                        f"({target_secondary.value} intermix) + {dev_grams}g {cand_dev} ({cand_ratio}). Process {cand_time} min."
-                    )
-                else:
-                    cand_recipe += f" (For exact tone: Add 15g {target_secondary.value} tone to 45g base)."
-
             candidates.append(
                 CandidateShadeResult(
                     manufacturer=manufacturer.name,
@@ -450,100 +329,10 @@ class ShadeMappingEngine:
                     level_distance=d_l,
                     tone_distance=round(d_t, 4),
                     accuracy_percentage=accuracy_pct,
-                    substitution_recipe=cand_recipe,
-                    recommended_developer=cand_dev,
-                    mixing_ratio=cand_ratio,
-                    processing_time_minutes=cand_time,
                 )
             )
 
-        # Synthesize verified 5:1 Dual-Tube Custom Intermix (Base + Booster) for brands lacking an exact single-tube target tone
-        if target.colour_family not in (ColourFamilyEnum.CORRECTOR, ColourFamilyEnum.SPECIAL_MIX):
-            best_by_mfg: dict[UUID, CandidateShadeResult] = {}
-            for c in candidates:
-                if c.manufacturer_id not in best_by_mfg or c.composite_distance < best_by_mfg[c.manufacturer_id].composite_distance:
-                    best_by_mfg[c.manufacturer_id] = c
-
-            for mfg_id_key, nat_base in natural_by_mfg.items():
-                mfg_uuid, _ = mfg_id_key
-                best_existing = best_by_mfg.get(mfg_uuid)
-                has_exact_single = best_existing is not None and best_existing.level_distance == 0.0 and best_existing.tone_distance <= 0.15
-                booster = booster_by_mfg.get((mfg_uuid, target_primary.value))
-                if not has_exact_single and booster is not None:
-                    pl = nat_base.product.product_line
-                    mfg_obj = pl.manufacturer
-                    m_low = mfg_obj.name.lower()
-                    i_ratio = (
-                        "1:1"
-                        if any(k in m_low for k in ("wella", "schwarzkopf", "proads", "keune", "goldwell", "matrix"))
-                        else "1:1.5"
-                    )
-                    i_dev = (
-                        "Welloxon Perfect 20 Vol (6%)" if "wella" in m_low
-                        else "Igora Royal Oil Developer 6% (20 Vol)" if "schwarzkopf" in m_low
-                        else "Proads Developer 20 Vol (6%)" if "proads" in m_low
-                        else "Keune Tinta Cream Developer 20 Vol (6%)" if "keune" in m_low
-                        else "Goldwell System Developer Lotion 20 Vol (6%)" if "goldwell" in m_low
-                        else "Matrix Cream Developer 20 Vol (6%)" if "matrix" in m_low
-                        else "Oxid'o 20 Vol (6%) Cream Developer" if "alfaparf" in m_low
-                        else "Oxydant Crème 20 Vol (6%)"
-                    )
-                    i_time = 40 if "proads" in m_low else (30 if "goldwell" in m_low else 35)
-                    dev_g = 60 if i_ratio == "1:1" else 90
-                    intermix_lab = estimate_shade_cielab(
-                        level=target_level,
-                        primary_tone=target_primary.value,
-                        secondary_tone=target_secondary.value if target_secondary else None,
-                        tone_intensity="INTENSE",
-                    )
-                    intermix_delta_e = round(
-                        ciede2000(
-                            target_ref_lab[0], target_ref_lab[1], target_ref_lab[2],
-                            intermix_lab[0], intermix_lab[1], intermix_lab[2],
-                        ),
-                        2,
-                    )
-                    candidates.append(
-                        CandidateShadeResult(
-                            manufacturer=mfg_obj.name,
-                            manufacturer_id=mfg_obj.id,
-                            product_line=pl.name,
-                            product_line_id=pl.id,
-                            product_name=nat_base.product.product_name,
-                            product_id=nat_base.product.id,
-                            shade_id=nat_base.id,
-                            shade_code=f"{nat_base.shade_code} + {booster.shade_code} (5:1)",
-                            shade_name=f"Custom Intermix: {nat_base.shade_name} + {booster.shade_name}",
-                            universal_mapping={
-                                "level": target_level,
-                                "primary_tone": target_primary.value,
-                                "secondary_tone": target_secondary.value if target_secondary else None,
-                                "tone_intensity": "INTENSE",
-                                "colour_family": "FASHION",
-                            },
-                            match_classification=MatchClassificationEnum.THEORETICAL_SHADE_MATCH,
-                            measured_delta_e00=None,
-                            estimated_delta_e00=intermix_delta_e,
-                            predicted_cielab={
-                                "l_star": round(intermix_lab[0], 2),
-                                "a_star": round(intermix_lab[1], 2),
-                                "b_star": round(intermix_lab[2], 2),
-                            },
-                            evidence_quality="MANUFACTURER_DOCUMENT",
-                            mapping_status=VerificationStatusEnum.VERIFIED.value,
-                            chemical_equivalence=ChemicalEquivalenceEnum.NOT_ESTABLISHED,
-                            confidence=ConfidenceTierEnum.MEDIUM,
-                            composite_distance=0.04,
-                            level_distance=0.0,
-                            tone_distance=0.05,
-                            accuracy_percentage=96,
-                            substitution_recipe=f"Custom 5:1 Intermix: Mix 50g {nat_base.shade_code} + 10g {booster.shade_code} + {dev_g}g {i_dev} ({i_ratio}). Process {i_time} min.",
-                            recommended_developer=i_dev,
-                            mixing_ratio=i_ratio,
-                            processing_time_minutes=i_time,
-                        )
-                    )
-
+        # Only rank catalogue shades. Blends and developer choices require an assessment.
         # ── 3. Rank Candidates by Composite Distance ─────────────────────
         candidates.sort(
             key=lambda c: (
@@ -554,7 +343,7 @@ class ShadeMappingEngine:
             )
         )
 
-        if request.manufacturer_ids is None and len(candidates) > request.limit:
+        if not request.manufacturer_ids and len(candidates) > request.limit:
             # Ensure best match from each represented manufacturer stays visible in Top N
             selected: list[CandidateShadeResult] = []
             seen_keys: set[tuple[UUID, str]] = set()

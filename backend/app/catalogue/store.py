@@ -613,10 +613,11 @@ class JsonCatalogueStore:
     def list_product_lines(
         self, manufacturer_id: uuid.UUID, market: str | None = None
     ) -> list[ProductLineRecord]:
+        m_up = market.upper() if market else None
         return [
             pl
             for pl in self.product_lines.values()
-            if pl.manufacturer_id == manufacturer_id and (market is None or pl.market == market)
+            if pl.manufacturer_id == manufacturer_id and (m_up is None or pl.market.upper() == m_up)
         ]
 
     def list_manufacturer_products(self, manufacturer_id: uuid.UUID) -> list[ManufacturerProductRecord]:
@@ -671,29 +672,35 @@ class JsonCatalogueStore:
         ]
 
     def get_catalogue_version(self, manufacturer_id: uuid.UUID, market: str) -> CatalogueVersionRecord | None:
+        m_up = market.upper()
         for cv in self.catalogue_versions.values():
-            if cv.manufacturer_id == manufacturer_id and cv.market == market and cv.status == CatalogueStatusEnum.PUBLISHED.value:
+            if cv.manufacturer_id == manufacturer_id and cv.market.upper() == m_up and cv.status == CatalogueStatusEnum.PUBLISHED.value:
                 return cv
         for cv in self.catalogue_versions.values():
-            if cv.manufacturer_id == manufacturer_id and cv.market == market:
+            if cv.manufacturer_id == manufacturer_id and cv.market.upper() == m_up:
                 return cv
         return None
 
     def get_manufacturer_shades(self, manufacturer_id: uuid.UUID, market: str) -> list[ManufacturerShadeRecord]:
+        m_up = market.upper()
         prod_ids = {p.id for p in self.list_manufacturer_products(manufacturer_id)}
         return [
             s
             for s in self.shades.values()
-            if s.product_id in prod_ids and s.market == market and s.active_status
+            if s.product_id in prod_ids
+            and s.market.upper() == m_up
+            and s.active_status
+            and s.verification_status == VerificationStatusEnum.VERIFIED.value
         ]
 
     def get_manufacturer_rules(self, manufacturer_id: uuid.UUID, market: str) -> list[ProductRuleRecord]:
+        m_up = market.upper()
         prod_ids = {p.id for p in self.list_manufacturer_products(manufacturer_id)}
         return [
             r
             for r in self.product_rules
             if r.product_id in prod_ids
-            and r.market == market
+            and r.market.upper() == m_up
             and r.verification_status == VerificationStatusEnum.VERIFIED.value
         ]
 

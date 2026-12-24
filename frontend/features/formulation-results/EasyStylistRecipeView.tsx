@@ -5,7 +5,7 @@ import { FormulationResultResponse, ProductComponentFormula, TargetColourInput }
 import { CandidateShadeMatch } from "../../types/manufacturer";
 import { ToneFamily, UniversalLevel } from "../../types/uhcr";
 import { computeHairColorimetry } from "../../services/hairColorimetryService";
-import { VisualKitchenTimer } from "../../components/visual/VisualKitchenTimer";
+import { VisualKitchenTimer, type BowlTimer } from "../../components/visual/VisualKitchenTimer";
 
 interface EasyStylistRecipeViewProps {
   result: FormulationResultResponse;
@@ -13,7 +13,11 @@ interface EasyStylistRecipeViewProps {
   crossBrandCandidates: CandidateShadeMatch[];
   onSelectCandidate: (candidate: CandidateShadeMatch) => void;
   onSwitchToChemistView?: () => void;
-  onActiveStageChange?: (stageIdx: number) => void;
+  activeStageIdx: number;
+  timers: Record<number, BowlTimer>;
+  onTimerChange: (stage: number, timer: BowlTimer) => void;
+  notices: string[];
+  onActiveStageChange: (stageIdx: number) => void;
 }
 
 const REGION_LABELS: Record<string, string> = {
@@ -23,8 +27,7 @@ const REGION_LABELS: Record<string, string> = {
 };
 
 function formatRegions(regions?: string[]): string {
-  if (!regions || regions.length === 0) return "All Hair";
-  if (regions.length === 3) return "All Hair (Roots to Ends)";
+  if (!regions || regions.length === 0 || regions.length >= 3) return "All Hair";
   return regions.map((r) => REGION_LABELS[r] || r).join(" + ");
 }
 
@@ -119,21 +122,20 @@ export function EasyStylistRecipeView({
   targetData,
   crossBrandCandidates,
   onSelectCandidate,
-  onActiveStageChange,
+  activeStageIdx, timers, onTimerChange, notices, onActiveStageChange,
 }: EasyStylistRecipeViewProps) {
   const [batchSize, setBatchSize] = useState<30 | 60 | 120>(60);
-  const [selectedStageIdx, setSelectedStageIdx] = useState(0);
   const [speaking, setSpeaking] = useState(false);
 
+  if (result.status === "BLOCKED" || !result.stages.length) return null;
   const scaleMultiplier = batchSize / 60;
   const stages = result.stages || [];
-  const safeStageIdx = Math.min(selectedStageIdx, Math.max(0, stages.length - 1));
+  const safeStageIdx = Math.min(activeStageIdx, Math.max(0, stages.length - 1));
   const primaryStage = stages[safeStageIdx];
   const brandName = result.manufacturer_name || "Salon Brand";
 
   const selectBowl = (idx: number) => {
-    setSelectedStageIdx(idx);
-    onActiveStageChange?.(idx);
+    onActiveStageChange(idx);
   };
 
   const getDeveloperCap = (vol: number) => {
@@ -198,7 +200,7 @@ export function EasyStylistRecipeView({
   };
 
   const hasDev = Boolean(primaryStage?.developer);
-  const devVol = primaryStage?.developer?.volume_in_vol || 20;
+  const devVol = primaryStage?.developer?.volume_in_vol ?? 0;
   const devPct = primaryStage?.developer?.concentration_percent;
   const devCap = getDeveloperCap(devVol);
 
@@ -207,7 +209,7 @@ export function EasyStylistRecipeView({
     rawProducts.reduce((sum, p) => sum + (Number(p.weight_grams) || 0), 0) || 60;
 
   const scaledProducts = rawProducts.map((p) => {
-    const baseG = Number(p.weight_grams) || 30;
+    const baseG = Number(p.weight_grams) || 0;
     const scaledG = Math.round(baseG * scaleMultiplier * 10) / 10;
     const sharePct = Math.round((baseG / baseTotalColourGrams) * 100);
     const kind = getIngredientKind(p, rawProducts.length > 1, sharePct);
@@ -226,7 +228,7 @@ export function EasyStylistRecipeView({
   const baseDevGrams = Number(primaryStage?.developer?.weight_grams) || 0;
   const scaledDevGrams = Math.round(baseDevGrams * scaleMultiplier * 10) / 10;
   const totalBowlWeight = Math.round((totalColourGrams + scaledDevGrams) * 10) / 10;
-  const dwellMinutes = primaryStage?.development_time_minutes || 35;
+  const dwellMinutes = primaryStage?.development_time_minutes ?? 0;
   const targetRegionName = formatRegions(primaryStage?.target_regions);
 
   const plainIngredientList = scaledProducts
@@ -250,9 +252,12 @@ export function EasyStylistRecipeView({
       hasDev && scaledDevGrams > 0
         ? ` plus ${scaledDevGrams} grams of ${devCap.shortLabel} Developer cream`
         : "";
-    const textToSpeak = `For ${targetRegionName} using ${brandName}: Put an empty bowl on your scale and zero it. Squeeze ${plainIngredientList}${devPhrase}. Stir smooth, brush onto ${targetRegionName}, and wait ${dwellMinutes} minutes before rinsing.`;
-
-    const utterance = new SpeechSynthesisUtterance(textToSpeak);
+    const ingredients = hasDev
+      ? `For ${targetRegionName} using ${brandName}. ${plainIngredientList}${devPhrase}.`
+      : "";
+    const utterance = new SpeechSynthesisUtterance(
+      [...notices, ingredients, primaryStage.application_instructions].join(" ")
+    );
     utterance.rate = 0.95;
     utterance.onend = () => setSpeaking(false);
     utterance.onerror = () => setSpeaking(false);
@@ -353,15 +358,15 @@ export function EasyStylistRecipeView({
         {/* Plain-English 1-Line Recipe Summary */}
         <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs sm:text-sm text-amber-100 leading-snug">
           <strong className="text-amber-300">{targetRegionName} Bowl ({totalBowlWeight}g):</strong>{" "}
-          Mix <strong className="text-white">{plainIngredientList}</strong>
+          {!hasDev ? primaryStage.application_instructions : <>Mix <strong className="text-white">{plainIngredientList}</strong>
           {hasDev && scaledDevGrams > 0 && (
             <>
               {" "}
               + <strong className="text-white">{scaledDevGrams}g of {devCap.shortLabel} Developer</strong>
             </>
           )}
-          , brush onto <strong>{targetRegionName.toLowerCase()}</strong>, and wait{" "}
-          <strong className="text-emerald-300">{dwellMinutes} minutes</strong>.
+          . Stage timer{" "}
+          <strong className="text-emerald-300">{dwellMinutes} minutes</strong>.</>}
         </div>
       </div>
 
@@ -415,17 +420,27 @@ export function EasyStylistRecipeView({
                         title={`Colour preview for ${p.shade_code}`}
                       />
                       <div className="min-w-0">
-                        <div className="flex items-baseline gap-2">
+                        <div className="flex flex-wrap items-baseline gap-2">
                           <span className="text-lg font-mono font-black text-white">
                             #{p.shade_code}
                           </span>
                           <span className="text-xs font-bold text-neutral-200 truncate">
                             {p.shade_name || p.product_name}
                           </span>
+                          {(p.shade_name?.includes("Closest Shade") || p.notes?.toLowerCase().includes("closest shade")) && (
+                            <span className="rounded-md bg-amber-500/20 border border-amber-400/40 px-1.5 py-0.5 text-[10px] font-black text-amber-300">
+                              ≈ Closest Shade
+                            </span>
+                          )}
                         </div>
                         <span className="text-[11px] text-neutral-400 block">
                           {p.kind.noun} • {p.kind.hint}
                         </span>
+                        {p.notes && (
+                          <span className="text-[11px] text-amber-300/90 block mt-0.5">
+                            {p.notes}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -446,7 +461,7 @@ export function EasyStylistRecipeView({
                       Ingredient 2
                     </span>
                     <span className="text-[11px] font-mono font-bold text-blue-300">
-                      Ratio {primaryStage?.mixing_ratio_text || "1:1"}
+                      Ratio {primaryStage?.mixing_ratio_text}
                     </span>
                   </div>
 
@@ -480,7 +495,7 @@ export function EasyStylistRecipeView({
           <div className="rounded-xl bg-neutral-950 px-3.5 py-2 border border-neutral-800 text-[11px] text-neutral-300 flex items-center gap-2">
             <span>⚖️</span>
             <span>
-              Put empty bowl on scale → press <strong>Zero (0.0g)</strong> → squeeze <strong>colour tube</strong> first → pour <strong>developer</strong> → stir smooth.
+              {hasDev ? <>Put empty bowl on scale → press <strong>Zero (0.0g)</strong> → squeeze <strong>colour tube</strong> first → pour <strong>developer</strong> → stir smooth.</> : "No developer required. Follow the stage instructions."}
             </span>
           </div>
         </div>
@@ -506,12 +521,16 @@ export function EasyStylistRecipeView({
               🖌️ Where to apply: {targetRegionName}
             </span>
             <p className="text-neutral-300">
-              {primaryStage?.application_instructions ||
-                "Brush evenly onto hair sections. Rinse well with warm water when timer finishes."}
+              {primaryStage.application_instructions}
             </p>
           </div>
 
-          <VisualKitchenTimer initialMinutes={dwellMinutes} />
+          <VisualKitchenTimer
+            key={primaryStage.stage_number}
+            initialMinutes={dwellMinutes}
+            timer={timers[primaryStage.stage_number]}
+            onTimerChange={timer => onTimerChange(primaryStage.stage_number, timer)}
+          />
         </div>
       </div>
 
@@ -560,7 +579,7 @@ export function EasyStylistRecipeView({
                       {c.shade_name}
                     </span>
                     <p className="text-[11px] text-neutral-400 mt-1.5">
-                      {c.substitution_recipe || `Mix 60g of Colour #${c.shade_code} + 60g of 20 Vol Developer`}
+                      Recalculate for this client before mixing.
                     </p>
                   </div>
 

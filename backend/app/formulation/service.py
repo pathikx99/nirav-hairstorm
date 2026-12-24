@@ -75,7 +75,12 @@ class FormulationService:
             if isinstance(db, JsonCatalogueStore):
                 if mfg_id is not None:
                     mfg = db.get_manufacturer(mfg_id)
-                if mfg is None:
+                    if mfg is None:
+                        raise HTTPException(
+                            status_code=404,
+                            detail=f"Manufacturer '{mfg_id}' not found.",
+                        )
+                else:
                     mfg = next(
                         (
                             m
@@ -87,8 +92,12 @@ class FormulationService:
             else:
                 if mfg_id is not None:
                     mfg = await db.get(Manufacturer, mfg_id)
-
-                if mfg is None:
+                    if mfg is None:
+                        raise HTTPException(
+                            status_code=404,
+                            detail=f"Manufacturer '{mfg_id}' not found.",
+                        )
+                else:
                     stmt = select(Manufacturer).where(
                         Manufacturer.status == ManufacturerStatusEnum.ACTIVE
                     )
@@ -106,7 +115,7 @@ class FormulationService:
                 target=target,
                 manufacturer=mfg,
                 market=request.market,
-                technique=str(request.technique) if request.technique else None,
+                technique=request.technique.value if request.technique else None,
                 db=db,
             )
 
@@ -114,20 +123,21 @@ class FormulationService:
         # Mode 2: Cross-Brand Comparison
         # -------------------------------------------------------------------
         elif request.mode == ProcessModeEnum.CROSS_BRAND_COMPARISON:
+            unique_mfg_ids = list(dict.fromkeys(request.manufacturer_ids))
             manufacturers: list[Any]
             if isinstance(db, JsonCatalogueStore):
                 manufacturers = [
                     m
                     for m in db.manufacturers.values()
                     if m.status == ManufacturerStatusEnum.ACTIVE.value
-                    and (not request.manufacturer_ids or m.id in request.manufacturer_ids)
+                    and (not unique_mfg_ids or m.id in unique_mfg_ids)
                 ]
             else:
                 mfg_stmt = select(Manufacturer).where(
                     Manufacturer.status == ManufacturerStatusEnum.ACTIVE
                 )
-                if request.manufacturer_ids:
-                    mfg_stmt = mfg_stmt.where(Manufacturer.id.in_(request.manufacturer_ids))
+                if unique_mfg_ids:
+                    mfg_stmt = mfg_stmt.where(Manufacturer.id.in_(unique_mfg_ids))
 
                 mfg_res = await db.execute(mfg_stmt)
                 manufacturers = list(mfg_res.scalars().all())
@@ -146,7 +156,7 @@ class FormulationService:
                     target=target,
                     manufacturer=m,
                     market=request.market,
-                    technique=str(request.technique) if request.technique else None,
+                    technique=request.technique.value if request.technique else None,
                     db=db,
                 )
                 evaluated_results.append(eval_res)
@@ -163,7 +173,7 @@ class FormulationService:
             }
 
             def _rank_key(res: FormulationResultResponse) -> tuple[int, int, float, int]:
-                de = res.predicted_result.predicted_delta_e00
+                de = res.predicted_result.predicted_delta_e00 if res.predicted_result else None
                 return (
                     status_rank.get(res.status, 9),
                     0 if res.stages else 1,
@@ -198,7 +208,9 @@ class FormulationService:
                         stages_count=len(r.stages),
                         primary_shades=list(dict.fromkeys(shades_used)),
                         developer_volumes=devs_used,
-                        predicted_delta_e00=r.predicted_result.predicted_delta_e00,
+                        predicted_delta_e00=(
+                            r.predicted_result.predicted_delta_e00 if r.predicted_result else None
+                        ),
                         warnings_count=len(r.warnings),
                     )
                 )
@@ -325,7 +337,7 @@ class FormulationService:
         lines_res = await db.execute(lines_stmt)
         product_lines = list(lines_res.scalars().all())
 
-        # 3. Fetch shades with mappings
+        # 3. Fetch verified shades belonging to the active catalogue version
         shades_stmt = (
             select(ManufacturerShade)
             .join(ManufacturerProduct)
@@ -334,6 +346,8 @@ class FormulationService:
                 ProductLine.manufacturer_id == manufacturer.id,
                 ManufacturerShade.market == market,
                 ManufacturerShade.active_status.is_(True),
+                ManufacturerShade.verification_status == VerificationStatusEnum.VERIFIED.value,
+                ManufacturerShade.catalogue_version_id == catalogue_version.id,
             )
             .options(selectinload(ManufacturerShade.shade_mappings))
         )

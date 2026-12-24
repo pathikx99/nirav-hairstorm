@@ -5,13 +5,15 @@ import { CandidateShadeMatch } from "../../types/manufacturer";
 
 interface CrossBrandCompareTableProps {
   candidates: CandidateShadeMatch[];
-  selectedShadeCode?: string | null;
+  selectedManufacturerId?: string | null;
+  activeProductIds?: string[];
   onSelectCandidate?: (candidate: CandidateShadeMatch) => void;
 }
 
 export function CrossBrandCompareTable({
   candidates,
-  selectedShadeCode,
+  selectedManufacturerId,
+  activeProductIds,
   onSelectCandidate,
 }: CrossBrandCompareTableProps) {
   if (!candidates || candidates.length === 0) {
@@ -91,21 +93,21 @@ export function CrossBrandCompareTable({
   };
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900/90 shadow-2xl space-y-4">
+    <div className="w-full max-w-full min-w-0 overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900/90 shadow-2xl space-y-4">
       {/* Header */}
-      <div className="border-b border-neutral-800 bg-neutral-950/80 px-6 py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+      <div className="border-b border-neutral-800 bg-neutral-950/80 px-4 sm:px-6 py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
         <div>
           <div className="flex items-center gap-2">
             <span className="text-base">🔄</span>
             <h3 className="text-base font-black text-white tracking-tight">
-              Top 10 Cross-Brand Matches & Substitution Mixtures
+              Top 10 Cross-Brand Shade Matches
             </h3>
             <span className="rounded-full bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-400">
               {top10.length} Available
             </span>
           </div>
           <p className="text-xs text-neutral-400 mt-0.5">
-            Ranked by multi-dimensional UHCR distance (<span className="font-mono text-neutral-300">D</span>). If out of stock, tap &quot;Use Formula&quot; to switch brands instantly.
+            Choose Use Formula to recalculate the recipe for this client with the selected brand.
           </p>
         </div>
 
@@ -118,10 +120,10 @@ export function CrossBrandCompareTable({
       <div
         tabIndex={0}
         role="region"
-        aria-label="Top 10 Cross-Brand Matches & Substitution Mixtures"
+        aria-label="Top 10 Cross-Brand Shade Matches"
         className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded-b-3xl"
       >
-        <table className="w-full text-left text-xs text-neutral-300">
+        <table className="w-full min-w-[640px] text-left text-xs text-neutral-300">
           <thead className="border-b border-neutral-800 bg-neutral-950 text-[11px] uppercase tracking-wider text-neutral-400 font-mono">
             <tr>
               <th scope="col" className="px-4 py-3"># Rank</th>
@@ -129,7 +131,6 @@ export function CrossBrandCompareTable({
               <th scope="col" className="px-4 py-3">Shade Code</th>
               <th scope="col" className="px-4 py-3">Shade Name</th>
               <th scope="col" className="px-4 py-3">Accuracy Level</th>
-              <th scope="col" className="px-4 py-3">Mixing & Substitution Recipe</th>
               <th scope="col" className="px-4 py-3 text-right">Action</th>
             </tr>
           </thead>
@@ -138,10 +139,9 @@ export function CrossBrandCompareTable({
               const brand = getBrandBadge(c.manufacturer);
               const accuracy = c.accuracy_percentage ?? Math.max(50, Math.min(100, Math.round((1.0 - 1.25 * c.composite_distance) * 100)));
               const accStyle = getAccuracyStyle(accuracy);
-              const isSelected = selectedShadeCode === c.shade_code;
-
-              const fallbackRecipe = `Mix 60g ${c.shade_code} with ${c.recommended_developer || "20 Vol Developer"} (${c.mixing_ratio || "1:1"} ratio) for ${c.processing_time_minutes || 35} min.`;
-              const recipeText = c.substitution_recipe || fallbackRecipe;
+              const isSelected =
+                selectedManufacturerId === c.manufacturer_id &&
+                (!activeProductIds || activeProductIds.length === 0 || (Boolean(c.product_id) && activeProductIds.includes(c.product_id!)));
 
               return (
                 <tr
@@ -200,13 +200,6 @@ export function CrossBrandCompareTable({
                         </span>
                       )}
                     </span>
-                  </td>
-
-                  {/* Substitution Recipe */}
-                  <td className="px-4 py-3.5 max-w-[280px]">
-                    <p className="text-[11px] text-neutral-300 font-medium leading-relaxed bg-black/40 rounded-xl p-2 border border-neutral-800">
-                      {recipeText}
-                    </p>
                   </td>
 
                   {/* Action */}

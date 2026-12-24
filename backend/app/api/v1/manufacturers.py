@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.catalogue.store import JsonCatalogueStore, ManufacturerRecord
 from backend.app.database.session import get_db
 from backend.app.manufacturers.schemas import (
-    ManufacturerCreate,
     ManufacturerProductRead,
     ManufacturerRead,
     ProductLineRead,
@@ -70,29 +69,6 @@ async def get_manufacturer(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Manufacturer '{manufacturer_id}' not found.",
         )
-    return m
-
-
-@router.post("", response_model=ManufacturerRead, status_code=status.HTTP_201_CREATED)
-async def create_manufacturer(
-    payload: ManufacturerCreate,
-    db: JsonCatalogueStore | AsyncSession = Depends(get_db),
-) -> Any:
-    """Create a new manufacturer."""
-    if isinstance(db, JsonCatalogueStore):
-        return db.add_manufacturer(payload)
-
-    m = Manufacturer(
-        name=payload.name,
-        slug=payload.slug,
-        country_of_origin=payload.country_of_origin,
-        supported_markets=payload.supported_markets,
-        website=payload.website,
-        status=payload.status.value,
-    )
-    db.add(m)
-    await db.commit()
-    await db.refresh(m)
     return m
 
 

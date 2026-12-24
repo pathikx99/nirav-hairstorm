@@ -7,10 +7,10 @@ theoretical matching, and physical colour comparison.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from backend.app.shade_mapping.enums import (
     ChemicalEquivalenceEnum,
@@ -49,18 +49,31 @@ class TargetColourInput(BaseModel):
         description="Optional measured CIELAB colour coordinate of target swatch",
     )
 
+    @model_validator(mode="after")
+    def _validate_unknown_tone_invariants(self) -> TargetColourInput:
+        if self.primary_tone == ToneFamilyEnum.UNKNOWN and (
+            self.tone_intensity != ToneIntensityEnum.UNKNOWN
+            or self.secondary_tone is not None
+        ):
+            raise ValueError(
+                "Tone intensity must be UNKNOWN and secondary_tone must be None when primary_tone is UNKNOWN."
+            )
+        return self
+
 
 class CrossBrandCompareRequest(BaseModel):
     """Request payload for finding cross-brand candidate shades."""
 
-    market: str = Field(default="IN", description="Market code (e.g. IN)")
+    market: str = Field(default="IN", min_length=2, max_length=16, description="Market code (e.g. IN)")
     target: TargetColourInput = Field(..., description="Desired universal target colour")
     manufacturer_ids: list[UUID] | None = Field(
         default=None,
+        max_length=32,
         description="Optional subset of manufacturer UUIDs to search within",
     )
-    product_categories: list[str] | None = Field(
+    product_categories: list[Annotated[str, Field(max_length=64)]] | None = Field(
         default=["PERMANENT_COLOUR"],
+        max_length=20,
         description="List of product service categories (e.g. PERMANENT_COLOUR, DEMI_PERMANENT_COLOUR)",
     )
     require_verified_mapping: bool = Field(
@@ -111,22 +124,6 @@ class CandidateShadeResult(BaseModel):
         ge=0,
         le=100,
         description="Calibrated match accuracy percentage (0-100%)",
-    )
-    substitution_recipe: str | None = Field(
-        default=None,
-        description="Ready-to-use mixing instruction for using this candidate as a brand substitution",
-    )
-    recommended_developer: str | None = Field(
-        default=None,
-        description="Recommended developer volume and name for this brand shade",
-    )
-    mixing_ratio: str | None = Field(
-        default="1:1",
-        description="Standard mixing ratio for this candidate product",
-    )
-    processing_time_minutes: int | None = Field(
-        default=35,
-        description="Standard processing time in minutes",
     )
 
 

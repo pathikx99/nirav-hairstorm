@@ -1,11 +1,23 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
 import { ToneFamily, ToneIntensity, UniversalLevel } from "../../types/uhcr";
-import { HairPhotoSwatch } from "./HairPhotoSwatch";
 import { useApp } from "../../context/AppContext";
 import { lightPhotoShade } from "../../services/hairPhotoPreview";
 import { getHairPreviewShade } from "../../services/hairColorimetryService";
+import {
+  applyBlendRatioPreset,
+  computeWheelBlendVector,
+  getSelectionSectorId,
+  makeBlendSelectionId,
+  setWheelBlendSlotLevel,
+  setWheelBlendSlotPercentage,
+  summarizeWheelBlend,
+  toBlendShadeSpecs,
+  toggleWheelBlendSelection,
+  type WheelBlendSelection,
+  type WheelBlendSummary,
+} from "../../services/wheelBlendService";
 
 export interface ColourWheelSector {
   id: string;
@@ -442,8 +454,55 @@ interface HairColourWheelProps {
     secondaryTone: ToneFamily | null,
     intensity: ToneIntensity
   ) => void;
+  blendSelections?: WheelBlendSelection[];
+  onBlendChange?: (
+    selections: WheelBlendSelection[],
+    summary: WheelBlendSummary
+  ) => void;
   className?: string;
 }
+
+function findSectorForSelection(
+  tone: ToneFamily,
+  secondaryTone?: ToneFamily | null
+): ColourWheelSector | null {
+  if (tone === "NATURAL" && !secondaryTone) return null;
+  return (
+    WHEEL_SECTORS.find(
+      (s) =>
+        s.tone === tone &&
+        (secondaryTone ? s.secondaryTone === secondaryTone : true)
+    ) ||
+    WHEEL_SECTORS.find((s) => s.tone === tone) ||
+    WHEEL_SECTORS[0]
+  );
+}
+
+function getSlotBrandCodes(slot: WheelBlendSelection) {
+  const sec = findSectorForSelection(slot.tone, slot.secondaryTone);
+  if (!sec) {
+    return {
+      name: "Natural Base",
+      icc: `${slot.level}.0`,
+      wella: `${slot.level}/0`,
+      loreal: `${slot.level}.0`,
+      schwarzkopf: `${slot.level}-0`,
+      matrix: `${slot.level}N`,
+    };
+  }
+  return {
+    name: sec.nameEn.split(" / ")[0],
+    icc: `${slot.level}.${sec.iccCode}`,
+    wella: `${slot.level}/${sec.wellaCode}`,
+    loreal: `${slot.level}.${sec.lorealCode}`,
+    schwarzkopf: `${slot.level}-${sec.schwarzkopfCode}`,
+    matrix: `${slot.level}${sec.matrixCode}`,
+  };
+}
+
+const SECTOR_ANGLE_LOOKUP: Record<string, number> = Object.fromEntries(
+  WHEEL_SECTORS.map((s) => [s.id, s.angleDeg])
+);
 
 export function HairColourWheel({
   selectedLevel,
@@ -451,12 +510,47 @@ export function HairColourWheel({
   selectedSecondaryTone,
   intensity = "STANDARD",
   onSelect,
+  blendSelections,
+  onBlendChange,
   className = "",
 }: HairColourWheelProps) {
-  const level = selectedLevel;
   const { lightingMode } = useApp();
+  const [mixModeEnabled, setMixModeEnabled] = useState(false);
+  const [focusedSlotIdx, setFocusedSlotIdx] = useState(0);
+  const [wheelLevel, setWheelLevel] = useState<UniversalLevel>(selectedLevel);
 
-  // Active sector match based on primary and secondary tone
+  const singleFallbackSelection = useMemo<WheelBlendSelection>(() => {
+    const matchedSector = findSectorForSelection(
+      selectedPrimaryTone,
+      selectedSecondaryTone
+    );
+    const secId = matchedSector ? matchedSector.id : "sector-natural";
+    return {
+      id: makeBlendSelectionId(secId, selectedLevel),
+      sectorId: secId,
+      level: selectedLevel,
+      tone: matchedSector ? matchedSector.tone : "NATURAL",
+      secondaryTone: matchedSector ? matchedSector.secondaryTone : null,
+      percentage: 100,
+    };
+  }, [selectedLevel, selectedPrimaryTone, selectedSecondaryTone]);
+
+  const [internalBlend, setInternalBlend] = useState<WheelBlendSelection[]>([
+    singleFallbackSelection,
+  ]);
+
+  const activeBlend = useMemo(() => {
+    if (blendSelections && blendSelections.length > 0) return blendSelections;
+    if (mixModeEnabled || internalBlend.length >= 2) return internalBlend;
+    return [singleFallbackSelection];
+  }, [blendSelections, mixModeEnabled, internalBlend, singleFallbackSelection]);
+
+  const isMultiBlend = activeBlend.length >= 2;
+  const isMixMode = mixModeEnabled || isMultiBlend;
+  const safeFocusedIdx = Math.min(focusedSlotIdx, activeBlend.length - 1);
+  const level = isMixMode ? wheelLevel : selectedLevel;
+
+  // Active sector match based on primary and secondary tone (or dominant/resultant in mix)
   const activeSector =
     WHEEL_SECTORS.find(
       (s) =>
@@ -466,14 +560,30 @@ export function HairColourWheel({
     WHEEL_SECTORS.find((s) => s.tone === selectedPrimaryTone) ||
     WHEEL_SECTORS[0];
 
-  const isNaturalBase = selectedPrimaryTone === "NATURAL" && !selectedSecondaryTone;
+  const isNaturalBase =
+    !isMultiBlend &&
+    getSelectionSectorId(activeBlend[0] ?? singleFallbackSelection) === "sector-natural";
 
-  const shade = lightPhotoShade(getHairPreviewShade({
-    level,
-    primaryTone: selectedPrimaryTone,
-    secondaryTone: selectedSecondaryTone,
-    intensity,
-  }), lightingMode);
+  const blendSummary = useMemo(
+    () => summarizeWheelBlend(activeBlend, intensity, 60),
+    [activeBlend, intensity]
+  );
+
+  const shade = lightPhotoShade(
+    getHairPreviewShade({
+      level: isMultiBlend ? blendSummary.level : level,
+      primaryTone: isMultiBlend ? blendSummary.primaryTone : selectedPrimaryTone,
+      secondaryTone: isMultiBlend
+        ? blendSummary.secondaryTone
+        : selectedSecondaryTone,
+      intensity,
+      blendShades: isMultiBlend
+        ? toBlendShadeSpecs(activeBlend, intensity)
+        : undefined,
+    }),
+    lightingMode
+  );
+
   const paletteColor = (primaryTone: ToneFamily, secondaryTone?: ToneFamily | null) =>
     lightPhotoShade(getHairPreviewShade({ level, primaryTone, secondaryTone, intensity }), lightingMode).base;
 
@@ -485,21 +595,200 @@ export function HairColourWheel({
   const numSectors = WHEEL_SECTORS.length;
   const sectorAngle = 360 / numSectors; // 30°
 
+  const commitBlend = (nextList: WheelBlendSelection[], nextFocusIdx?: number) => {
+    setInternalBlend(nextList);
+    if (typeof nextFocusIdx === "number") {
+      setFocusedSlotIdx(Math.max(0, Math.min(nextList.length - 1, nextFocusIdx)));
+    } else if (safeFocusedIdx >= nextList.length) {
+      setFocusedSlotIdx(Math.max(0, nextList.length - 1));
+    }
+    const summary = summarizeWheelBlend(nextList, intensity, 60);
+    if (onBlendChange) {
+      onBlendChange(nextList, summary);
+    } else {
+      onSelect(
+        summary.level,
+        summary.primaryTone,
+        summary.secondaryTone,
+        summary.intensity
+      );
+    }
+  };
+
+  const handleToggleMixMode = (enableMix: boolean) => {
+    setMixModeEnabled(enableMix);
+    if (enableMix) {
+      setWheelLevel(selectedLevel);
+      if (activeBlend.length === 1) {
+        setInternalBlend([singleFallbackSelection]);
+        setFocusedSlotIdx(0);
+      }
+      return;
+    }
+    // Returning to single-shade mode preserves the highest-percentage (or focused) shade
+    const dominant = [...activeBlend].sort((a, b) => b.percentage - a.percentage)[0] ?? singleFallbackSelection;
+    const collapsed: WheelBlendSelection[] = [{ ...dominant, percentage: 100 }];
+    setInternalBlend(collapsed);
+    setFocusedSlotIdx(0);
+    setWheelLevel(dominant.level);
+    const summary = summarizeWheelBlend(collapsed, intensity, 60);
+    if (onBlendChange) {
+      onBlendChange(collapsed, summary);
+    } else {
+      onSelect(
+        dominant.level,
+        dominant.tone,
+        dominant.secondaryTone,
+        "STANDARD"
+      );
+    }
+  };
+
   const handleSelectSector = (sector: ColourWheelSector) => {
-    onSelect(level, sector.tone, sector.secondaryTone, "STANDARD");
+    if (!isMixMode) {
+      const single: WheelBlendSelection[] = [
+        {
+          id: makeBlendSelectionId(sector.id, selectedLevel),
+          sectorId: sector.id,
+          level: selectedLevel,
+          tone: sector.tone,
+          secondaryTone: sector.secondaryTone,
+          percentage: 100,
+        },
+      ];
+      setInternalBlend(single);
+      setFocusedSlotIdx(0);
+      if (onBlendChange) {
+        onBlendChange(single, summarizeWheelBlend(single, intensity, 60));
+      } else {
+        onSelect(selectedLevel, sector.tone, sector.secondaryTone, "STANDARD");
+      }
+      return;
+    }
+
+    const candidateId = makeBlendSelectionId(sector.id, wheelLevel);
+    const next = toggleWheelBlendSelection(
+      activeBlend,
+      {
+        id: candidateId,
+        sectorId: sector.id,
+        level: wheelLevel,
+        tone: sector.tone,
+        secondaryTone: sector.secondaryTone,
+      },
+      3
+    );
+    const addedIdx = next.findIndex((item) => item.id === candidateId);
+    commitBlend(next, addedIdx >= 0 ? addedIdx : 0);
   };
 
   const handleSelectNatural = () => {
-    onSelect(level, "NATURAL", null, "STANDARD");
+    if (!isMixMode) {
+      const single: WheelBlendSelection[] = [
+        {
+          id: makeBlendSelectionId("sector-natural", selectedLevel),
+          sectorId: "sector-natural",
+          level: selectedLevel,
+          tone: "NATURAL",
+          secondaryTone: null,
+          percentage: 100,
+        },
+      ];
+      setInternalBlend(single);
+      setFocusedSlotIdx(0);
+      if (onBlendChange) {
+        onBlendChange(single, summarizeWheelBlend(single, intensity, 60));
+      } else {
+        onSelect(selectedLevel, "NATURAL", null, "STANDARD");
+      }
+      return;
+    }
+
+    const candidateId = makeBlendSelectionId("sector-natural", wheelLevel);
+    const next = toggleWheelBlendSelection(
+      activeBlend,
+      {
+        id: candidateId,
+        sectorId: "sector-natural",
+        level: wheelLevel,
+        tone: "NATURAL",
+        secondaryTone: null,
+      },
+      3
+    );
+    const addedIdx = next.findIndex((item) => item.id === candidateId);
+    commitBlend(next, addedIdx >= 0 ? addedIdx : 0);
   };
 
   const handleLevelChange = (newLvl: UniversalLevel) => {
-    onSelect(
-      newLvl,
-      isNaturalBase ? "NATURAL" : activeSector.tone,
-      isNaturalBase ? null : activeSector.secondaryTone,
-      "STANDARD"
+    setWheelLevel(newLvl);
+    if (isMixMode) {
+      // In Mix mode, moving the master Depth bar sets the depth for picking the next slice,
+      // while leaving existing slots at their own independent levels.
+      if (activeBlend.length === 1) {
+        const next = setWheelBlendSlotLevel(activeBlend, 0, newLvl);
+        commitBlend(next, 0);
+      }
+      return;
+    }
+
+    const single: WheelBlendSelection[] = [
+      {
+        ...singleFallbackSelection,
+        id: makeBlendSelectionId(getSelectionSectorId(singleFallbackSelection), newLvl),
+        level: newLvl,
+        percentage: 100,
+      },
+    ];
+    setInternalBlend(single);
+    if (onBlendChange) {
+      onBlendChange(single, summarizeWheelBlend(single, intensity, 60));
+    } else {
+      onSelect(
+        newLvl,
+        isNaturalBase ? "NATURAL" : activeSector.tone,
+        isNaturalBase ? null : activeSector.secondaryTone,
+        "STANDARD"
+      );
+    }
+  };
+
+  const handleSlotLevelChange = (idx: number, newLvl: UniversalLevel) => {
+    const next = setWheelBlendSlotLevel(activeBlend, idx, newLvl);
+    commitBlend(next, idx);
+  };
+
+  const handleApplyLevelToAll = () => {
+    const next = activeBlend.map((item) => {
+      const secId = getSelectionSectorId(item);
+      return {
+        ...item,
+        id: makeBlendSelectionId(secId, level),
+        sectorId: secId,
+        level,
+      };
+    });
+    commitBlend(next, safeFocusedIdx);
+  };
+
+  const handleSlotPercentageChange = (idx: number, pct: number) => {
+    const next = setWheelBlendSlotPercentage(activeBlend, idx, pct);
+    commitBlend(next, idx);
+  };
+
+  const handleApplyPreset = (preset: number[]) => {
+    const next = applyBlendRatioPreset(activeBlend, preset);
+    commitBlend(next, safeFocusedIdx);
+  };
+
+  const handleRemoveSlot = (id: string) => {
+    if (activeBlend.length <= 1) return;
+    const next = toggleWheelBlendSelection(
+      activeBlend,
+      { id, level, tone: "NATURAL", secondaryTone: null },
+      3
     );
+    commitBlend(next, 0);
   };
 
   const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -531,90 +820,183 @@ export function HairColourWheel({
 
   // Compute exact collinear opposite angle for the neutralization ray
   const toRad = (deg: number) => ((deg - 90) * Math.PI) / 180;
-  const activeAngle = isNaturalBase ? 0 : activeSector.angleDeg;
+  const blendVector = useMemo(
+    () => computeWheelBlendVector(activeBlend, SECTOR_ANGLE_LOOKUP),
+    [activeBlend]
+  );
+
+  const resultantSector = useMemo(() => {
+    if (blendVector.isNeutralized) return null;
+    let best = WHEEL_SECTORS[0];
+    let bestDiff = 360;
+    for (const sec of WHEEL_SECTORS) {
+      const rawDiff = Math.abs(sec.angleDeg - blendVector.resultantAngleDeg);
+      const diff = Math.min(rawDiff, 360 - rawDiff);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = sec;
+      }
+    }
+    return best;
+  }, [blendVector]);
+
+  const activeAngle = isMultiBlend
+    ? blendVector.resultantAngleDeg
+    : isNaturalBase
+      ? 0
+      : activeSector.angleDeg;
   const oppositeAngle = (activeAngle + 180) % 360;
 
   // Active and opposite positions sit exactly at radial center of their respective slices
-  const actX = round2(center + (radius - 12) * Math.cos(toRad(activeAngle)));
-  const actY = round2(center + (radius - 12) * Math.sin(toRad(activeAngle)));
+  const actX = isMultiBlend
+    ? round2(center + (radius - 14) * blendVector.ux)
+    : round2(center + (radius - 12) * Math.cos(toRad(activeAngle)));
+  const actY = isMultiBlend
+    ? round2(center + (radius - 14) * blendVector.uy)
+    : round2(center + (radius - 12) * Math.sin(toRad(activeAngle)));
   const oppX = round2(center + (radius - 12) * Math.cos(toRad(oppositeAngle)));
   const oppY = round2(center + (radius - 12) * Math.sin(toRad(oppositeAngle)));
 
+  const blendPinCoords = activeBlend.map((slot, idx) => {
+    const secId = getSelectionSectorId(slot);
+    const sameSectorBefore = activeBlend
+      .slice(0, idx)
+      .filter((prev) => getSelectionSectorId(prev) === secId).length;
+
+    if (secId === "sector-natural") {
+      return {
+        x: center + sameSectorBefore * 18 - (sameSectorBefore > 0 ? 9 : 0),
+        y: center - 30,
+        lineX: center,
+        lineY: center,
+      };
+    }
+    const ang = SECTOR_ANGLE_LOOKUP[secId] ?? 0;
+    const pinRadius = Math.max(innerRadius + 14, radius - 15 - sameSectorBefore * 20);
+    const px = round2(center + pinRadius * Math.cos(toRad(ang)));
+    const py = round2(center + pinRadius * Math.sin(toRad(ang)));
+    return { x: px, y: py, lineX: px, lineY: py };
+  });
+
   // Current level details
-  const levelMetric = LEVEL_METRICS[level] || LEVEL_METRICS[7];
+  const displayLevel = isMultiBlend ? blendSummary.level : level;
+  const levelMetric = LEVEL_METRICS[displayLevel] || LEVEL_METRICS[7];
 
   // Cross-brand numbers calculation
-  const iccNumber = isNaturalBase ? `${level}.0` : `${level}.${activeSector.iccCode}`;
-  const wellaNumber = isNaturalBase ? `${level}/0` : `${level}/${activeSector.wellaCode}`;
-  const lorealNumber = isNaturalBase ? `${level}.0` : `${level}.${activeSector.lorealCode}`;
-  const schwarzkopfNumber = isNaturalBase ? `${level}-0` : `${level}-${activeSector.schwarzkopfCode}`;
-  const matrixNumber = isNaturalBase ? `${level}N` : `${level}${activeSector.matrixCode}`;
+  const iccNumber = isMultiBlend
+    ? activeBlend.map((s) => getSlotBrandCodes(s).icc).join(" + ")
+    : isNaturalBase
+      ? `${level}.0`
+      : `${level}.${activeSector.iccCode}`;
+  const wellaNumber = isMultiBlend
+    ? activeBlend
+        .map((s, idx) => `${blendSummary.grams[idx]}g ${getSlotBrandCodes(s).wella}`)
+        .join(" + ")
+    : isNaturalBase
+      ? `${level}/0`
+      : `${level}/${activeSector.wellaCode}`;
+  const lorealNumber = isMultiBlend
+    ? activeBlend
+        .map((s, idx) => `${blendSummary.grams[idx]}g ${getSlotBrandCodes(s).loreal}`)
+        .join(" + ")
+    : isNaturalBase
+      ? `${level}.0`
+      : `${level}.${activeSector.lorealCode}`;
+  const schwarzkopfNumber = isMultiBlend
+    ? activeBlend
+        .map((s, idx) => `${blendSummary.grams[idx]}g ${getSlotBrandCodes(s).schwarzkopf}`)
+        .join(" + ")
+    : isNaturalBase
+      ? `${level}-0`
+      : `${level}-${activeSector.schwarzkopfCode}`;
+  const matrixNumber = isMultiBlend
+    ? activeBlend
+        .map((s, idx) => `${blendSummary.grams[idx]}g ${getSlotBrandCodes(s).matrix}`)
+        .join(" + ")
+    : isNaturalBase
+      ? `${level}N`
+      : `${level}${activeSector.matrixCode}`;
 
-  const oppIccNumber = `${level}.${activeSector.oppositeIccCode}`;
-  const oppWellaNumber = `${level}/${activeSector.oppositeWellaCode}`;
+  const effectiveSector = isMultiBlend
+    ? (resultantSector ?? activeSector)
+    : activeSector;
+  const oppIccNumber = `${displayLevel}.${effectiveSector.oppositeIccCode}`;
+  const oppWellaNumber = `${displayLevel}/${effectiveSector.oppositeWellaCode}`;
+  const hasMixedLevels =
+    isMultiBlend && activeBlend.some((slot) => slot.level !== level);
 
   return (
     <div
-      className={`rounded-3xl border border-neutral-800 bg-neutral-900/90 p-5 sm:p-7 shadow-2xl space-y-5 ${className}`}
+      className={`rounded-3xl border border-neutral-800 bg-neutral-900/90 p-4 sm:p-6 shadow-2xl space-y-4 ${className}`}
       suppressHydrationWarning
     >
-      {/* 1. Header with Scientific Law Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-800 pb-4">
+      {/* 1. Clean Header + 1 Colour / Mix 2-3 Mode Toggle */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-800 pb-3.5">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xl">🎡</span>
-            <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-              Universal Hairdresser Colour Wheel
-            </h2>
-            <span className="text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full border border-amber-500/30">
-              12 Slices • 30° Spacing • 180° Neutralization
-            </span>
-          </div>
-          <p className="text-xs text-neutral-400 mt-1">
-            Exact mathematical colorimetry & universal manufacturer numbers. Tap any segment to view undertones, counteraction vectors, and cross-brand formulas.
+          <h2 className="text-lg sm:text-xl font-black text-white tracking-tight flex items-center gap-2">
+            <span>🎡</span> Colour Wheel
+          </h2>
+          <p className="text-xs text-neutral-400 mt-0.5">
+            {isMixMode
+              ? "Pick 2–3 slices across any depth level, then tune their % mix ratios."
+              : "Tap any slice to pick a tone, or switch to Mix 2–3 to blend multiple colours."}
           </p>
         </div>
 
-        {/* Global Active Indicator */}
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <div className="rounded-xl border border-neutral-800 bg-neutral-950 px-3 py-1.5 flex items-center gap-2">
-            <span
-              className="h-3 w-3 rounded-full ring-1 ring-white/30"
-              style={{ backgroundColor: shade.base }}
-            />
-            <span className="text-xs font-mono font-black text-white">
-              {iccNumber}
-            </span>
-            <span className="text-[10px] text-amber-400 font-bold uppercase tracking-wider">
-              ({isNaturalBase ? "Natural Base" : activeSector.nameEn.split(" / ")[0]})
-            </span>
-          </div>
+        <div
+          role="group"
+          aria-label="Colour Wheel Selection Mode"
+          className="flex items-center gap-1 rounded-xl border border-neutral-800 bg-neutral-950 p-1 self-start sm:self-auto"
+        >
+          <button
+            type="button"
+            aria-pressed={!isMixMode}
+            onClick={() => handleToggleMixMode(false)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+              !isMixMode
+                ? "bg-amber-400 text-neutral-950 shadow-xs"
+                : "text-neutral-300 hover:text-white hover:bg-neutral-800"
+            }`}
+          >
+            🎯 1 Colour
+          </button>
+          <button
+            type="button"
+            aria-pressed={isMixMode}
+            onClick={() => handleToggleMixMode(true)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+              isMixMode
+                ? "bg-amber-400 text-neutral-950 shadow-xs"
+                : "text-neutral-300 hover:text-white hover:bg-neutral-800"
+            }`}
+          >
+            🧪 Mix 2–3 {isMultiBlend ? `(${activeBlend.length}/3)` : ""}
+          </button>
         </div>
       </div>
 
-      {/* 2. Depth Level (1 to 10) Master Control Bar */}
-      <div className="rounded-2xl border border-neutral-800 bg-neutral-950/80 p-3.5 sm:p-4 space-y-2.5 shadow-inner">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-          <label className="text-xs font-bold text-neutral-300 uppercase tracking-wider flex items-center gap-1.5">
-            <span>🎚️</span> Depth Level (1 to 10):
-          </label>
-          <span className="text-xs font-mono font-black text-amber-400">
-            Level {level} ({levelMetric.name}) • Lightness L* {levelMetric.lStar}
-          </span>
+      {/* 2. Clean Depth Level Bar (1 to 10) */}
+      <div className="rounded-2xl border border-neutral-800 bg-neutral-950/70 p-3 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-neutral-300 uppercase tracking-wider">
+              {isMixMode ? `Next Tap Depth: L${level}` : "Depth Level:"}
+            </span>
+            <span className="text-xs font-mono font-black text-amber-400">
+              {(LEVEL_METRICS[level] || LEVEL_METRICS[7]).name}
+            </span>
+          </div>
+          {hasMixedLevels && (
+            <button
+              type="button"
+              onClick={handleApplyLevelToAll}
+              className="text-[11px] font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 px-2.5 py-0.5 rounded-lg cursor-pointer transition-colors"
+            >
+              Sync all to L{level}
+            </button>
+          )}
         </div>
 
-        {/* Continuous Range Slider */}
-        <input
-          type="range"
-          min="1"
-          max="10"
-          step="1"
-          value={level}
-          onChange={(e) => handleLevelChange(Number(e.target.value) as UniversalLevel)}
-          className="w-full h-2 bg-neutral-800 rounded-lg appearance-none cursor-pointer accent-amber-500"
-        />
-
-        {/* 10 Discrete Level Pills with L* lightness */}
         <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
           {([1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as UniversalLevel[]).map((lvl) => {
             const metric = LEVEL_METRICS[lvl];
@@ -624,17 +1006,14 @@ export function HairColourWheel({
                 key={lvl}
                 type="button"
                 onClick={() => handleLevelChange(lvl)}
-                className={`py-1 px-1 text-center rounded-xl transition-all flex flex-col items-center justify-center cursor-pointer ${
+                className={`py-1.5 px-1 text-center rounded-xl text-xs font-black transition-all cursor-pointer ${
                   isLvlSelected
-                    ? "bg-amber-500 text-neutral-950 shadow-md ring-2 ring-amber-400 scale-[1.03]"
-                    : "bg-neutral-800/80 text-neutral-300 hover:bg-neutral-700 hover:text-white"
+                    ? "bg-amber-400 text-neutral-950 shadow-sm ring-1 ring-amber-300"
+                    : "bg-neutral-900 text-neutral-300 border border-neutral-800 hover:bg-neutral-800 hover:text-white"
                 }`}
-                title={`Level ${lvl} ${metric.name} (L* ${metric.lStar})`}
+                title={`Level ${lvl} ${metric.name}`}
               >
-                <span className="text-xs font-black leading-tight">{lvl}</span>
-                <span className={`text-[8px] font-mono leading-none mt-0.5 ${isLvlSelected ? "text-neutral-900 font-bold" : "text-neutral-400"}`}>
-                  L*{metric.lStar}
-                </span>
+                L{lvl}
               </button>
             );
           })}
@@ -672,7 +1051,10 @@ export function HairColourWheel({
               {WHEEL_SECTORS.map((sector) => {
                 const startAngle = sector.angleDeg - sectorAngle / 2;
                 const endAngle = sector.angleDeg + sectorAngle / 2;
-                const isSelected = !isNaturalBase && activeSector.id === sector.id;
+                const blendIdx = activeBlend.findIndex(
+                  (item) => getSelectionSectorId(item) === sector.id
+                );
+                const isSelected = blendIdx !== -1;
 
                 const pathData = describeArc(
                   center,
@@ -700,7 +1082,16 @@ export function HairColourWheel({
                   <g
                     key={sector.id}
                     onClick={() => handleSelectSector(sector)}
-                    className="cursor-pointer transition-transform duration-200"
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${sector.nameEn} (${sector.iccCode})${isSelected && isMultiBlend ? `, selected #${blendIdx + 1}` : ""}`}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        handleSelectSector(sector);
+                      }
+                    }}
+                    className="cursor-pointer transition-transform duration-200 focus:outline-none"
                   >
                     {/* Pie Slice */}
                     <path
@@ -752,65 +1143,149 @@ export function HairColourWheel({
                 );
               })}
 
-              {/* Exact Collinear 180° Neutralization Ray */}
-              {!isNaturalBase && (
+              {/* Blend Polygon & Neutralization Ray */}
+              {isMultiBlend ? (
                 <g className="pointer-events-none">
-                  {/* Dashed line to exact opposite neutralizing tone passing straight through center */}
-                  <line
-                    x1={actX}
-                    y1={actY}
-                    x2={oppX}
-                    y2={oppY}
-                    stroke="#ffffff"
-                    strokeWidth="2.5"
-                    strokeDasharray="4,4"
-                    opacity="0.9"
-                  />
-                  {/* Center Pivot Marker */}
-                  <circle
-                    cx={center}
-                    cy={center}
-                    r="4"
-                    fill="#ffffff"
-                    stroke="#f59e0b"
-                    strokeWidth="2"
-                  />
-                  {/* Selector Ring on Active Sector */}
+                  {blendPinCoords.length === 2 && (
+                    <line
+                      x1={blendPinCoords[0].lineX}
+                      y1={blendPinCoords[0].lineY}
+                      x2={blendPinCoords[1].lineX}
+                      y2={blendPinCoords[1].lineY}
+                      stroke="#fbbf24"
+                      strokeWidth="2"
+                      strokeDasharray="4,3"
+                      opacity="0.85"
+                    />
+                  )}
+                  {blendPinCoords.length === 3 && (
+                    <polygon
+                      points={blendPinCoords.map((p) => `${p.lineX},${p.lineY}`).join(" ")}
+                      fill="rgba(251, 191, 36, 0.14)"
+                      stroke="#fbbf24"
+                      strokeWidth="2"
+                      strokeDasharray="4,3"
+                    />
+                  )}
+
+                  {/* Neutralization ray from blended vector centroid */}
+                  {!blendVector.isNeutralized && (
+                    <>
+                      <line
+                        x1={actX}
+                        y1={actY}
+                        x2={oppX}
+                        y2={oppY}
+                        stroke="#ffffff"
+                        strokeWidth="2"
+                        strokeDasharray="4,4"
+                        opacity="0.85"
+                      />
+                      <circle
+                        cx={oppX}
+                        cy={oppY}
+                        r="8"
+                        fill="none"
+                        stroke="#f59e0b"
+                        strokeWidth="2.5"
+                        strokeDasharray="3,3"
+                        className="animate-pulse"
+                      />
+                    </>
+                  )}
+
+                  {/* Resultant Blended Colour Centroid Pin */}
                   <circle
                     cx={actX}
                     cy={actY}
-                    r="9"
-                    fill="#ffffff"
-                    stroke="#000000"
+                    r="8"
+                    fill={shade.base}
+                    stroke="#fbbf24"
                     strokeWidth="2.5"
                     filter="url(#wheel-glow)"
                   />
-                  {/* Opposite Target Marker with 180° Indicator */}
-                  <circle
-                    cx={oppX}
-                    cy={oppY}
-                    r="8"
-                    fill="none"
-                    stroke="#f59e0b"
-                    strokeWidth="3"
-                    strokeDasharray="3,3"
-                    className="animate-pulse"
-                  />
                 </g>
+              ) : (
+                !isNaturalBase && (
+                  <g className="pointer-events-none">
+                    {/* Dashed line to exact opposite neutralizing tone passing straight through center */}
+                    <line
+                      x1={actX}
+                      y1={actY}
+                      x2={oppX}
+                      y2={oppY}
+                      stroke="#ffffff"
+                      strokeWidth="2.5"
+                      strokeDasharray="4,4"
+                      opacity="0.9"
+                    />
+                    {/* Center Pivot Marker */}
+                    <circle
+                      cx={center}
+                      cy={center}
+                      r="4"
+                      fill="#ffffff"
+                      stroke="#f59e0b"
+                      strokeWidth="2"
+                    />
+                    {/* Selector Ring on Active Sector */}
+                    <circle
+                      cx={actX}
+                      cy={actY}
+                      r="9"
+                      fill="#ffffff"
+                      stroke="#000000"
+                      strokeWidth="2.5"
+                      filter="url(#wheel-glow)"
+                    />
+                    {/* Opposite Target Marker with 180° Indicator */}
+                    <circle
+                      cx={oppX}
+                      cy={oppY}
+                      r="8"
+                      fill="none"
+                      stroke="#f59e0b"
+                      strokeWidth="3"
+                      strokeDasharray="3,3"
+                      className="animate-pulse"
+                    />
+                  </g>
+                )
               )}
 
               {/* Center Circle: Natural Base (.0 / /0) Equilibrium Point (a*=0, b*=0) */}
               <g
                 onClick={handleSelectNatural}
-                className="cursor-pointer transition-transform duration-200"
+                role="button"
+                tabIndex={0}
+                aria-label="Natural Base .0"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleSelectNatural();
+                  }
+                }}
+                className="cursor-pointer transition-transform duration-200 focus:outline-none"
               >
                 <circle
                   cx={center}
                   cy={center}
                   r={innerRadius - 2}
                   fill={paletteColor("NATURAL")}
-                  stroke={isNaturalBase ? "#f59e0b" : "#525252"}
-                  strokeWidth={isNaturalBase ? "3.5" : "2"}
+                  stroke={
+                    activeBlend.some(
+                      (item) => getSelectionSectorId(item) === "sector-natural"
+                    )
+                      ? "#f59e0b"
+                      : "#525252"
+                  }
+                  strokeWidth={
+                    activeBlend.some(
+                      (item) => getSelectionSectorId(item) === "sector-natural"
+                    )
+                      ? "3.5"
+                      : "2"
+                  }
                   className="hover:brightness-110 transition-all duration-300 ease-out"
                 />
                 <text
@@ -846,199 +1321,431 @@ export function HairColourWheel({
                   100% Grey Base
                 </text>
               </g>
+
+              {/* Numbered Slot Pins (1, 2, 3) rendered on top when mixing 2-3 colours */}
+              {isMultiBlend &&
+                blendPinCoords.map((coord, idx) => (
+                  <g key={`pin-${activeBlend[idx].id}`} className="pointer-events-none">
+                    <circle
+                      cx={coord.x}
+                      cy={coord.y}
+                      r="9.5"
+                      fill="#171717"
+                      stroke="#fbbf24"
+                      strokeWidth="2"
+                    />
+                    <text
+                      x={coord.x}
+                      y={coord.y + 3.5}
+                      textAnchor="middle"
+                      fill="#ffffff"
+                      fontSize="10"
+                      fontWeight="900"
+                      fontFamily="monospace"
+                    >
+                      {idx + 1}
+                    </text>
+                  </g>
+                ))}
             </svg>
           </div>
 
           {/* Wheel Quick Legend */}
-          <div className="flex items-center justify-center gap-3 text-[10px] text-neutral-400 font-medium">
-            <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-white inline-block shadow-xs" /> Selected ({activeAngle}°)
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full border-2 border-amber-400 inline-block" /> Neutralizer ({oppositeAngle}°)
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-neutral-600 inline-block" /> Center (.0 Base)
-            </span>
+          <div className="flex flex-wrap items-center justify-center gap-3 text-[10px] text-neutral-400 font-medium">
+            {isMultiBlend ? (
+              <>
+                <span className="flex items-center gap-1">
+                  <span className="h-3.5 w-3.5 rounded-full bg-neutral-900 border border-amber-400 text-[8px] font-black text-white inline-flex items-center justify-center">
+                    1–3
+                  </span>{" "}
+                  Selected Colours
+                </span>
+                <span className="flex items-center gap-1">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full border-2 border-amber-400 inline-block"
+                    style={{ backgroundColor: shade.base }}
+                  />{" "}
+                  Blended Result ({blendVector.isNeutralized ? "Neutralized" : `${activeAngle}°`})
+                </span>
+                {!blendVector.isNeutralized && (
+                  <span className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full border-2 border-amber-400 inline-block" /> Neutralizer ({oppositeAngle}°)
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-white inline-block shadow-xs" /> Selected ({activeAngle}°)
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full border-2 border-amber-400 inline-block" /> Neutralizer ({oppositeAngle}°)
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="h-2 w-2 rounded-full bg-neutral-600 inline-block" /> Center (.0 Base)
+                </span>
+              </>
+            )}
           </div>
 
-          {/* Quick Tone Selector Chips with Numbers */}
-          <div className="w-full space-y-1.5 pt-1">
-            <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider block text-center">
-              Tap Reflect Code (.X / /X)
-            </span>
-            <div className="flex flex-wrap justify-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleSelectNatural}
-                className={`px-2 py-1 rounded-xl text-[10px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  isNaturalBase
-                    ? "bg-amber-500 text-neutral-950 font-black shadow-md ring-1 ring-amber-400 scale-105"
-                    : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
-                }`}
-              >
-                <span
-                  className="h-2 w-2 rounded-full ring-1 ring-white/30"
-                  style={{ backgroundColor: paletteColor("NATURAL") }}
-                />
-                <span>Natural</span>
-                <span className="font-mono text-[9px] opacity-80">.0</span>
-              </button>
+          {/* Quick Tone List (collapsed by default so wheel stays clean) */}
+          <details className="w-full rounded-2xl border border-neutral-800/80 bg-neutral-950/60 px-3 py-2">
+            <summary className="text-[11px] font-bold text-neutral-300 cursor-pointer select-none flex items-center justify-between">
+              <span>Browse by tone name ({isMixMode ? `${activeBlend.length}/3 selected` : "13 options"})</span>
+              <span className="text-[10px] text-neutral-500 font-normal">Tap to expand</span>
+            </summary>
+            <div className="flex flex-wrap justify-center gap-1.5 pt-2.5">
+              {(() => {
+                const natEntries = activeBlend
+                  .map((item, idx) => ({ item, idx }))
+                  .filter(({ item }) => getSelectionSectorId(item) === "sector-natural");
+                const isNatSelected = natEntries.length > 0;
+                return (
+                  <button
+                    type="button"
+                    aria-pressed={isNatSelected}
+                    onClick={handleSelectNatural}
+                    className={`px-2 py-1 rounded-xl text-[10px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                      isNatSelected
+                        ? "bg-amber-500 text-neutral-950 font-black shadow-md ring-1 ring-amber-400"
+                        : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                    }`}
+                  >
+                    {isMultiBlend && isNatSelected && (
+                      <span className="px-1 rounded bg-neutral-950 text-amber-300 font-mono text-[9px]">
+                        {natEntries.map((e) => `#${e.idx + 1} L${e.item.level}`).join(",")}
+                      </span>
+                    )}
+                    <span
+                      className="h-2 w-2 rounded-full ring-1 ring-white/30"
+                      style={{ backgroundColor: paletteColor("NATURAL") }}
+                    />
+                    <span>Natural</span>
+                    <span className="font-mono text-[9px] opacity-80">
+                      {isMultiBlend && isNatSelected
+                        ? `${natEntries.reduce((s, e) => s + e.item.percentage, 0)}%`
+                        : ".0"}
+                    </span>
+                  </button>
+                );
+              })()}
 
               {WHEEL_SECTORS.map((s) => {
-                const isSelected = !isNaturalBase && activeSector.id === s.id;
+                const matchingEntries = activeBlend
+                  .map((item, idx) => ({ item, idx }))
+                  .filter(({ item }) => getSelectionSectorId(item) === s.id);
+                const isSelected = matchingEntries.length > 0;
                 const chipColor = paletteColor(s.tone, s.secondaryTone);
                 return (
                   <button
                     key={s.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => handleSelectSector(s)}
                     className={`px-2 py-1 rounded-xl text-[10px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                       isSelected
-                        ? "bg-amber-500 text-neutral-950 font-black shadow-md ring-1 ring-amber-400 scale-105"
+                        ? "bg-amber-500 text-neutral-950 font-black shadow-md ring-1 ring-amber-400"
                         : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
                     }`}
                   >
+                    {isMultiBlend && isSelected && (
+                      <span className="px-1 rounded bg-neutral-950 text-amber-300 font-mono text-[9px]">
+                        {matchingEntries.map((e) => `#${e.idx + 1} L${e.item.level}`).join(",")}
+                      </span>
+                    )}
                     <span
                       className="h-2 w-2 rounded-full shadow-xs ring-1 ring-white/30"
                       style={{ backgroundColor: chipColor }}
                     />
                     <span>{s.nameEn.split(" / ")[0]}</span>
-                    <span className="font-mono text-[9px] opacity-80">.{s.iccCode}</span>
+                    <span className="font-mono text-[9px] opacity-80">
+                      {isMultiBlend && isSelected
+                        ? `${matchingEntries.reduce((sum, e) => sum + e.item.percentage, 0)}%`
+                        : `.${s.iccCode}`}
+                    </span>
                   </button>
                 );
               })}
             </div>
-          </div>
+          </details>
         </div>
 
-        {/* Right Column: Formulation Console & Scientific Breakdown */}
+        {/* Right Column: Result Swatch + Mix Controls + Tube Matrix */}
         <div className="space-y-3.5">
-          {/* Card 1: Calibrated Swatch & Tone Identity */}
-          <div
-            className="relative w-full h-20 rounded-2xl overflow-hidden shadow-md border border-neutral-700/60 p-3 flex flex-col justify-between transition-all duration-500"
-          >
-            <HairPhotoSwatch shade={shade} className="absolute inset-0 h-full w-full object-cover" />
-
-            <div className="relative z-10 flex items-center justify-between">
-              <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full bg-black/80 backdrop-blur-md border border-white/20 text-white font-black text-[11px] font-mono">
-                Depth {level} (L* {levelMetric.lStar})
-              </span>
-              <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-amber-400 text-neutral-950 font-black text-[10px] font-mono shadow-xs">
-                {isNaturalBase ? ".0 NATURAL BASE" : `.${activeSector.iccCode} (${activeSector.reflectCode})`}
-              </span>
-            </div>
-
-            <div className="relative z-10 flex items-end justify-between">
-              <div>
-                <h4 className="text-sm font-black text-white drop-shadow-md leading-tight">
-                  {isNaturalBase ? "Pure Natural Base (.0 / /0)" : activeSector.nameEn}
-                </h4>
-                <p className="text-[10px] font-bold text-amber-200 drop-shadow-md">
-                  {isNaturalBase ? "100% Resistant White / Grey Coverage" : activeSector.neutralizesWhatEn}
-                </p>
+          {/* Card 1: Result Preview & Custom Mix Builder */}
+          <div className="rounded-2xl border border-neutral-800 bg-neutral-950/80 p-3.5 space-y-3">
+            {/* Proper Pure Colour Palette Swatch (no hair texture; hair preview sits below) */}
+            <div className="rounded-xl border border-neutral-800 bg-neutral-900/90 overflow-hidden">
+              {/* Single Pure Target Colour Swatch */}
+              <div
+                className="relative h-24 sm:h-28 w-full"
+                style={{ backgroundColor: shade.base, forcedColorAdjust: "none" }}
+                title={`Target Colour ${shade.base.toUpperCase()}`}
+              >
+                <span className="absolute bottom-2 right-2.5 rounded-md bg-black/75 px-2 py-0.5 font-mono text-[10px] font-bold text-white border border-white/15">
+                  {shade.base.toUpperCase()}
+                </span>
               </div>
-              <span className="text-[10px] font-bold text-neutral-200/90 font-mono bg-black/60 px-2 py-0.5 rounded-md backdrop-blur-xs">
-                Reflect: {activeSector.tone}
-              </span>
+
+              {/* High-Contrast Palette Metadata Row */}
+              <div className="px-3 py-2 flex items-center justify-between gap-2 bg-neutral-950/90 border-t border-neutral-800/80">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-mono font-bold text-neutral-400">
+                      {isMultiBlend ? `Blended ~L${blendSummary.level}` : `Level ${level}`}
+                    </span>
+                    <span className="text-neutral-600">•</span>
+                    <span className="text-xs font-black text-white truncate">
+                      {isMultiBlend
+                        ? activeBlend.map((s) => `${s.percentage}% ${getSlotBrandCodes(s).icc}`).join(" + ")
+                        : isNaturalBase
+                          ? "Pure Natural Base"
+                          : activeSector.nameEn}
+                    </span>
+                  </div>
+                </div>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-400 text-neutral-950 font-black text-[10px] font-mono shrink-0">
+                  {isMultiBlend
+                    ? `${activeBlend.length}-COLOUR MIX`
+                    : isNaturalBase
+                      ? ".0 NATURAL"
+                      : `.${activeSector.iccCode}`}
+                </span>
+              </div>
             </div>
+
+            {/* Inline Mix Slots when in Mix Mode */}
+            {isMixMode && (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-black text-amber-300 uppercase tracking-wider">
+                    Mix Colours ({activeBlend.length}/3)
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {activeBlend.length === 2 &&
+                      [
+                        { label: "50/50", preset: [50, 50] },
+                        { label: "70/30", preset: [70, 30] },
+                        { label: "80/20", preset: [80, 20] },
+                      ].map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => handleApplyPreset(p.preset)}
+                          className="px-2 py-0.5 rounded-md bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-[10px] font-mono font-bold text-neutral-200 cursor-pointer"
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    {activeBlend.length === 3 &&
+                      [
+                        { label: "Equal", preset: [34, 33, 33] },
+                        { label: "40/30/30", preset: [40, 30, 30] },
+                        { label: "50/30/20", preset: [50, 30, 20] },
+                      ].map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => handleApplyPreset(p.preset)}
+                          className="px-2 py-0.5 rounded-md bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-[10px] font-mono font-bold text-neutral-200 cursor-pointer"
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    {isMultiBlend && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleMixMode(false)}
+                        className="px-2 py-0.5 rounded-md bg-neutral-900 hover:bg-rose-950/60 border border-neutral-700 hover:border-rose-500/40 text-[10px] font-bold text-neutral-300 hover:text-rose-200 cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {activeBlend.length === 1 && (
+                  <p className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2">
+                    Tap 1–2 more slices on the wheel (change depth above anytime to mix different levels).
+                  </p>
+                )}
+
+                <div className="space-y-2">
+                  {activeBlend.map((slot, idx) => {
+                    const codes = getSlotBrandCodes(slot);
+                    const slotHex = lightPhotoShade(
+                      getHairPreviewShade({
+                        level: slot.level,
+                        primaryTone: slot.tone,
+                        secondaryTone: slot.secondaryTone,
+                        intensity,
+                      }),
+                      lightingMode
+                    ).base;
+                    const maxSliderPct = activeBlend.length === 2 ? 90 : 80;
+
+                    return (
+                      <div
+                        key={slot.id}
+                        className="rounded-xl border border-neutral-800 bg-neutral-900/80 p-2.5 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="h-5 w-5 rounded-full bg-neutral-950 border border-amber-400 text-[10px] font-black text-amber-300 flex items-center justify-center shrink-0">
+                              {idx + 1}
+                            </span>
+                            <span
+                              className="h-3.5 w-3.5 rounded-full ring-1 ring-white/30 shrink-0"
+                              style={{ backgroundColor: slotHex }}
+                            />
+                            <span className="text-xs font-black text-white truncate">
+                              {codes.name}
+                            </span>
+                            <select
+                              aria-label={`Depth level for colour ${idx + 1} (${codes.name})`}
+                              value={slot.level}
+                              onChange={(e) =>
+                                handleSlotLevelChange(
+                                  idx,
+                                  Number(e.target.value) as UniversalLevel
+                                )
+                              }
+                              className="rounded-md border border-neutral-700 bg-neutral-950 px-1.5 py-0.5 text-[10px] font-mono font-bold text-amber-300 focus:border-amber-400 focus:outline-none cursor-pointer"
+                            >
+                              {([1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as UniversalLevel[]).map(
+                                (lvl) => (
+                                  <option key={lvl} value={lvl}>
+                                    L{lvl} · {LEVEL_METRICS[lvl].name}
+                                  </option>
+                                )
+                              )}
+                            </select>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-xs font-mono font-black text-white">
+                              {slot.percentage}%
+                            </span>
+                            <span className="text-[10px] font-mono text-emerald-300">
+                              {blendSummary.grams[idx]}g
+                            </span>
+                            {activeBlend.length > 1 && (
+                              <button
+                                type="button"
+                                aria-label={`Remove ${codes.name} from mix`}
+                                onClick={() => handleRemoveSlot(slot.id)}
+                                className="h-6 w-6 rounded-lg border border-neutral-700 bg-neutral-950 hover:bg-rose-950 hover:border-rose-500/50 text-xs font-bold text-neutral-300 hover:text-rose-200 flex items-center justify-center cursor-pointer"
+                              >
+                                ×
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {isMultiBlend && (
+                          <input
+                            type="range"
+                            min={10}
+                            max={maxSliderPct}
+                            step={1}
+                            aria-label={`Mix percentage for ${codes.name}`}
+                            value={slot.percentage}
+                            onChange={(e) =>
+                              handleSlotPercentageChange(idx, Number(e.target.value))
+                            }
+                            className="block w-full min-w-0 h-6 cursor-pointer accent-amber-400"
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Card 2: Cross-Brand Formulation Numbers */}
-          <div className="rounded-2xl border border-neutral-800 bg-neutral-950/80 p-3.5 space-y-2.5 shadow-inner">
-            <div className="flex items-center justify-between border-b border-neutral-800/80 pb-2">
-              <span className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider flex items-center gap-1.5">
-                <span>🔢</span> Cross-Brand Formulation Matrix
+          {/* Card 2: Brand Tube Numbers */}
+          <div className="rounded-2xl border border-neutral-800 bg-neutral-950/80 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
+                🔢 Brand Shade Codes
               </span>
-              <span className="text-[11px] font-mono font-black text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
-                Level {level} • {isNaturalBase ? "Natural" : activeSector.nameEn.split(" / ")[0]}
+              <span className="text-[10px] font-mono text-neutral-400">
+                Matrix: <strong className="text-neutral-200">{matrixNumber}</strong>
               </span>
             </div>
 
-            {/* 4 Brand Number Chips */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
               <div className="rounded-xl border border-neutral-800/80 bg-neutral-900/90 p-2">
-                <span className="text-[9px] text-neutral-400 font-bold block uppercase tracking-wider">Universal ICC</span>
-                <span className="text-sm font-black font-mono text-white block mt-0.5">{iccNumber}</span>
+                <span className="text-[9px] text-neutral-400 font-bold block uppercase">Universal</span>
+                <span className={`${isMultiBlend ? "text-[11px]" : "text-sm"} font-black font-mono text-white block mt-0.5 break-words`}>{iccNumber}</span>
               </div>
               <div className="rounded-xl border border-neutral-800/80 bg-neutral-900/90 p-2">
-                <span className="text-[9px] text-amber-400 font-bold block uppercase tracking-wider">Wella</span>
-                <span className="text-sm font-black font-mono text-amber-300 block mt-0.5">{wellaNumber}</span>
+                <span className="text-[9px] text-amber-400 font-bold block uppercase">Wella</span>
+                <span className={`${isMultiBlend ? "text-[11px]" : "text-sm"} font-black font-mono text-amber-300 block mt-0.5 break-words`}>{wellaNumber}</span>
               </div>
               <div className="rounded-xl border border-neutral-800/80 bg-neutral-900/90 p-2">
-                <span className="text-[9px] text-blue-400 font-bold block uppercase tracking-wider">L&apos;Oréal</span>
-                <span className="text-sm font-black font-mono text-blue-300 block mt-0.5">{lorealNumber}</span>
+                <span className="text-[9px] text-blue-400 font-bold block uppercase">L&apos;Oréal</span>
+                <span className={`${isMultiBlend ? "text-[11px]" : "text-sm"} font-black font-mono text-blue-300 block mt-0.5 break-words`}>{lorealNumber}</span>
               </div>
               <div className="rounded-xl border border-neutral-800/80 bg-neutral-900/90 p-2">
-                <span className="text-[9px] text-red-400 font-bold block uppercase tracking-wider">Schwarzkopf</span>
-                <span className="text-sm font-black font-mono text-red-300 block mt-0.5">{schwarzkopfNumber}</span>
+                <span className="text-[9px] text-red-400 font-bold block uppercase">Schwarzkopf</span>
+                <span className={`${isMultiBlend ? "text-[11px]" : "text-sm"} font-black font-mono text-red-300 block mt-0.5 break-words`}>{schwarzkopfNumber}</span>
               </div>
-            </div>
-
-            {/* Matrix / Alternative Notation */}
-            <div className="flex items-center justify-between text-[10px] text-neutral-400 px-1 pt-0.5">
-              <span>Matrix SoColor: <strong className="font-mono text-neutral-200">{matrixNumber}</strong></span>
-              <span>Reflect Tone: <strong className="text-neutral-200">{activeSector.tone}</strong></span>
             </div>
           </div>
 
-          {/* Card 3: Neutralization Law & Underlying Pigment Science (Unified) */}
-          <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-3.5 space-y-2.5">
-            {/* Header */}
-            <div className="flex items-center justify-between text-xs font-bold text-amber-300">
+          {/* Card 3: Collapsible Colorimetry & Neutralization Science */}
+          <details className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-3.5">
+            <summary className="flex items-center justify-between text-xs font-bold text-amber-300 cursor-pointer select-none">
               <span className="flex items-center gap-1.5">
                 <span>⚖️</span>
-                <span>180° Neutralization Law:</span>
+                <span>Neutralization &amp; Underlying Pigment (NRP)</span>
               </span>
-              <span className="font-mono text-[10px] text-white bg-neutral-900 px-2 py-0.5 rounded border border-neutral-700">
-                Δθ = 180.0° Exact
+              <span className="font-mono text-[10px] text-neutral-300 bg-neutral-900 px-2 py-0.5 rounded border border-neutral-700">
+                {isMultiBlend && blendVector.isNeutralized ? "Balanced .0" : `Counter: ${oppIccNumber}`}
               </span>
-            </div>
+            </summary>
 
-            {/* Chemical Equation Box */}
-            <div className="rounded-xl border border-neutral-800 bg-neutral-950/90 p-2 text-center font-mono text-xs flex items-center justify-center gap-1.5 flex-wrap">
-              <span className="text-amber-400 font-bold">
-                {iccNumber} ({activeSector.nameEn.split(" / ")[0]} {activeAngle}°)
-              </span>
-              <span className="text-neutral-400">+</span>
-              <span className="text-cyan-400 font-bold">
-                {oppIccNumber} ({activeSector.oppositeNameEn.split(" / ")[0]} {oppositeAngle}°)
-              </span>
-              <span className="text-neutral-400">=</span>
-              <span className="text-emerald-400 font-bold">
-                {level}.0 (Neutral Base)
-              </span>
-            </div>
+            <div className="space-y-2.5 pt-3">
+              {isMultiBlend && blendVector.isNeutralized ? (
+                <div className="rounded-xl border border-emerald-500/30 bg-neutral-950/90 p-2 text-center font-mono text-xs text-emerald-300 font-bold">
+                  Complementary tones cancel out → Neutralized toward {displayLevel}.0 Natural Base
+                </div>
+              ) : (
+                <div className="rounded-xl border border-neutral-800 bg-neutral-950/90 p-2 text-center font-mono text-xs flex items-center justify-center gap-1.5 flex-wrap">
+                  <span className="text-amber-400 font-bold">
+                    {isMultiBlend ? `Mix (~${effectiveSector.nameEn.split(" / ")[0]} ${activeAngle}°)` : `${iccNumber} (${activeSector.nameEn.split(" / ")[0]} ${activeAngle}°)`}
+                  </span>
+                  <span className="text-neutral-400">+</span>
+                  <span className="text-cyan-400 font-bold">
+                    {oppIccNumber} ({effectiveSector.oppositeNameEn.split(" / ")[0]} {oppositeAngle}°)
+                  </span>
+                  <span className="text-neutral-400">=</span>
+                  <span className="text-emerald-400 font-bold">
+                    {displayLevel}.0 (Neutral)
+                  </span>
+                </div>
+              )}
 
-            <p className="text-[11px] text-neutral-300 leading-relaxed">
-              {isNaturalBase
-                ? "Natural base contains complete primary pigment balance. No counteracting reflect required."
-                : activeSector.neutralizesWhatEn}
-            </p>
+              <p className="text-[11px] text-neutral-300 leading-relaxed">
+                {isMultiBlend && blendVector.isNeutralized
+                  ? "Selected colours sit across opposing sides of the wheel, cancelling excess warmth/coolness into a balanced natural tone."
+                  : isNaturalBase
+                    ? "Natural base contains complete primary pigment balance. No counteracting reflect required."
+                    : effectiveSector.neutralizesWhatEn}
+              </p>
 
-            {/* Cross-Brand Neutralizers */}
-            <div className="flex items-center justify-between text-[10px] font-mono text-neutral-400 pt-1 border-t border-amber-500/20">
-              <span>Counter Wella: <strong className="text-white">{oppWellaNumber}</strong></span>
-              <span>Counter L&apos;Oréal: <strong className="text-white">{oppIccNumber}</strong></span>
-            </div>
-
-            {/* Exposed Underlying Pigment Row */}
-            <div className="pt-2 border-t border-neutral-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-[11px]">
-              <div className="flex items-center gap-1.5 text-neutral-300">
-                <span>🧬 NRP:</span>
-                <span className="font-bold text-white px-1.5 py-0.5 rounded bg-neutral-900 border border-neutral-700 text-[10px]">
-                  {levelMetric.eupName}
+              <div className="pt-2 border-t border-neutral-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="text-neutral-300">
+                  🧬 NRP: <strong className="text-white">{levelMetric.eupName}</strong>
                 </span>
-                <span className="text-[10px] text-neutral-400">({levelMetric.eupMelaninDistribution})</span>
-              </div>
-              <div className="flex items-center gap-1 text-[10px]">
-                <span className="text-neutral-400">Anti-Warmth:</span>
-                <span className="font-mono font-bold text-cyan-400 bg-cyan-950/60 px-1.5 py-0.5 rounded border border-cyan-800/40">
-                  {levelMetric.eupCancelReflect} ({levelMetric.eupCancelToneName})
+                <span className="font-mono text-[10px] text-cyan-400">
+                  Anti-Warmth: {levelMetric.eupCancelReflect} • Wella {oppWellaNumber}
                 </span>
               </div>
             </div>
-          </div>
+          </details>
         </div>
       </div>
     </div>

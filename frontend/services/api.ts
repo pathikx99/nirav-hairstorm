@@ -13,7 +13,8 @@ export function getApiBaseUrl(): string {
     return process.env.NEXT_PUBLIC_API_URL;
   }
   if (typeof window !== "undefined" && window.location.hostname) {
-    return `http://${window.location.hostname}:8000/api/v1`;
+    const proto = window.location.protocol === "https:" ? "https:" : "http:";
+    return `${proto}//${window.location.hostname}:8000/api/v1`;
   }
   return "http://localhost:8000/api/v1";
 }
@@ -41,13 +42,14 @@ export async function apiClient<T>(
     let errorDetail = `HTTP ${response.status} ${response.statusText}`;
     try {
       const errorJson = await response.json();
-      if (errorJson.detail) {
+      const rawDetail = errorJson?.error?.detail ?? errorJson?.detail;
+      if (rawDetail) {
         errorDetail =
-          typeof errorJson.detail === "string"
-            ? errorJson.detail
-            : Array.isArray(errorJson.detail)
-            ? errorJson.detail.map((d: { msg?: string }) => d.msg || JSON.stringify(d)).join(", ")
-            : JSON.stringify(errorJson.detail);
+          typeof rawDetail === "string"
+            ? rawDetail
+            : Array.isArray(rawDetail)
+            ? rawDetail.map((d: { msg?: string }) => d.msg || JSON.stringify(d)).join(", ")
+            : JSON.stringify(rawDetail);
       }
     } catch {
       // ignore json parse error

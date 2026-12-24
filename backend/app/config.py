@@ -24,6 +24,19 @@ class Settings(BaseSettings):
     VERSION: str = "1.0.0"
     DEBUG: bool = False
 
+    # ── Rate Limiting & Reverse Proxy ────────────────────────────────
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_PER_MINUTE: int = 300
+    # Trusted reverse-proxy IPs/CIDRs allowed to supply X-Forwarded-For / X-Real-IP.
+    # Private Docker/Nginx/loopback ranges are trusted by default; public IPs are never trusted unless listed.
+    TRUSTED_PROXY_IPS: list[str] = [
+        "127.0.0.1",
+        "::1",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+    ]
+
     # ── Database / Catalogue Mode ────────────────────────────────────
     # Default to in-memory JSON catalogue loading (zero SQLite runtime dependency).
     # Set USE_JSON_CATALOGUE=false to use DATABASE_URL (PostgreSQL / SQLite).
@@ -39,9 +52,6 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3000",
         "http://127.0.0.1:3001",
         "http://127.0.0.1:3050",
-        "http://192.168.29.223:3000",
-        "http://192.168.29.223:3001",
-        "http://192.168.29.223:3050",
     ]
 
     # ── Derived helpers ──────────────────────────────────────────────

@@ -34,9 +34,12 @@ router = APIRouter(prefix="/shade-mapping", tags=["shade-mapping"])
 class ShadeResolveRequest(BaseModel):
     manufacturer_id: UUID | None = None
     product_id: UUID | None = None
-    market: str = Field(..., description="Market code, e.g. 'IN'")
+    market: str = Field(..., min_length=2, max_length=16, description="Market code, e.g. 'IN'")
     shade_code: str = Field(
-        ..., description="Original manufacturer shade code, e.g. '7/1' or '7.16'"
+        ...,
+        min_length=1,
+        max_length=64,
+        description="Original manufacturer shade code, e.g. '7/1' or '7.16'",
     )
 
 

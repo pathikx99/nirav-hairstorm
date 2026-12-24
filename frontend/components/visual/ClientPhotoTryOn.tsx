@@ -101,6 +101,7 @@ export function ClientPhotoTryOn({
         style={{ aspectRatio: `${dimensions.w} / ${dimensions.h}` }}
       >
         {/* Original Before Layer */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- dynamic client data URL preview */}
         <img
           src={photoDataUrl}
           alt="Original Client Hair"

@@ -506,3 +506,43 @@ def test_formulation_engine_blocks_magma_on_scalp_under_principle6():
     assert res.status == FormulationResultStatusEnum.BLOCKED
     assert res.stages == []
     assert any(c.check_code == "SAFETY_MAGMA_ON_SCALP" and c.status == SafetyStatusEnum.BLOCKED for c in res.safety_checks)
+
+
+def test_formulation_engine_closest_shade_fallback_avoids_xx_placeholder():
+    """Verify missing exact level+tone resolves closest real shade and labels it clearly instead of 9/xx."""
+    mfg, lines, shades, devs, rules, cat_ver = _build_mock_wella_context()
+
+    # Request Level 9 COPPER (mock Wella context has 7/43 COPPER/GOLD and 7/0, 9/0 etc., no 9/4)
+    assessment = HairAssessmentInput(
+        history=ClientHistoryInput(patch_test_completed_48h=True),
+        roots=HairRegionInput(region=HairRegionEnum.ROOTS, observed_level=UniversalLevel(5)),
+        mid_lengths=HairRegionInput(region=HairRegionEnum.MID_LENGTHS, observed_level=UniversalLevel(5)),
+        ends=HairRegionInput(region=HairRegionEnum.ENDS, observed_level=UniversalLevel(5)),
+    )
+    target = TargetColourInput(
+        universal_level=UniversalLevel(9),
+        primary_tone=ToneFamilyEnum.COPPER,
+        secondary_tone=None,
+    )
+
+    res = FormulationEngine.evaluate(
+        assessment=assessment,
+        target=target,
+        manufacturer=mfg,
+        product_lines=lines,
+        shades=shades,
+        developers=devs,
+        rules=rules,
+        catalogue_version=cat_ver,
+    )
+
+    assert len(res.stages) >= 1
+    toner_or_deposit_products = [
+        p for st in res.stages for p in st.products if p.product_type in ("SHADE", "MELT_GLAZE")
+    ]
+    assert len(toner_or_deposit_products) >= 1
+    chosen = toner_or_deposit_products[0]
+    assert chosen.shade_code != "9/xx"
+    assert "(Closest Shade)" in (chosen.shade_name or "")
+    assert "Closest shade" in (chosen.notes or "")
+    assert any("using closest shade" in w.lower() for w in res.warnings)

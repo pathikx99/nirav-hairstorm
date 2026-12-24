@@ -2,50 +2,48 @@
 
 import React, { useEffect, useState } from "react";
 
-interface VisualKitchenTimerProps {
-  initialMinutes: number;
+export interface BowlTimer {
+  remaining: number;
+  deadline: number | null;
 }
 
-export function VisualKitchenTimer({ initialMinutes }: VisualKitchenTimerProps) {
-  const [prevInitialMinutes, setPrevInitialMinutes] = useState(initialMinutes);
-  const [secondsLeft, setSecondsLeft] = useState(initialMinutes * 60);
-  const [isRunning, setIsRunning] = useState(false);
+interface VisualKitchenTimerProps {
+  initialMinutes: number;
+  timer?: BowlTimer;
+  onTimerChange?: (timer: BowlTimer) => void;
+}
 
-  if (initialMinutes !== prevInitialMinutes) {
-    setPrevInitialMinutes(initialMinutes);
-    setSecondsLeft(initialMinutes * 60);
-    setIsRunning(false);
-  }
+export function VisualKitchenTimer({ initialMinutes, timer, onTimerChange }: VisualKitchenTimerProps) {
+  const initial = { remaining: initialMinutes * 60, deadline: null };
+  const [localTimer, setLocalTimer] = useState<BowlTimer>(initial);
+  const current = timer ?? (onTimerChange ? initial : localTimer);
+  const update = onTimerChange ?? setLocalTimer;
+  const [now, setNow] = useState(() => Date.now());
+
+  // A deadline survives tab changes and browser throttling without losing elapsed time.
+  const secondsLeft = current.deadline === null
+    ? current.remaining
+    : Math.max(0, Math.ceil((current.deadline - now) / 1000));
+  const isRunning = current.deadline !== null && secondsLeft > 0;
 
   useEffect(() => {
-    let interval: NodeJS.Timeout | null = null;
-    if (isRunning && secondsLeft > 0) {
-      interval = setInterval(() => {
-        setSecondsLeft((prev) => {
-          if (prev <= 1) {
-            setIsRunning(false);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [isRunning, secondsLeft]);
+    if (!isRunning) return;
+    const tick = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(tick);
+  }, [isRunning]);
 
   const toggleRun = () => {
-    if (!isRunning && secondsLeft === 0) {
-      setSecondsLeft(initialMinutes * 60);
+    const time = Date.now();
+    setNow(time);
+    if (isRunning && current.deadline !== null) {
+      update({ remaining: Math.max(0, Math.ceil((current.deadline - time) / 1000)), deadline: null });
+    } else {
+      const remaining = secondsLeft || initial.remaining;
+      update({ remaining, deadline: time + remaining * 1000 });
     }
-    setIsRunning(!isRunning);
   };
 
-  const resetTimer = () => {
-    setIsRunning(false);
-    setSecondsLeft(initialMinutes * 60);
-  };
+  const resetTimer = () => update(initial);
 
   const minutes = Math.floor(secondsLeft / 60);
   const seconds = secondsLeft % 60;

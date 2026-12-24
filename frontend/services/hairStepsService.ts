@@ -217,13 +217,35 @@ export function calculateHairAchievementPlan(
     assessment?.ends?.grey_percentage || 0
   );
 
-  const hasHenna = Boolean(assessment?.history?.has_metallic_salts_or_henna);
-  const hasRelaxer = Boolean(assessment?.history?.has_sodium_hydroxide_relaxer);
+  const servicesList = assessment?.history?.previous_chemical_services ?? [];
+  const normalizedServices = servicesList.map((s) =>
+    s
+      .normalize("NFKC")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\x00-\x1f\x7f]/g, "")
+      .toLowerCase()
+      .replace(/[\s_-]+/g, " ")
+      .trim()
+  );
+  const hasHenna = Boolean(
+    assessment?.history?.has_metallic_salts_or_henna ||
+      normalizedServices.some((s) =>
+        /\b(henna|mehendi|mehndi|indigo|lawsonia|bigen|kali mehndi)\b|metallic salt|(herbal|ayurvedic) dye/i.test(s)
+      )
+  );
+  const hasPerm = normalizedServices.some((s) =>
+    /\b(perm|permed|perming|perms|permanent wave|thioglycolate|thio|chemical wave|cold wave)\b|rebond|keratin straight/i.test(s)
+  );
+  const hasRelaxer = Boolean(
+    assessment?.history?.has_sodium_hydroxide_relaxer ||
+      normalizedServices.some((s) =>
+        /(sodium hydroxide|lye|relaxer|rebond|naoh|guanidine|calcium hydroxide)/i.test(s)
+      )
+  );
   const hasHardWater = Boolean(
     assessment?.history?.has_hard_water ||
-      assessment?.history?.previous_chemical_services?.some((s) =>
-        /hard water|well water|borewell/i.test(s)
-      )
+      servicesList.some((s) => /hard water|well water|borewell/i.test(s))
   );
 
   const exposedPigment = UNDERLYING_PIGMENTS[targetLevel] || UNDERLYING_PIGMENTS[7];
@@ -254,11 +276,20 @@ export function calculateHairAchievementPlan(
     });
   }
 
+  if (hasPerm && (levelDelta >= 3 || (hasArtificialColor && levelDelta > 0))) {
+    safetyAlerts.push({
+      en: "Ammonium Thioglycolate Permed Hair: High-volume peroxide lift or persulfate lightener risks irreversible disulfide bond rupture.",
+      hi: "Professional Salon Step",
+      severity: "BLOCKED",
+    });
+  }
+
   if (hasRelaxer) {
+    const lyeBlocked = levelDelta >= 2 || (hasArtificialColor && levelDelta > 0);
     safetyAlerts.push({
       en: "Sodium Hydroxide Relaxer treated hair. High lift peroxide and bleach will dissolve hair bonds.",
       hi: "Professional Salon Step",
-      severity: "WARNING",
+      severity: lyeBlocked ? "BLOCKED" : "WARNING",
     });
   }
 
@@ -834,10 +865,14 @@ export function buildPlanFromFormulation(
     const isLighten = st.service_type === "LIGHTENING" || st.products.some((p) => p.product_type === "LIGHTENER");
 
     const icon = isChelation ? "💧" : isFiller ? "⚠️" : isLighten ? "⚡" : st.service_type === "TONING" ? "💎" : "🥣";
-    const matchingRegionNotes = formulation.regions
-      ?.filter((r) => st.target_regions.includes(r.region))
-      .flatMap((r) => [r.grey_coverage_notes, r.repigmentation_notes, r.porosity_compensation_notes, r.special_mix_notes])
-      .filter((n): n is string => Boolean(n));
+    const matchingRegionNotes = Array.from(
+      new Set(
+        formulation.regions
+          ?.filter((r) => st.target_regions.includes(r.region))
+          .flatMap((r) => [r.grey_coverage_notes, r.repigmentation_notes, r.porosity_compensation_notes, r.special_mix_notes])
+          .filter((n): n is string => Boolean(n)) ?? []
+      )
+    );
 
     return {
       stepNumber,

@@ -76,9 +76,12 @@ class ApplicationTechniqueEnum(str, Enum):
     """Application method / placement technique."""
 
     REGROWTH_ONLY = "REGROWTH_ONLY"
+    ROOT_TOUCH_UP = "ROOT_TOUCH_UP"
     FULL_HEAD = "FULL_HEAD"
     BALAYAGE_FOIL = "BALAYAGE_FOIL"
+    BALAYAGE = "BALAYAGE"
     TONING_GLOSS = "TONING_GLOSS"
+    GLOSS_TONING = "GLOSS_TONING"
     DUAL_APPLICATION = "DUAL_APPLICATION"
     SHADOW_ROOT = "SHADOW_ROOT"
     COLOR_MELT = "COLOR_MELT"

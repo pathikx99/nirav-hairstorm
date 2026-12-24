@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { readAssessment } from "../../services/consultationStorage";
 import { useRouter } from "next/navigation";
 import {
   ClientHistoryInput,
@@ -19,15 +20,16 @@ import { StickyBottomBar } from "../../components/StickyBottomBar";
 
 export default function StartingHairPage() {
   const router = useRouter();
+  const [saveFailed, setSaveFailed] = useState(false);
   const {
     lightingMode,
     setLightingMode,
+    clearClientSession,
   } = useApp();
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
-  const [activeZone, setActiveZone] = useState<"ROOTS" | "MID_LENGTHS" | "ENDS">("ROOTS");
   const [safetyExpanded, setSafetyExpanded] = useState(false);
 
-  const [roots, setRoots] = useState<HairRegionInput>({
+  const [hair, setHair] = useState<HairRegionInput>({
     region: "ROOTS",
     observed_level: 1,
     observed_undertone: "NATURAL",
@@ -66,6 +68,9 @@ export default function StartingHairPage() {
     colourist_confirmed: true,
   });
 
+  const [editingZone, setEditingZone] = useState<HairRegionInput["region"]>("ROOTS");
+  const [zonesCustomized, setZonesCustomized] = useState(false);
+
   const [history, setHistory] = useState<ClientHistoryInput>({
     has_allergy_history: false,
     allergy_details: null,
@@ -80,24 +85,39 @@ export default function StartingHairPage() {
 
   // Safely load saved assessment data from localStorage on client mount
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("nh_hair_assessment");
-      if (saved) {
-        const parsed: HairAssessmentInput = JSON.parse(saved);
-        if (parsed.roots) setRoots(parsed.roots);
-        if (parsed.mid_lengths) setMidLengths(parsed.mid_lengths);
-        if (parsed.ends) setEnds(parsed.ends);
-        if (parsed.history) setHistory(parsed.history);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const saved = readAssessment(localStorage.getItem("nh_hair_assessment"));
+        if (!saved) return;
+        setHair(saved.roots);
+        setMidLengths(saved.mid_lengths);
+        setEnds(saved.ends);
+        setHistory(saved.history);
+        const fields = ["observed_level", "observed_undertone", "grey_percentage", "porosity",
+          "condition", "existing_artificial_colour", "is_bleached"] as const;
+        setZonesCustomized([saved.mid_lengths, saved.ends].some(zone =>
+          fields.some(field => zone[field] !== saved.roots[field])));
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
-    }
+    });
+    return () => { cancelled = true; };
   }, []);
 
   const [contraindicationWarningOpen, setContraindicationWarningOpen] = useState(false);
 
-  const normalizedScalp = (history.scalp_condition || "normal").toLowerCase();
-  const hasScalpBlock = ["abraded", "inflamed", "irritated", "broken_skin"].includes(normalizedScalp);
+  const allowedScalpConditions = new Set([
+    "normal",
+    "healthy",
+    "intact",
+    "sensitive",
+    "oily",
+    "dry",
+  ]);
+  const normalizedScalp = (history.scalp_condition || "").trim().toLowerCase();
+  const hasScalpBlock = !allowedScalpConditions.has(normalizedScalp);
 
   const hasHardContraindication =
     history.has_allergy_history ||
@@ -105,18 +125,25 @@ export default function StartingHairPage() {
     hasScalpBlock;
 
   const executeProceed = () => {
+    const resolvedMid: HairRegionInput = zonesCustomized
+      ? { ...midLengths, region: "MID_LENGTHS", is_on_scalp: false }
+      : { ...hair, region: "MID_LENGTHS", is_on_scalp: false };
+    const resolvedEnds: HairRegionInput = zonesCustomized
+      ? { ...ends, region: "ENDS", is_on_scalp: false }
+      : { ...hair, region: "ENDS", is_on_scalp: false };
     const assessment: HairAssessmentInput = {
       market: "IN",
-      roots,
-      mid_lengths: midLengths,
-      ends,
+      roots: { ...hair, region: "ROOTS", is_on_scalp: true },
+      mid_lengths: resolvedMid,
+      ends: resolvedEnds,
       history,
       colourist_confirmation_status: true,
     };
     try {
       localStorage.setItem("nh_hair_assessment", JSON.stringify(assessment));
     } catch {
-      // ignore
+      setSaveFailed(true);
+      return;
     }
     router.push("/target-colour");
   };
@@ -130,39 +157,64 @@ export default function StartingHairPage() {
   };
 
   const handleApplyPhotoPredictions = (
-    pRoots: Partial<HairRegionInput>,
-    pMid: Partial<HairRegionInput>,
-    pEnds: Partial<HairRegionInput>
+    rootsPred: Partial<HairRegionInput>,
+    midPred?: Partial<HairRegionInput>,
+    endsPred?: Partial<HairRegionInput>,
   ) => {
-    setRoots((prev) => ({ ...prev, ...pRoots }));
-    setMidLengths((prev) => ({ ...prev, ...pMid }));
-    setEnds((prev) => ({ ...prev, ...pEnds }));
-  };
-
-  const [syncAllZones, setSyncAllZones] = useState(true);
-
-  const currentRegion =
-    activeZone === "ROOTS"
-      ? roots
-      : activeZone === "MID_LENGTHS"
-      ? midLengths
-      : ends;
-
-  const setCurrentRegion = (updated: HairRegionInput) => {
-    if (syncAllZones) {
-      setRoots((prev) => ({ ...prev, ...updated, region: "ROOTS", is_on_scalp: true }));
-      setMidLengths((prev) => ({ ...prev, ...updated, region: "MID_LENGTHS", is_on_scalp: false }));
-      setEnds((prev) => ({ ...prev, ...updated, region: "ENDS", is_on_scalp: false }));
-    } else {
-      if (activeZone === "ROOTS") {
-        setRoots((prev) => ({ ...prev, ...updated, region: "ROOTS", is_on_scalp: true }));
-      } else if (activeZone === "MID_LENGTHS") {
-        setMidLengths((prev) => ({ ...prev, ...updated, region: "MID_LENGTHS", is_on_scalp: false }));
-      } else {
-        setEnds((prev) => ({ ...prev, ...updated, region: "ENDS", is_on_scalp: false }));
-      }
+    setHair((prev) => ({ ...prev, ...rootsPred, region: "ROOTS", is_on_scalp: true }));
+    if (midPred) {
+      setMidLengths((prev) => ({ ...prev, ...midPred, region: "MID_LENGTHS", is_on_scalp: false }));
     }
+    if (endsPred) {
+      setEnds((prev) => ({ ...prev, ...endsPred, region: "ENDS", is_on_scalp: false }));
+    }
+    setEditingZone("ROOTS");
+    setZonesCustomized(Boolean(midPred || endsPred));
   };
+
+  const handleClearSession = () => {
+    clearClientSession();
+    const baseHair: HairRegionInput = {
+      region: "ROOTS",
+      observed_level: 1,
+      observed_undertone: "NATURAL",
+      existing_artificial_colour: false,
+      is_bleached: false,
+      grey_percentage: 0,
+      porosity: "NORMAL",
+      condition: "HEALTHY",
+      is_on_scalp: true,
+      colourist_confirmed: true,
+    };
+    setEditingZone("ROOTS");
+    setHair(baseHair);
+    setMidLengths({ ...baseHair, region: "MID_LENGTHS", is_on_scalp: false });
+    setEnds({ ...baseHair, region: "ENDS", is_on_scalp: false });
+    setZonesCustomized(false);
+    setHistory({
+      has_allergy_history: false,
+      allergy_details: null,
+      patch_test_completed_48h: true,
+      scalp_condition: "normal",
+      previous_chemical_services: [],
+      has_metallic_salts_or_henna: false,
+      has_sodium_hydroxide_relaxer: false,
+      hair_texture: "MEDIUM",
+      has_hard_water: false,
+    });
+  };
+
+  const currentRegion = editingZone === "ROOTS" ? hair : editingZone === "MID_LENGTHS" ? midLengths : ends;
+  const setCurrentRegion = editingZone === "ROOTS" ? setHair : editingZone === "MID_LENGTHS" ? setMidLengths : setEnds;
+
+  function selectZone(zone: HairRegionInput["region"]) {
+    if (!zonesCustomized && zone !== "ROOTS") {
+      setMidLengths({ ...hair, region: "MID_LENGTHS", is_on_scalp: false });
+      setEnds({ ...hair, region: "ENDS", is_on_scalp: false });
+      setZonesCustomized(true);
+    }
+    setEditingZone(zone);
+  }
 
   const handleHairLevelChange = (level: UniversalLevel) => {
     setCurrentRegion({
@@ -174,45 +226,17 @@ export default function StartingHairPage() {
     });
   };
 
-  const handleApplyToAllZones = () => {
-    setRoots((prev) => ({
-      ...prev,
-      observed_level: currentRegion.observed_level,
-      observed_undertone: currentRegion.observed_undertone,
-      grey_percentage: currentRegion.grey_percentage,
-      existing_artificial_colour: currentRegion.existing_artificial_colour,
-      is_bleached: currentRegion.is_bleached,
-      porosity: currentRegion.porosity,
-      condition: currentRegion.condition,
-    }));
-    setMidLengths((prev) => ({
-      ...prev,
-      observed_level: currentRegion.observed_level,
-      observed_undertone: currentRegion.observed_undertone,
-      grey_percentage: currentRegion.grey_percentage,
-      existing_artificial_colour: currentRegion.existing_artificial_colour,
-      is_bleached: currentRegion.is_bleached,
-      porosity: currentRegion.porosity,
-      condition: currentRegion.condition,
-    }));
-    setEnds((prev) => ({
-      ...prev,
-      observed_level: currentRegion.observed_level,
-      observed_undertone: currentRegion.observed_undertone,
-      grey_percentage: currentRegion.grey_percentage,
-      existing_artificial_colour: currentRegion.existing_artificial_colour,
-      is_bleached: currentRegion.is_bleached,
-      porosity: currentRegion.porosity,
-      condition: currentRegion.condition,
-    }));
-  };
-
 
 
   const levels: UniversalLevel[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6 pb-28 sm:pb-24">
+      {saveFailed && (
+        <p role="alert" className="rounded-xl border border-rose-500 p-3 text-rose-200">
+          Could not save this consultation. Check browser storage and retry before continuing.
+        </p>
+      )}
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-neutral-800 pb-5">
         <div>
@@ -227,7 +251,30 @@ export default function StartingHairPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {zonesCustomized && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingZone("ROOTS");
+                setZonesCustomized(false);
+                setMidLengths({ ...hair, region: "MID_LENGTHS", is_on_scalp: false });
+                setEnds({ ...hair, region: "ENDS", is_on_scalp: false });
+              }}
+              title={`Multi-Zone active: Roots L${hair.observed_level}, Mids L${midLengths.observed_level}, Ends L${ends.observed_level}`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] font-bold text-amber-300 hover:bg-amber-500/20 transition-all"
+            >
+              <span>R:{hair.observed_level} • M:{midLengths.observed_level} • E:{ends.observed_level}</span>
+              <span className="text-neutral-400">↺ Sync</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleClearSession}
+            className="inline-flex items-center gap-1.5 rounded-2xl border border-neutral-700 bg-neutral-900 hover:bg-neutral-800 px-3 py-2.5 text-xs font-bold text-neutral-300 hover:text-white transition-all"
+          >
+            <span>🧹</span> Clear Session
+          </button>
           <button
             type="button"
             onClick={() => setPhotoModalOpen(true)}
@@ -255,6 +302,22 @@ export default function StartingHairPage() {
 
 
 
+        <section aria-label="Hair regions" className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {([["ROOTS", zonesCustomized ? "Roots" : "All hair"], ["MID_LENGTHS", "Mid-lengths"], ["ENDS", "Ends"]] as const).map(([zone, label]) => (
+              <button key={zone} type="button" aria-pressed={editingZone === zone}
+                onClick={() => selectZone(zone)}
+                className="rounded-xl bg-neutral-800 px-4 py-2 text-sm font-bold aria-pressed:bg-amber-400 aria-pressed:text-black">
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-neutral-400">
+            {zonesCustomized ? "Edit each region separately. Sync copies the roots to all regions." :
+              "Choose mid-lengths or ends to record a different colour or condition."}
+          </p>
+        </section>
+
         <StrandColourView
           shade={{
             level: (currentRegion.observed_level || 1) as UniversalLevel,
@@ -273,94 +336,13 @@ export default function StartingHairPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-800 pb-3">
               <div>
                 <h2 className="text-base sm:text-lg font-black text-white">
-                  {syncAllZones
-                    ? "All Hair (Uniform Colour)"
-                    : activeZone === "ROOTS"
-                    ? "1. Roots / Regrowth"
-                    : activeZone === "MID_LENGTHS"
-                    ? "2. Mid-Lengths"
-                    : "3. Ends / Tips"}
+                  Current Hair State
                 </h2>
                 <p className="text-[11px] text-neutral-400">
-                  {syncAllZones
-                    ? "Changes apply to roots, mids & ends together."
-                    : "Adjust each section separately for regrowth, bands, or bleached ends."}
+                  Set the client&apos;s starting hair level, grey %, dye history, and condition.
                 </p>
               </div>
-
-              <div className="flex items-center gap-1 rounded-xl bg-neutral-950 p-1 border border-neutral-800 shrink-0 self-start sm:self-auto">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSyncAllZones(true);
-                    handleApplyToAllZones();
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                    syncAllZones
-                      ? "bg-amber-500 text-neutral-950 shadow-sm"
-                      : "text-neutral-400 hover:text-white"
-                  }`}
-                >
-                  🔗 Same All Over
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSyncAllZones(false)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                    !syncAllZones
-                      ? "bg-amber-500 text-neutral-950 shadow-sm"
-                      : "text-neutral-400 hover:text-white"
-                  }`}
-                >
-                  ✂️ Roots / Mids / Ends
-                </button>
-              </div>
             </div>
-
-            {/* Zone Selector Tabs (shown when customizing separate zones) */}
-            {!syncAllZones && (
-              <div className="flex items-center gap-2 p-1.5 bg-neutral-950/80 rounded-2xl border border-neutral-800/80">
-                <button
-                  type="button"
-                  onClick={() => setActiveZone("ROOTS")}
-                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                    activeZone === "ROOTS"
-                      ? "bg-amber-500 text-neutral-950 shadow-md shadow-amber-500/20"
-                      : "text-neutral-400 hover:text-white hover:bg-neutral-900"
-                  }`}
-                >
-                  <span>🌱</span>
-                  <span>Roots</span>
-                  <span className="text-[10px] opacity-80 font-mono">L{roots.observed_level}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveZone("MID_LENGTHS")}
-                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                    activeZone === "MID_LENGTHS"
-                      ? "bg-amber-500 text-neutral-950 shadow-md shadow-amber-500/20"
-                      : "text-neutral-400 hover:text-white hover:bg-neutral-900"
-                  }`}
-                >
-                  <span>〰️</span>
-                  <span>Mids</span>
-                  <span className="text-[10px] opacity-80 font-mono">L{midLengths.observed_level}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveZone("ENDS")}
-                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                    activeZone === "ENDS"
-                      ? "bg-amber-500 text-neutral-950 shadow-md shadow-amber-500/20"
-                      : "text-neutral-400 hover:text-white hover:bg-neutral-900"
-                  }`}
-                >
-                  <span>✨</span>
-                  <span>Ends</span>
-                  <span className="text-[10px] opacity-80 font-mono">L{ends.observed_level}</span>
-                </button>
-              </div>
-            )}
 
             {/* Bleached / Pre-lightened Check */}
             <div className="rounded-2xl border border-neutral-800 bg-neutral-950/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -463,10 +445,10 @@ export default function StartingHairPage() {
             <div className="rounded-2xl border border-neutral-800 bg-neutral-950/70 p-4 flex items-center justify-between gap-4">
               <div>
                 <span className="text-sm font-bold text-white block">
-                  Has this zone been coloured before?
+                  Has this hair been coloured before?
                 </span>
                 <span className="text-xs text-neutral-400 block mt-0.5">
-                  Is there existing artificial hair colour on this zone?
+                  Is there existing artificial hair colour on the hair?
                 </span>
               </div>
               <div className="flex gap-2">
@@ -505,11 +487,62 @@ export default function StartingHairPage() {
               </div>
             </div>
 
+            {/* Chlorine / Green Cast Check */}
+            <div className="rounded-2xl border border-neutral-800 bg-neutral-950/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span className="text-sm font-bold text-white block">
+                  Visible Chlorine / Green Cast?
+                </span>
+                <span className="text-xs text-neutral-400 block mt-0.5">
+                  Pool chlorine or copper buildup causing greenish tint on {editingZone === "ROOTS" ? "roots" : editingZone === "MID_LENGTHS" ? "mid-lengths" : "ends"}?
+                </span>
+              </div>
+              <div className="flex gap-2 shrink-0">
+                <button
+                  type="button"
+                  aria-pressed={currentRegion.observed_undertone === "GREEN"}
+                  onClick={() =>
+                    setCurrentRegion({
+                      ...currentRegion,
+                      observed_undertone: "GREEN",
+                    })
+                  }
+                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                    currentRegion.observed_undertone === "GREEN"
+                      ? "bg-emerald-500 text-neutral-950 shadow-md ring-2 ring-emerald-300"
+                      : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                  }`}
+                >
+                  🏊 YES (Green Cast)
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={currentRegion.observed_undertone !== "GREEN"}
+                  onClick={() =>
+                    setCurrentRegion({
+                      ...currentRegion,
+                      observed_undertone:
+                        currentRegion.observed_undertone === "GREEN"
+                          ? getUndertoneColor(currentRegion.observed_level).toneFamily
+                          : currentRegion.observed_undertone,
+                    })
+                  }
+                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                    currentRegion.observed_undertone !== "GREEN"
+                      ? "bg-neutral-700 text-white shadow-md ring-1 ring-neutral-400"
+                      : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                  }`}
+                >
+                  ✓ NO
+                </button>
+              </div>
+            </div>
+
             {/* Porosity & Fiber Condition (Per Zone) */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <fieldset className="rounded-2xl border border-neutral-800 bg-neutral-950/70 p-4 space-y-2.5">
                 <legend className="text-xs font-bold text-white flex items-center gap-2">
-                  <span>🧽 Cuticle Porosity (Zone Intake Speed)</span>
+                  <span>🧽 Cuticle Porosity (Intake Speed)</span>
                 </legend>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(
@@ -655,10 +688,7 @@ export default function StartingHairPage() {
                 Hair State:
               </span>
               <span className="px-2.5 py-1 rounded-lg bg-neutral-900 border border-neutral-800 text-xs font-black text-amber-300 whitespace-nowrap">
-                Roots: L{roots.observed_level} ({roots.grey_percentage}% grey)
-              </span>
-              <span className="px-2.5 py-1 rounded-lg bg-neutral-900 border border-neutral-800 text-xs font-black text-neutral-200 whitespace-nowrap">
-                Lengths: L{midLengths.observed_level}
+                Level {hair.observed_level} ({hair.grey_percentage}% grey)
               </span>
               {history.has_allergy_history ? (
                 <span className="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-500/50 text-xs font-black text-rose-300 whitespace-nowrap">

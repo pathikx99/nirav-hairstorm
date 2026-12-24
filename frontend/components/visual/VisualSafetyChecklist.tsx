@@ -65,6 +65,19 @@ export function VisualSafetyChecklist({
   const isBleached = history.previous_chemical_services.includes("bleach");
   const isPermed = history.previous_chemical_services.includes("perm");
   const hasDirectDye = history.previous_chemical_services.includes("direct_dye");
+  const hasThioStraightening = history.previous_chemical_services.includes("thio_straightening");
+  const managedServiceKeys = new Set(["bleach", "perm", "direct_dye", "thio_straightening"]);
+  const otherServicesText = history.previous_chemical_services
+    .filter((s) => !managedServiceKeys.has(s))
+    .join(", ");
+  const handleOtherServicesChange = (raw: string) => {
+    const kept = history.previous_chemical_services.filter((s) => managedServiceKeys.has(s));
+    const extras = raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    onChange({ ...history, previous_chemical_services: [...kept, ...extras] });
+  };
   const activeScalp = (history.scalp_condition || "normal").toLowerCase();
   const activeTexture = history.hair_texture || "MEDIUM";
   const hasHardWater = Boolean(history.has_hard_water);
@@ -281,6 +294,35 @@ export function VisualSafetyChecklist({
               <span>✓</span> NO (Natural Texture)
             </button>
           </div>
+          {history.has_sodium_hydroxide_relaxer && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="text-indigo-200 font-bold">Type:</span>
+              <button
+                type="button"
+                aria-pressed={!hasThioStraightening}
+                onClick={() => handleToggleService("thio_straightening", false)}
+                className={`px-2.5 py-1 rounded-lg font-bold border transition-colors cursor-pointer ${
+                  !hasThioStraightening
+                    ? "bg-indigo-500 text-white border-indigo-300"
+                    : "bg-neutral-900 text-neutral-300 border-neutral-700"
+                }`}
+              >
+                Lye / Guanidine (NaOH)
+              </button>
+              <button
+                type="button"
+                aria-pressed={hasThioStraightening}
+                onClick={() => handleToggleService("thio_straightening", true)}
+                className={`px-2.5 py-1 rounded-lg font-bold border transition-colors cursor-pointer ${
+                  hasThioStraightening
+                    ? "bg-indigo-500 text-white border-indigo-300"
+                    : "bg-neutral-900 text-neutral-300 border-neutral-700"
+                }`}
+              >
+                Thio / Japanese Rebond
+              </button>
+            </div>
+          )}
         </div>
 
         {/* 5. 48-HOUR PATCH TEST (ALLERGY ALERT TEST) */}
@@ -528,6 +570,23 @@ export function VisualSafetyChecklist({
             >
               <span>🎨</span> {hasDirectDye ? "✓ Semi / Box Direct Dye" : "Semi / Box Direct Dye"}
             </button>
+          </div>
+
+          <div className="mt-3 pt-2.5 border-t border-neutral-800 space-y-1">
+            <label
+              htmlFor="other-chemical-services"
+              className="text-[11px] font-bold text-neutral-300 block"
+            >
+              Other prior treatments (comma-separated, optional)
+            </label>
+            <input
+              id="other-chemical-services"
+              type="text"
+              value={otherServicesText}
+              onChange={(e) => handleOtherServicesChange(e.target.value)}
+              placeholder="e.g. indigo, black henna, keratin, box dye"
+              className="w-full rounded-xl border border-neutral-700 bg-neutral-950 px-3 py-2 text-xs text-white placeholder:text-neutral-500 focus:border-amber-400 focus:outline-none"
+            />
           </div>
         </fieldset>
       </div>

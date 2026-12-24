@@ -73,6 +73,7 @@ export function StrandColourView({
   onShadeChange,
 }: StrandColourViewProps) {
   const context = useApp();
+  const isMultiBlend = (activeSpec.blendShades?.length ?? 0) >= 2;
   const previewShade = getHairPreviewShade(activeSpec);
   const activeColorimetry = computeHairColorimetry(
     activeSpec.level,
@@ -141,7 +142,7 @@ export function StrandColourView({
             </h3>
           </div>
           <span className="text-[10px] font-mono font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30">
-            L{activeSpec.level} • {exposedPigment ? "Bleached base" : activeShadeInfo.code}
+            L{activeSpec.level} • {exposedPigment ? "Bleached base" : isMultiBlend ? `${activeSpec.blendShades!.length}-Colour Mix` : activeShadeInfo.code}
           </span>
         </div>
 
@@ -177,7 +178,7 @@ export function StrandColourView({
           </div>
           <figcaption>
             <span className="block text-xs font-black text-white">
-              {exposedPigment?.name ?? activeShadeInfo.name}
+              {exposedPigment?.name ?? (isMultiBlend ? `Custom ${activeSpec.blendShades!.length}-Colour Blend` : activeShadeInfo.name)}
             </span>
             <span className="block text-[10px] text-neutral-400">
               {exposedPigment ? "Exposed pigment" : activeColorimetry.undertoneSummaryEn}

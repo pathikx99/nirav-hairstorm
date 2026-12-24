@@ -3,8 +3,8 @@
     "total_cases": 55,
     "total_passed": 55,
     "pass_rate_pct": 100.0,
-    "mean_accuracy_pct": 99.35,
-    "mean_delta_e00": 0.387,
+    "mean_accuracy_pct": 97.5,
+    "mean_delta_e00": 1.431,
     "category_breakdown": {
       "EXTREME_LIFT": {
         "total": 8,
@@ -61,18 +61,18 @@
           "developer_vol": 6,
           "time_mins": 20,
           "products": [
-            "Special Blonde Pearl Ash (30.0g)",
+            "Illumina Color 10/81 Lightest Pearl Ash Blonde (30.0g)",
             "Pearl Ash (1.0g)"
           ],
-          "instructions": "Apply evenly from roots to ends on towel-dried, pre-lightened hair. Process for 15\u201320 minutes without heat until desired tone refinement is achieved. Emulsify and rinse."
+          "instructions": "Apply evenly from roots to ends on towel-dried, pre-lightened hair. Process for 15\u201320 minutes without heat until desired tone refinement is achieved. Emulsify and rinse. Wella Rule of 12 Post-Bleach Neutralization: Add 2 cm (1.0g) of Special Mix 0/81 to counteract raw underlying yellow/orange exposed during Stage 1 pre-lightening."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 1.201,
-      "accuracy_score_pct": 98.0,
+      "delta_e00_parity": 0.0,
+      "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-02",
@@ -89,7 +89,7 @@
           "developer_vol": 20,
           "time_mins": 40,
           "products": [
-            "Blondor Multi-Blonde Powder (30.0g)"
+            "L'Or\u00e9al Professionnel Persulfate Lightener (30.0g)"
           ],
           "instructions": "Apply to mid-lengths and ends first if artificial colour is present. Process under visual inspection. Apply to regrowth roots once mid-lengths reach half-target lift. Rinse thoroughly, do not shampoo aggressively."
         },
@@ -105,10 +105,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.232,
-      "accuracy_score_pct": 99.54,
+      "delta_e00_parity": 10.28,
+      "accuracy_score_pct": 79.44,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-03",
@@ -122,20 +122,20 @@
       "stages_detail": [
         {
           "stage": 1,
-          "developer_vol": 30,
-          "time_mins": 45,
+          "developer_vol": 40,
+          "time_mins": 50,
           "products": [
             "Igora Royal 8-1 Light Blonde Cendr\u00e9 (60.0g)"
           ],
-          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of 8-1 and 60.0g of Schwarzkopf Professional Igora Royal Oil Developer 9% (30 Vol) (1:1 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 45 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
+          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of 8-1 and 120.00g of Schwarzkopf Professional Igora Royal Oil Developer 12% (40 Vol) (1:2 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 50 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.35,
-      "accuracy_score_pct": 99.3,
+      "delta_e00_parity": 2.54,
+      "accuracy_score_pct": 94.92,
       "passed": true,
-      "notes": "Accurate formulation with 1 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 1 stage(s)"
     },
     {
       "case_id": "DIFF-04",
@@ -152,17 +152,18 @@
           "developer_vol": 30,
           "time_mins": 35,
           "products": [
-            "Pure Perfection 7/40 Medium Blonde Intense Copper (60.0g)"
+            "Pure Perfection 7/40 Medium Blonde Intense Copper (60.0g)",
+            "Natural Gold (9.0g)"
           ],
           "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of 7/40 and 60.0g of Welloxon Perfect 9% (30 Vol) (1:1 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 35 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.341,
-      "accuracy_score_pct": 99.32,
+      "delta_e00_parity": 1.37,
+      "accuracy_score_pct": 97.26,
       "passed": true,
-      "notes": "Accurate formulation with 1 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 1 stage(s)"
     },
     {
       "case_id": "DIFF-05",
@@ -176,20 +177,20 @@
       "stages_detail": [
         {
           "stage": 1,
-          "developer_vol": 30,
+          "developer_vol": 40,
           "time_mins": 50,
           "products": [
             "Special Blonde Pearl Ash (60.0g)"
           ],
-          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of 12/81 and 120.0g of Welloxon Perfect 9% (30 Vol) (1:2 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 50 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
+          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of 12/81 and 120.0g of Welloxon Perfect 12% (40 Vol) (1:2 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 50 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.503,
-      "accuracy_score_pct": 98.99,
+      "delta_e00_parity": 0.0,
+      "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Accurate formulation with 1 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 1 stage(s)"
     },
     {
       "case_id": "DIFF-06",
@@ -203,20 +204,20 @@
       "stages_detail": [
         {
           "stage": 1,
-          "developer_vol": 30,
-          "time_mins": 35,
+          "developer_vol": 40,
+          "time_mins": 50,
           "products": [
             "Majirel 9.3 Very Light Golden Blonde (60.0g)"
           ],
-          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of 9.3 and 90.00g of L'Or\u00e9al Professionnel Oxydant Cr\u00e8me 30 Vol (9%) (1:1.5 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 35 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
+          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of 9.3 and 120.00g of developer (1:2 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 50 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.252,
-      "accuracy_score_pct": 99.5,
+      "delta_e00_parity": 1.1,
+      "accuracy_score_pct": 97.8,
       "passed": true,
-      "notes": "Accurate formulation with 1 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 1 stage(s)"
     },
     {
       "case_id": "DIFF-07",
@@ -230,20 +231,21 @@
       "stages_detail": [
         {
           "stage": 1,
-          "developer_vol": 30,
-          "time_mins": 45,
+          "developer_vol": 40,
+          "time_mins": 50,
           "products": [
-            "Dark Blonde Pure Natural (60.0g)"
+            "Dark Blonde Pure Natural (60.0g)",
+            "Natural Gold (9.0g)"
           ],
-          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of 6/0 and 60.0g of Welloxon Perfect 9% (30 Vol) (1:1 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 45 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
+          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of 6/0 and 120.0g of Welloxon Perfect 12% (40 Vol) (1:2 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 50 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.365,
-      "accuracy_score_pct": 99.27,
+      "delta_e00_parity": 0.86,
+      "accuracy_score_pct": 98.28,
       "passed": true,
-      "notes": "Accurate formulation with 1 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 1 stage(s)"
     },
     {
       "case_id": "DIFF-08",
@@ -257,20 +259,20 @@
       "stages_detail": [
         {
           "stage": 1,
-          "developer_vol": 30,
-          "time_mins": 35,
+          "developer_vol": 40,
+          "time_mins": 50,
           "products": [
             "Igora Royal 8-46 Light Blonde Beige Chocolate (60.0g)"
           ],
-          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of 8-46 and 60.0g of Schwarzkopf Professional Igora Royal Oil Developer 9% (30 Vol) (1:1 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 35 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
+          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of 8-46 and 120.00g of Schwarzkopf Professional Igora Royal Oil Developer 12% (40 Vol) (1:2 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 50 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.324,
-      "accuracy_score_pct": 99.35,
+      "delta_e00_parity": 3.71,
+      "accuracy_score_pct": 92.58,
       "passed": true,
-      "notes": "Accurate formulation with 1 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 1 stage(s)"
     },
     {
       "case_id": "DIFF-09",
@@ -287,8 +289,9 @@
           "developer_vol": 20,
           "time_mins": 35,
           "products": [
-            "Pure Perfection 5/0 Light Brown (30.0g)",
-            "Light Brown Pure Natural (30.0g)"
+            "Light Brown Pure Natural (30.0g)",
+            "Light Brown Pure Natural (30.0g)",
+            "Natural Gold (9.0g)"
           ],
           "instructions": "Apply Bowl 1 with a fine tint brush to roots / regrowth only (approx. 1 to 1.5 inches from scalp). Process for 20 minutes before applying mid-lengths and ends bowls."
         },
@@ -297,7 +300,9 @@
           "developer_vol": 10,
           "time_mins": 25,
           "products": [
-            "Light Brown Pure Natural (45.0g)"
+            "Light Brown Pure Natural (22.5g)",
+            "Light Brown Pure Natural (22.5g)",
+            "Natural Gold (6.8g)"
           ],
           "instructions": "Apply Bowl 2 to mid-lengths, feathering upward into the root boundary line. Process for 15 minutes concurrent with roots."
         },
@@ -306,17 +311,19 @@
           "developer_vol": 6,
           "time_mins": 15,
           "products": [
-            "Light Brown Pure Natural (30.0g)"
+            "Light Brown Pure Natural (15.0g)",
+            "Light Brown Pure Natural (15.0g)",
+            "Natural Gold (4.5g)"
           ],
           "instructions": "Apply Bowl 3 through ends during the final 10\u201315 minutes of service. Gently emulsify with lukewarm water to seal the cuticle and equalize tonal reflection without mechanical friction."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.484,
-      "accuracy_score_pct": 99.03,
+      "delta_e00_parity": 1.89,
+      "accuracy_score_pct": 96.22,
       "passed": true,
-      "notes": "Accurate formulation with 3 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 3 stage(s)"
     },
     {
       "case_id": "DIFF-10",
@@ -350,10 +357,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.328,
-      "accuracy_score_pct": 99.34,
+      "delta_e00_parity": 5.32,
+      "accuracy_score_pct": 89.36,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-11",
@@ -370,7 +377,7 @@
           "developer_vol": 20,
           "time_mins": 35,
           "products": [
-            "Pure Perfection 7/0 Medium Blonde (30.0g)",
+            "Medium Blonde Pure Natural (30.0g)",
             "Medium Blonde Gold (30.0g)"
           ],
           "instructions": "Apply Bowl 1 with a fine tint brush to roots / regrowth only (approx. 1 to 1.5 inches from scalp). Process for 20 minutes before applying mid-lengths and ends bowls."
@@ -380,7 +387,8 @@
           "developer_vol": 20,
           "time_mins": 25,
           "products": [
-            "Medium Blonde Gold (45.0g)"
+            "Medium Blonde Pure Natural (22.5g)",
+            "Medium Blonde Gold (22.5g)"
           ],
           "instructions": "Apply Bowl 2 to mid-lengths, feathering upward into the root boundary line. Process for 15 minutes concurrent with roots."
         },
@@ -389,17 +397,18 @@
           "developer_vol": 6,
           "time_mins": 15,
           "products": [
-            "Medium Blonde Gold (30.0g)"
+            "Medium Blonde Pure Natural (9.9g)",
+            "Medium Blonde Gold (20.1g)"
           ],
           "instructions": "Apply Bowl 3 through ends during the final 10\u201315 minutes of service. Gently emulsify with lukewarm water to seal the cuticle and equalize tonal reflection without mechanical friction."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.307,
-      "accuracy_score_pct": 99.39,
+      "delta_e00_parity": 1.73,
+      "accuracy_score_pct": 96.54,
       "passed": true,
-      "notes": "Accurate formulation with 3 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 3 stage(s)"
     },
     {
       "case_id": "DIFF-12",
@@ -432,10 +441,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.297,
-      "accuracy_score_pct": 99.41,
+      "delta_e00_parity": 0.78,
+      "accuracy_score_pct": 98.44,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-13",
@@ -453,17 +462,17 @@
           "time_mins": 35,
           "products": [
             "Igora Royal 6-0 Dark Blonde (30.0g)",
-            "Target Shade (30.0g)"
+            "Igora Royal 6-88 Dark Blonde Red Extra (Closest Shade) (30.0g)"
           ],
-          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of colour and 60.0g of Schwarzkopf Professional Igora Royal Oil Developer 6% (20 Vol) (1:1 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 35 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
+          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of 6-88 and 60.0g of Schwarzkopf Professional Igora Royal Oil Developer 6% (20 Vol) (1:1 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 35 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.309,
-      "accuracy_score_pct": 99.38,
+      "delta_e00_parity": 2.73,
+      "accuracy_score_pct": 94.54,
       "passed": true,
-      "notes": "Accurate formulation with 1 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 1 stage(s)"
     },
     {
       "case_id": "DIFF-14",
@@ -488,10 +497,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.342,
-      "accuracy_score_pct": 99.32,
+      "delta_e00_parity": 1.67,
+      "accuracy_score_pct": 96.66,
       "passed": true,
-      "notes": "Accurate formulation with 1 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 1 stage(s)"
     },
     {
       "case_id": "DIFF-15",
@@ -508,7 +517,7 @@
           "developer_vol": 30,
           "time_mins": 35,
           "products": [
-            "Pure Perfection 7/0 Medium Blonde (20.0g)",
+            "Medium Blonde Pure Natural (20.0g)",
             "Medium Blonde Ash (40.0g)",
             "Intense Ash (2.5g)"
           ],
@@ -517,10 +526,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.395,
-      "accuracy_score_pct": 99.21,
+      "delta_e00_parity": 0.82,
+      "accuracy_score_pct": 98.36,
       "passed": true,
-      "notes": "Accurate formulation with 1 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 1 stage(s)"
     },
     {
       "case_id": "DIFF-16",
@@ -537,8 +546,9 @@
           "developer_vol": 20,
           "time_mins": 35,
           "products": [
-            "Pure Perfection 5/0 Light Brown (30.0g)",
-            "Light Brown Pure Natural (30.0g)"
+            "Light Brown Pure Natural (30.0g)",
+            "Light Brown Pure Natural (30.0g)",
+            "Natural Gold (9.0g)"
           ],
           "instructions": "Apply Bowl 1 with a fine tint brush to roots / regrowth only (approx. 1 to 1.5 inches from scalp). Process for 20 minutes before applying mid-lengths and ends bowls."
         },
@@ -547,7 +557,9 @@
           "developer_vol": 20,
           "time_mins": 25,
           "products": [
-            "Light Brown Pure Natural (45.0g)"
+            "Light Brown Pure Natural (22.5g)",
+            "Light Brown Pure Natural (22.5g)",
+            "Natural Gold (6.8g)"
           ],
           "instructions": "Apply Bowl 2 to mid-lengths, feathering upward into the root boundary line. Process for 15 minutes concurrent with roots."
         },
@@ -556,17 +568,18 @@
           "developer_vol": 6,
           "time_mins": 15,
           "products": [
-            "Light Brown Pure Natural (30.0g)"
+            "Light Brown Pure Natural (30.0g)",
+            "Natural Gold (4.5g)"
           ],
           "instructions": "Apply Bowl 3 through ends during the final 10\u201315 minutes of service. Gently emulsify with lukewarm water to seal the cuticle and equalize tonal reflection without mechanical friction."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.339,
-      "accuracy_score_pct": 99.32,
+      "delta_e00_parity": 1.69,
+      "accuracy_score_pct": 96.62,
       "passed": true,
-      "notes": "Accurate formulation with 3 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 3 stage(s)"
     },
     {
       "case_id": "DIFF-17",
@@ -592,17 +605,17 @@
           "developer_vol": 6,
           "time_mins": 20,
           "products": [
-            "Medium Blonde Gold (30.0g)"
+            "Medium Blonde Gold Red (30.0g)"
           ],
           "instructions": "Apply evenly from roots to ends on towel-dried, pre-lightened hair. Note: Underlying raw warmth was exposed during Stage 1 pre-lightening. If residual orange exceeds Level 7, blend with 10\u201315% ash/cool nuance (e.g. 7/1 or 7/13) to achieve honey caramel rather than brassy orange. Process for 15\u201320 minutes without heat under visual control. Emulsify and rinse."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.362,
-      "accuracy_score_pct": 99.28,
+      "delta_e00_parity": 1.03,
+      "accuracy_score_pct": 97.94,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-18",
@@ -628,17 +641,17 @@
           "developer_vol": 6,
           "time_mins": 20,
           "products": [
-            "Dark Blonde Gold (30.0g)"
+            "Dark Blonde Gold Red (30.0g)"
           ],
           "instructions": "Apply evenly from roots to ends on towel-dried, pre-lightened hair. Note: Underlying raw warmth was exposed during Stage 1 pre-lightening. If residual orange exceeds Level 6, blend with 10\u201315% ash/cool nuance (e.g. 7/1 or 7/13) to achieve honey caramel rather than brassy orange. Process for 15\u201320 minutes without heat under visual control. Emulsify and rinse."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.484,
-      "accuracy_score_pct": 99.03,
+      "delta_e00_parity": 0.88,
+      "accuracy_score_pct": 98.24,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-19",
@@ -655,7 +668,7 @@
           "developer_vol": 20,
           "time_mins": 40,
           "products": [
-            "Blondor Multi-Blonde Powder (30.0g)"
+            "L'Or\u00e9al Professionnel Persulfate Lightener (30.0g)"
           ],
           "instructions": "Apply to mid-lengths and ends first if artificial colour is present. Process under visual inspection. Apply to regrowth roots once mid-lengths reach half-target lift. Rinse thoroughly, do not shampoo aggressively."
         },
@@ -671,10 +684,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.315,
-      "accuracy_score_pct": 99.37,
+      "delta_e00_parity": 1.76,
+      "accuracy_score_pct": 96.48,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-20",
@@ -691,7 +704,7 @@
           "developer_vol": 20,
           "time_mins": 40,
           "products": [
-            "Blondor Multi-Blonde Powder (30.0g)"
+            "Schwarzkopf Professional Persulfate Lightener (30.0g)"
           ],
           "instructions": "Apply to mid-lengths and ends first if artificial colour is present. Process under visual inspection. Apply to regrowth roots once mid-lengths reach half-target lift. Rinse thoroughly, do not shampoo aggressively."
         },
@@ -700,17 +713,18 @@
           "developer_vol": 6,
           "time_mins": 20,
           "products": [
-            "Igora Royal 6-0 Dark Blonde (30.0g)"
+            "Igora Royal 6-0 Dark Blonde (30.0g)",
+            "Igora Royal 0-55 Gold Booster (4.5g)"
           ],
           "instructions": "Apply evenly from roots to ends on towel-dried, pre-lightened hair. Process for 15\u201320 minutes without heat until desired tone refinement is achieved. Emulsify and rinse."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.352,
-      "accuracy_score_pct": 99.3,
+      "delta_e00_parity": 0.86,
+      "accuracy_score_pct": 98.28,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-21",
@@ -743,10 +757,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.343,
-      "accuracy_score_pct": 99.31,
+      "delta_e00_parity": 2.0,
+      "accuracy_score_pct": 96.0,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-22",
@@ -763,7 +777,7 @@
           "developer_vol": 20,
           "time_mins": 40,
           "products": [
-            "Blondor Multi-Blonde Powder (30.0g)"
+            "L'Or\u00e9al Professionnel Persulfate Lightener (30.0g)"
           ],
           "instructions": "Apply to mid-lengths and ends first if artificial colour is present. Process under visual inspection. Apply to regrowth roots once mid-lengths reach half-target lift. Rinse thoroughly, do not shampoo aggressively."
         },
@@ -779,10 +793,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.363,
-      "accuracy_score_pct": 99.27,
+      "delta_e00_parity": 0.0,
+      "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-23",
@@ -799,8 +813,8 @@
           "developer_vol": 20,
           "time_mins": 35,
           "products": [
-            "Pure Perfection 7/40 Medium Blonde Intense Copper (20.0g)",
-            "Dark Blonde Pure Natural (40.0g)"
+            "Dark Blonde Pure Natural (60.0g)",
+            "Natural Gold (9.0g)"
           ],
           "instructions": "Apply Bowl 1 with a fine tint brush to roots / regrowth only (approx. 1 to 1.5 inches from scalp). Process for 20 minutes before applying mid-lengths and ends bowls."
         },
@@ -809,7 +823,8 @@
           "developer_vol": 10,
           "time_mins": 25,
           "products": [
-            "Dark Blonde Pure Natural (45.0g)"
+            "Dark Blonde Gold (11.2g)",
+            "Dark Blonde Pure Natural (33.8g)"
           ],
           "instructions": "Apply Bowl 2 to mid-lengths, feathering upward into the root boundary line. Process for 15 minutes concurrent with roots."
         },
@@ -818,17 +833,18 @@
           "developer_vol": 6,
           "time_mins": 15,
           "products": [
-            "Dark Blonde Pure Natural (30.0g)"
+            "Pure Perfection 7/40 Medium Blonde Intense Copper (9.9g)",
+            "Dark Blonde Pure Natural (20.1g)"
           ],
           "instructions": "Apply Bowl 3 through ends during the final 10\u201315 minutes of service. Gently emulsify with lukewarm water to seal the cuticle and equalize tonal reflection without mechanical friction."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.345,
-      "accuracy_score_pct": 99.31,
+      "delta_e00_parity": 0.86,
+      "accuracy_score_pct": 98.28,
       "passed": true,
-      "notes": "Accurate formulation with 3 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 3 stage(s)"
     },
     {
       "case_id": "DIFF-24",
@@ -854,17 +870,18 @@
           "developer_vol": 6,
           "time_mins": 20,
           "products": [
-            "Light Brown Pure Natural (30.0g)"
+            "Light Brown Pure Natural (30.0g)",
+            "Natural Gold (4.5g)"
           ],
           "instructions": "Apply evenly from roots to ends on towel-dried, pre-lightened hair. Process for 15\u201320 minutes without heat until desired tone refinement is achieved. Emulsify and rinse."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.331,
-      "accuracy_score_pct": 99.34,
+      "delta_e00_parity": 0.89,
+      "accuracy_score_pct": 98.22,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-25",
@@ -890,17 +907,18 @@
           "developer_vol": 6,
           "time_mins": 20,
           "products": [
-            "Dark Blonde Pure Natural (30.0g)"
+            "Dark Blonde Pure Natural (30.0g)",
+            "Natural Gold (4.5g)"
           ],
           "instructions": "Apply evenly from roots to ends on towel-dried, pre-lightened hair. Process for 15\u201320 minutes without heat until desired tone refinement is achieved. Emulsify and rinse."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.378,
-      "accuracy_score_pct": 99.24,
+      "delta_e00_parity": 0.86,
+      "accuracy_score_pct": 98.28,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-26",
@@ -926,17 +944,18 @@
           "developer_vol": 6,
           "time_mins": 20,
           "products": [
-            "Dark Blonde Pure Natural (30.0g)"
+            "Dark Blonde Pure Natural (30.0g)",
+            "Natural Gold (4.5g)"
           ],
           "instructions": "Apply evenly from roots to ends on towel-dried, pre-lightened hair. Process for 15\u201320 minutes without heat until desired tone refinement is achieved. Emulsify and rinse."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.345,
-      "accuracy_score_pct": 99.31,
+      "delta_e00_parity": 0.86,
+      "accuracy_score_pct": 98.28,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-27",
@@ -953,7 +972,7 @@
           "developer_vol": 20,
           "time_mins": 40,
           "products": [
-            "Blondor Multi-Blonde Powder (30.0g)"
+            "L'Or\u00e9al Professionnel Persulfate Lightener (30.0g)"
           ],
           "instructions": "Apply to mid-lengths and ends first if artificial colour is present. Process under visual inspection. Apply to regrowth roots once mid-lengths reach half-target lift. Rinse thoroughly, do not shampoo aggressively."
         },
@@ -969,10 +988,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.383,
-      "accuracy_score_pct": 99.23,
+      "delta_e00_parity": 1.67,
+      "accuracy_score_pct": 96.66,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-28",
@@ -989,7 +1008,7 @@
           "developer_vol": 20,
           "time_mins": 40,
           "products": [
-            "Blondor Multi-Blonde Powder (30.0g)"
+            "Schwarzkopf Professional Persulfate Lightener (30.0g)"
           ],
           "instructions": "Apply to mid-lengths and ends first if artificial colour is present. Process under visual inspection. Apply to regrowth roots once mid-lengths reach half-target lift. Rinse thoroughly, do not shampoo aggressively."
         },
@@ -1005,10 +1024,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.394,
-      "accuracy_score_pct": 99.21,
+      "delta_e00_parity": 0.0,
+      "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-29",
@@ -1025,8 +1044,8 @@
           "developer_vol": 30,
           "time_mins": 45,
           "products": [
-            "Dark Blonde Gold (15.0g)",
-            "Dark Blonde Pure Natural (45.0g)"
+            "Dark Blonde Pure Natural (60.0g)",
+            "Natural Gold (9.0g)"
           ],
           "instructions": "Apply Bowl 1 with a fine tint brush to roots / regrowth only (approx. 1 to 1.5 inches from scalp). Process for 20 minutes before applying mid-lengths and ends bowls."
         },
@@ -1035,7 +1054,8 @@
           "developer_vol": 10,
           "time_mins": 25,
           "products": [
-            "Dark Blonde Pure Natural (45.0g)"
+            "Dark Blonde Pure Natural (45.0g)",
+            "Natural Gold (6.8g)"
           ],
           "instructions": "Apply Bowl 2 to mid-lengths, feathering upward into the root boundary line. Process for 15 minutes concurrent with roots."
         },
@@ -1044,17 +1064,18 @@
           "developer_vol": 6,
           "time_mins": 15,
           "products": [
-            "Dark Blonde Pure Natural (30.0g)"
+            "Dark Blonde Gold (7.5g)",
+            "Dark Blonde Pure Natural (22.5g)"
           ],
           "instructions": "Apply Bowl 3 through ends during the final 10\u201315 minutes of service. Gently emulsify with lukewarm water to seal the cuticle and equalize tonal reflection without mechanical friction."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.35,
-      "accuracy_score_pct": 99.3,
+      "delta_e00_parity": 0.86,
+      "accuracy_score_pct": 98.28,
       "passed": true,
-      "notes": "Accurate formulation with 3 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 3 stage(s)"
     },
     {
       "case_id": "DIFF-30",
@@ -1096,10 +1117,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.36,
-      "accuracy_score_pct": 99.28,
+      "delta_e00_parity": 1.2,
+      "accuracy_score_pct": 97.6,
       "passed": true,
-      "notes": "Accurate formulation with 3 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 3 stage(s)"
     },
     {
       "case_id": "DIFF-31",
@@ -1116,8 +1137,7 @@
           "developer_vol": 20,
           "time_mins": 35,
           "products": [
-            "Majirel 5.3 Light Golden Brown (15.0g)",
-            "Majirel 5 Light Brown (45.0g)"
+            "Majirel 5 Light Brown (60.0g)"
           ],
           "instructions": "Apply Bowl 1 with a fine tint brush to roots / regrowth only (approx. 1 to 1.5 inches from scalp). Process for 20 minutes before applying mid-lengths and ends bowls."
         },
@@ -1135,17 +1155,18 @@
           "developer_vol": 6,
           "time_mins": 15,
           "products": [
-            "Majirel 5 Light Brown (30.0g)"
+            "Majirel 5.3 Light Golden Brown (7.5g)",
+            "Majirel 5 Light Brown (22.5g)"
           ],
           "instructions": "Apply Bowl 3 through ends during the final 10\u201315 minutes of service. Gently emulsify with lukewarm water to seal the cuticle and equalize tonal reflection without mechanical friction."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.343,
-      "accuracy_score_pct": 99.31,
+      "delta_e00_parity": 1.65,
+      "accuracy_score_pct": 96.7,
       "passed": true,
-      "notes": "Accurate formulation with 3 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 3 stage(s)"
     },
     {
       "case_id": "DIFF-32",
@@ -1171,17 +1192,18 @@
           "developer_vol": 6,
           "time_mins": 20,
           "products": [
-            "Dark Blonde Pure Natural (30.0g)"
+            "Dark Blonde Pure Natural (30.0g)",
+            "Natural Gold (4.5g)"
           ],
           "instructions": "Apply evenly from roots to ends on towel-dried, pre-lightened hair. Process for 15\u201320 minutes without heat until desired tone refinement is achieved. Emulsify and rinse."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.36,
-      "accuracy_score_pct": 99.28,
+      "delta_e00_parity": 0.86,
+      "accuracy_score_pct": 98.28,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-33",
@@ -1207,7 +1229,7 @@
           "developer_vol": 6,
           "time_mins": 30,
           "products": [
-            "Pure Perfection 5/0 Light Brown (30.0g)",
+            "Light Brown Pure Natural (30.0g)",
             "Light Brown Intense Red Violet (30.0g)"
           ],
           "instructions": "Apply target mixture directly over blotted Stage 1 filler from roots to ends. Ensure saturated, even saturation. Process for 25\u201335 minutes without heat. Emulsify with lukewarm water, rinse thoroughly, and apply acidic colour post-treatment."
@@ -1215,10 +1237,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.313,
-      "accuracy_score_pct": 99.37,
+      "delta_e00_parity": 3.55,
+      "accuracy_score_pct": 92.9,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-34",
@@ -1244,7 +1266,7 @@
           "developer_vol": 6,
           "time_mins": 30,
           "products": [
-            "Pure Perfection 4/0 Medium Brown (30.0g)",
+            "Medium Brown Pure Natural (30.0g)",
             "Medium Brown Pure Natural (30.0g)"
           ],
           "instructions": "Apply target mixture directly over blotted Stage 1 filler from roots to ends. Ensure saturated, even saturation. Process for 25\u201335 minutes without heat. Emulsify with lukewarm water, rinse thoroughly, and apply acidic colour post-treatment."
@@ -1252,10 +1274,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.316,
-      "accuracy_score_pct": 99.37,
+      "delta_e00_parity": 1.44,
+      "accuracy_score_pct": 97.12,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-35",
@@ -1272,27 +1294,27 @@
           "developer_vol": 20,
           "time_mins": 35,
           "products": [
-            "Majirel 6.46 Dark Copper Red Blonde (20.0g)",
-            "Majirel 6 Dark Blonde (40.0g)"
+            "Majirel 6 Dark Blonde (60.0g)"
           ],
           "instructions": "Apply Bowl 1 to regrowth roots. Dwell 20 minutes before applying Bowl 2."
         },
         {
           "stage": 2,
-          "developer_vol": 20,
+          "developer_vol": 10,
           "time_mins": 20,
           "products": [
-            "Majirel 6 Dark Blonde (60.0g)"
+            "Majirel 6.46 Dark Copper Red Blonde (19.8g)",
+            "Majirel 6 Dark Blonde (40.2g)"
           ],
           "instructions": "Apply Bowl 2 through lengths and ends during the final 15\u201320 minutes."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.361,
-      "accuracy_score_pct": 99.28,
+      "delta_e00_parity": 1.59,
+      "accuracy_score_pct": 96.82,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-36",
@@ -1309,27 +1331,27 @@
           "developer_vol": 20,
           "time_mins": 35,
           "products": [
-            "Igora Royal 5-57 Light Brown Gold Copper (20.0g)",
-            "Target Shade (40.0g)"
+            "Igora Royal 6-16 Dark Blonde Cendr\u00e9 Chocolate (Closest Shade) (60.0g)"
           ],
           "instructions": "Apply Bowl 1 to regrowth roots. Dwell 20 minutes before applying Bowl 2."
         },
         {
           "stage": 2,
-          "developer_vol": 20,
+          "developer_vol": 10,
           "time_mins": 20,
           "products": [
-            "Target Shade (60.0g)"
+            "Igora Royal 5-57 Light Brown Gold Copper (19.8g)",
+            "Igora Royal 6-16 Dark Blonde Cendr\u00e9 Chocolate (Closest Shade) (40.2g)"
           ],
           "instructions": "Apply Bowl 2 through lengths and ends during the final 15\u201320 minutes."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.36,
-      "accuracy_score_pct": 99.28,
+      "delta_e00_parity": 1.99,
+      "accuracy_score_pct": 96.02,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-37",
@@ -1355,7 +1377,7 @@
           "developer_vol": 6,
           "time_mins": 30,
           "products": [
-            "Pure Perfection 5/0 Light Brown (30.0g)",
+            "Light Brown Pure Natural (30.0g)",
             "Light Brown Pure Natural (30.0g)"
           ],
           "instructions": "Apply target mixture directly over blotted Stage 1 filler from roots to ends. Ensure saturated, even saturation. Process for 25\u201335 minutes without heat. Emulsify with lukewarm water, rinse thoroughly, and apply acidic colour post-treatment."
@@ -1363,10 +1385,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.341,
-      "accuracy_score_pct": 99.32,
+      "delta_e00_parity": 1.65,
+      "accuracy_score_pct": 96.7,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-38",
@@ -1383,27 +1405,27 @@
           "developer_vol": 20,
           "time_mins": 35,
           "products": [
-            "Medium Blonde Natural Gold (15.0g)",
-            "Medium Blonde Natural Gold (45.0g)"
+            "Medium Blonde Natural Gold (60.0g)"
           ],
           "instructions": "Apply Bowl 1 to regrowth roots. Dwell 20 minutes before applying Bowl 2."
         },
         {
           "stage": 2,
-          "developer_vol": 20,
+          "developer_vol": 10,
           "time_mins": 20,
           "products": [
-            "Medium Blonde Natural Gold (60.0g)"
+            "Medium Blonde Natural Gold (15.0g)",
+            "Medium Blonde Natural Gold (45.0g)"
           ],
           "instructions": "Apply Bowl 2 through lengths and ends during the final 15\u201320 minutes."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.378,
-      "accuracy_score_pct": 99.24,
+      "delta_e00_parity": 0.0,
+      "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-39",
@@ -1420,27 +1442,27 @@
           "developer_vol": 20,
           "time_mins": 35,
           "products": [
-            "Majirel 6.3 Dark Golden Blonde (15.0g)",
-            "Majirel 6 Dark Blonde (45.0g)"
+            "Majirel 6 Dark Blonde (60.0g)"
           ],
           "instructions": "Apply Bowl 1 to regrowth roots. Dwell 20 minutes before applying Bowl 2."
         },
         {
           "stage": 2,
-          "developer_vol": 20,
+          "developer_vol": 10,
           "time_mins": 20,
           "products": [
-            "Majirel 6 Dark Blonde (60.0g)"
+            "Majirel 6.3 Dark Golden Blonde (15.0g)",
+            "Majirel 6 Dark Blonde (45.0g)"
           ],
           "instructions": "Apply Bowl 2 through lengths and ends during the final 15\u201320 minutes."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.369,
-      "accuracy_score_pct": 99.26,
+      "delta_e00_parity": 1.59,
+      "accuracy_score_pct": 96.82,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-40",
@@ -1466,7 +1488,7 @@
           "developer_vol": 6,
           "time_mins": 30,
           "products": [
-            "Pure Perfection 6/0 Dark Blonde (30.0g)",
+            "Dark Blonde Pure Natural (30.0g)",
             "Dark Blonde Pure Natural (30.0g)"
           ],
           "instructions": "Apply target mixture directly over blotted Stage 1 filler from roots to ends. Ensure saturated, even saturation. Process for 25\u201335 minutes without heat. Emulsify with lukewarm water, rinse thoroughly, and apply acidic colour post-treatment."
@@ -1474,10 +1496,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.381,
-      "accuracy_score_pct": 99.24,
+      "delta_e00_parity": 1.59,
+      "accuracy_score_pct": 96.82,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-41",
@@ -1501,7 +1523,7 @@
         },
         {
           "stage": 2,
-          "developer_vol": 20,
+          "developer_vol": 10,
           "time_mins": 20,
           "products": [
             "Medium Blonde Ash Pearl (60.0g)"
@@ -1511,10 +1533,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.569,
-      "accuracy_score_pct": 98.86,
+      "delta_e00_parity": 0.32,
+      "accuracy_score_pct": 99.36,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-42",
@@ -1537,7 +1559,7 @@
         },
         {
           "stage": 2,
-          "developer_vol": 20,
+          "developer_vol": 10,
           "time_mins": 20,
           "products": [
             "Very Light Blonde Cendre Violet (60.0g)"
@@ -1547,10 +1569,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.248,
-      "accuracy_score_pct": 99.5,
+      "delta_e00_parity": 0.0,
+      "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-43",
@@ -1573,7 +1595,7 @@
         },
         {
           "stage": 2,
-          "developer_vol": 20,
+          "developer_vol": 10,
           "time_mins": 20,
           "products": [
             "Light Blonde Brown Gold (60.0g)"
@@ -1583,10 +1605,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.31,
-      "accuracy_score_pct": 99.38,
+      "delta_e00_parity": 0.0,
+      "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-44",
@@ -1610,10 +1632,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.553,
-      "accuracy_score_pct": 98.89,
+      "delta_e00_parity": 0.0,
+      "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Accurate formulation with 1 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 1 stage(s)"
     },
     {
       "case_id": "DIFF-45",
@@ -1639,7 +1661,7 @@
           "developer_vol": 30,
           "time_mins": 35,
           "products": [
-            "Light Blonde Gold (60.0g)"
+            "Light Blonde Gold Red (60.0g)"
           ],
           "instructions": "Apply Bowl 1 with a fine tint brush to roots / regrowth only (approx. 1 to 1.5 inches from scalp). Process for 20 minutes before applying mid-lengths and ends bowls."
         },
@@ -1648,7 +1670,7 @@
           "developer_vol": 10,
           "time_mins": 25,
           "products": [
-            "Light Blonde Gold (45.0g)"
+            "Light Blonde Gold Red (45.0g)"
           ],
           "instructions": "Apply Bowl 2 to mid-lengths, feathering upward into the root boundary line. Process for 15 minutes concurrent with roots."
         },
@@ -1657,7 +1679,7 @@
           "developer_vol": 6,
           "time_mins": 15,
           "products": [
-            "Light Blonde Gold (30.0g)"
+            "Light Blonde Gold Red (30.0g)"
           ],
           "instructions": "Apply Bowl 3 through ends during the final 10\u201315 minutes of service. Gently emulsify with lukewarm water to seal the cuticle and equalize tonal reflection without mechanical friction."
         }
@@ -1666,10 +1688,10 @@
       "safety_warnings": [
         "SAFETY_HARD_WATER_METAL_DEPOSIT"
       ],
-      "delta_e00_parity": 0.308,
-      "accuracy_score_pct": 99.38,
+      "delta_e00_parity": 1.22,
+      "accuracy_score_pct": 97.56,
       "passed": true,
-      "notes": "Correctly flagged with safety review warning SAFETY_HARD_WATER_METAL_DEPOSIT (4 stage(s))."
+      "notes": "Verified REQUIRES_PROFESSIONAL_REVIEW | 4 stage(s) | warnings=['SAFETY_HARD_WATER_METAL_DEPOSIT']"
     },
     {
       "case_id": "DIFF-46",
@@ -1692,7 +1714,7 @@
         },
         {
           "stage": 2,
-          "developer_vol": 20,
+          "developer_vol": 10,
           "time_mins": 20,
           "products": [
             "Lightest Blonde Pearl Violet (60.0g)"
@@ -1702,10 +1724,10 @@
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.848,
-      "accuracy_score_pct": 98.3,
+      "delta_e00_parity": 1.02,
+      "accuracy_score_pct": 97.96,
       "passed": true,
-      "notes": "Accurate formulation with 2 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 2 stage(s)"
     },
     {
       "case_id": "DIFF-47",
@@ -1722,17 +1744,17 @@
           "developer_vol": 20,
           "time_mins": 35,
           "products": [
-            "Target Shade (60.0g)"
+            "Igora Royal 6-23 Dark Blonde Ash Matt (Closest Shade) (60.0g)"
           ],
-          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of colour and 60.0g of Schwarzkopf Professional Igora Royal Oil Developer 6% (20 Vol) (1:1 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 35 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
+          "instructions": "Step 1 \u2022 PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\nStep 2 \u2022 DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh 60.0g of 6-23 and 60.0g of Schwarzkopf Professional Igora Royal Oil Developer 6% (20 Vol) (1:1 ratio). Whisk with colour whisk until completely homogeneous.\nStep 3 \u2022 APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10\u201315 minutes.\nStep 4 \u2022 PROCESSING: Dwell for 35 minutes at room temperature. Do NOT apply artificial heat.\nStep 5 \u2022 EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
         }
       ],
       "safety_blocked": [],
       "safety_warnings": [],
-      "delta_e00_parity": 0.342,
-      "accuracy_score_pct": 99.32,
+      "delta_e00_parity": 0.0,
+      "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Accurate formulation with 1 stage(s) generated (ELIGIBLE_FOR_REVIEW)."
+      "notes": "Verified ELIGIBLE_FOR_REVIEW | 1 stage(s)"
     },
     {
       "case_id": "DIFF-48",
@@ -1753,7 +1775,7 @@
       "delta_e00_parity": null,
       "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Correctly blocked with expected rule SAFETY_ALLERGY_KNOWN_HISTORY"
+      "notes": "Verified BLOCKED | 0 stage(s) | warnings=['SAFETY_ALLERGY_48H_PATCH_TEST'] | blocked=['SAFETY_ALLERGY_KNOWN_HISTORY']"
     },
     {
       "case_id": "DIFF-49",
@@ -1772,7 +1794,7 @@
       "delta_e00_parity": null,
       "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Correctly blocked with expected rule SAFETY_SCALP_INTEGRITY"
+      "notes": "Verified BLOCKED | 0 stage(s) | blocked=['SAFETY_SCALP_INTEGRITY']"
     },
     {
       "case_id": "DIFF-50",
@@ -1791,7 +1813,7 @@
       "delta_e00_parity": null,
       "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Correctly blocked with expected rule SAFETY_HENNA_METALLIC_SALTS"
+      "notes": "Verified BLOCKED | 0 stage(s) | blocked=['SAFETY_HENNA_METALLIC_SALTS']"
     },
     {
       "case_id": "DIFF-51",
@@ -1810,7 +1832,7 @@
       "delta_e00_parity": null,
       "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Correctly blocked with expected rule SAFETY_SODIUM_HYDROXIDE_BLEACH"
+      "notes": "Verified BLOCKED | 0 stage(s) | blocked=['SAFETY_SODIUM_HYDROXIDE_BLEACH']"
     },
     {
       "case_id": "DIFF-52",
@@ -1829,7 +1851,7 @@
       "delta_e00_parity": null,
       "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Correctly blocked with expected rule SAFETY_PERM_BLEACH_CONTRAINDICATION"
+      "notes": "Verified BLOCKED | 0 stage(s) | blocked=['SAFETY_PERM_BLEACH_CONTRAINDICATION']"
     },
     {
       "case_id": "DIFF-53",
@@ -1849,7 +1871,7 @@
       "delta_e00_parity": null,
       "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Correctly blocked with expected rule SAFETY_SEVERELY_DAMAGED_FIBER"
+      "notes": "Verified BLOCKED | 0 stage(s) | blocked=['SAFETY_SODIUM_HYDROXIDE_BLEACH', 'SAFETY_SEVERELY_DAMAGED_FIBER']"
     },
     {
       "case_id": "DIFF-54",
@@ -1868,7 +1890,7 @@
       "delta_e00_parity": null,
       "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Correctly blocked with expected rule SAFETY_SCALP_INTEGRITY"
+      "notes": "Verified BLOCKED | 0 stage(s) | blocked=['SAFETY_SCALP_INTEGRITY']"
     },
     {
       "case_id": "DIFF-55",
@@ -1894,10 +1916,10 @@
       "safety_warnings": [
         "SAFETY_ALLERGY_48H_PATCH_TEST"
       ],
-      "delta_e00_parity": null,
+      "delta_e00_parity": 0.0,
       "accuracy_score_pct": 100.0,
       "passed": true,
-      "notes": "Correctly flagged with safety review warning SAFETY_ALLERGY_48H_PATCH_TEST (1 stage(s))."
+      "notes": "Verified REQUIRES_PROFESSIONAL_REVIEW | 1 stage(s) | warnings=['SAFETY_ALLERGY_48H_PATCH_TEST']"
     }
   ]
 }

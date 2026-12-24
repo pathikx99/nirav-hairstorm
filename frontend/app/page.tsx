@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "../context/AppContext";
@@ -8,22 +9,8 @@ import { TargetColourInput } from "../types/formulation";
 
 export default function HomePage() {
   const router = useRouter();
-  const { mode } = useApp();
-
-  const handleStartNewHairCheck = () => {
-    try {
-      const initialAssessment: HairAssessmentInput = {
-        market: "IN",
-        roots: { region: "ROOTS", observed_level: 1, observed_undertone: "NATURAL", existing_artificial_colour: false, grey_percentage: 0, porosity: "NORMAL", condition: "HEALTHY", is_on_scalp: true, colourist_confirmed: true },
-        mid_lengths: { region: "MID_LENGTHS", observed_level: 1, observed_undertone: "NATURAL", existing_artificial_colour: false, grey_percentage: 0, porosity: "NORMAL", condition: "HEALTHY", is_on_scalp: false, colourist_confirmed: true },
-        ends: { region: "ENDS", observed_level: 1, observed_undertone: "NATURAL", existing_artificial_colour: false, grey_percentage: 0, porosity: "NORMAL", condition: "HEALTHY", is_on_scalp: false, colourist_confirmed: true },
-        history: { has_allergy_history: false, patch_test_completed_48h: true, scalp_condition: "normal", previous_chemical_services: [], has_metallic_salts_or_henna: false, has_sodium_hydroxide_relaxer: false },
-      };
-      localStorage.setItem("nh_hair_assessment", JSON.stringify(initialAssessment));
-    } catch {
-      // ignore
-    }
-  };
+  const [saveFailed, setSaveFailed] = useState(false);
+  const { mode, clearClientSession } = useApp();
 
   const handleLaunchPreset = (type: "CARAMEL" | "GREY" | "COPPER" | "BURGUNDY") => {
         let startingAssessment: HairAssessmentInput;
@@ -42,8 +29,8 @@ export default function HomePage() {
             startingAssessment = {
         market: "IN",
         roots: { region: "ROOTS", observed_level: 4, observed_undertone: "NATURAL", existing_artificial_colour: false, grey_percentage: 50, porosity: "NORMAL", condition: "HEALTHY", is_on_scalp: true, colourist_confirmed: true },
-        mid_lengths: { region: "MID_LENGTHS", observed_level: 4, observed_undertone: "NATURAL", existing_artificial_colour: false, grey_percentage: 15, porosity: "NORMAL", condition: "HEALTHY", is_on_scalp: false, colourist_confirmed: true },
-        ends: { region: "ENDS", observed_level: 4, observed_undertone: "NATURAL", existing_artificial_colour: false, grey_percentage: 0, porosity: "NORMAL", condition: "HEALTHY", is_on_scalp: false, colourist_confirmed: true },
+        mid_lengths: { region: "MID_LENGTHS", observed_level: 5, observed_undertone: "NATURAL", existing_artificial_colour: true, grey_percentage: 0, porosity: "NORMAL", condition: "HEALTHY", is_on_scalp: false, colourist_confirmed: true },
+        ends: { region: "ENDS", observed_level: 5, observed_undertone: "NATURAL", existing_artificial_colour: true, grey_percentage: 0, porosity: "NORMAL", condition: "HEALTHY", is_on_scalp: false, colourist_confirmed: true },
         history: { has_allergy_history: false, patch_test_completed_48h: true, scalp_condition: "normal", previous_chemical_services: [], has_metallic_salts_or_henna: false, has_sodium_hydroxide_relaxer: false },
       };
       targetColour = { universal_level: 5, primary_tone: "NATURAL", secondary_tone: "GOLD", tone_intensity: "STANDARD" };
@@ -68,14 +55,16 @@ export default function HomePage() {
     }
 
     try {
+      clearClientSession();
       localStorage.setItem("nh_hair_assessment", JSON.stringify(startingAssessment));
       localStorage.setItem("nh_target_colour", JSON.stringify(targetColour));
       localStorage.setItem("nh_process_mode", "PREFERRED_MANUFACTURER");
+      localStorage.setItem("nh_active_technique", type === "GREY" ? "ROOT_TOUCH_UP" : "ALL_OVER");
       localStorage.removeItem("nh_manufacturer_id");
     } catch {
-      // ignore
+      setSaveFailed(true);
+      return;
     }
-
     router.push("/formulation");
   };
 
@@ -105,6 +94,11 @@ export default function HomePage() {
   if (mode === "STYLIST") {
     return (
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+        {saveFailed && (
+          <p role="alert" className="rounded-xl border border-rose-500 p-3 text-rose-200">
+            Could not save this consultation. Check browser storage and retry before continuing.
+          </p>
+        )}
         {/* Salon Stylist Hero */}
         <section className="relative overflow-hidden rounded-3xl border border-amber-500/30 bg-gradient-to-b from-neutral-900 via-neutral-900 to-neutral-950 p-5 sm:p-8 shadow-2xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -125,7 +119,7 @@ export default function HomePage() {
           <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Link
               href="/starting-hair"
-              onClick={handleStartNewHairCheck}
+              onClick={clearClientSession}
               className="group flex flex-col justify-between rounded-3xl border-2 border-amber-500/50 bg-gradient-to-br from-amber-500/20 to-neutral-900/80 p-6 shadow-xl hover:border-amber-400 hover:scale-[1.02] transition-all"
             >
               <div className="flex items-center gap-4">
@@ -227,7 +221,7 @@ export default function HomePage() {
               </span>
             </button>
 
-            {/* 2. 100% Grey Coverage */}
+            {/* 2. Grey regrowth only */}
             <button
               type="button"
               onClick={() => handleLaunchPreset("GREY")}
@@ -243,7 +237,7 @@ export default function HomePage() {
                   </span>
                 </div>
                 <h4 className="text-sm font-black text-white group-hover:text-amber-400 transition-colors">
-                  100% Grey Touch-Up
+                  Grey Touch-Up
                 </h4>
                 <p className="text-[11px] text-neutral-400 mt-0.5">
                   50% Grey Roots ➔ Rich Chocolate Mocha

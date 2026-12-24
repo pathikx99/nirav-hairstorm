@@ -5,7 +5,6 @@ import { HairAssessmentInput } from "../../types/assessment";
 import { FormulationResultResponse, TargetColourInput } from "../../types/formulation";
 import {
   buildPlanFromFormulation,
-  calculateHairAchievementPlan,
 } from "../../services/hairStepsService";
 
 interface ColourAchievementStepsProps {
@@ -23,13 +22,40 @@ export function ColourAchievementSteps({
   onProceedToFormulation,
   className = "",
 }: ColourAchievementStepsProps) {
-  // Compute deterministic roadmap synced 1:1 to live formulation stages when available
   const plan = useMemo(() => {
-    if (formulation && formulation.stages && formulation.stages.length > 0) {
-      return buildPlanFromFormulation(assessment, targetColour, formulation);
-    }
-    return calculateHairAchievementPlan(assessment, targetColour);
+    if (!formulation?.stages.length || formulation.status === "BLOCKED") return null;
+    return buildPlanFromFormulation(assessment, targetColour, formulation);
   }, [assessment, targetColour, formulation]);
+
+  if (!plan) {
+    return (
+      <section className={`rounded-3xl border border-neutral-800 bg-neutral-900 p-5 space-y-4 ${className}`}>
+        <h3 className="text-xl font-bold">Review your colour selection</h3>
+        {assessment && (
+          <ul className="grid gap-2 sm:grid-cols-3">
+            {[assessment.roots, assessment.mid_lengths, assessment.ends].map(zone => (
+              <li key={zone.region} className="rounded-xl bg-neutral-950 p-3 text-sm">
+                <strong>{zone.region.replace("_", " ")}</strong>
+                <p>Level {zone.observed_level} · {zone.grey_percentage}% grey</p>
+                <p className="text-neutral-400">{zone.condition.replaceAll("_", " ")}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p>Target level {targetColour.universal_level} · {targetColour.primary_tone}</p>
+        <p className="text-sm text-neutral-300">
+          {formulation ? "No application steps are available. Review the safety checks." :
+            "Complete Hair Check and evaluate the selected brand to see any permitted application steps."}
+        </p>
+        {onProceedToFormulation && !formulation && (
+          <button type="button" onClick={onProceedToFormulation}
+            className="rounded-xl bg-amber-500 px-5 py-3 text-sm font-bold text-black">
+            {assessment ? "Evaluate colour and safety" : "Complete Hair Check"}
+          </button>
+        )}
+      </section>
+    );
+  }
 
   const startingLevel = plan.startingLevel;
   const targetLevel = plan.targetLevel;
@@ -238,23 +264,6 @@ export function ColourAchievementSteps({
         ))}
       </div>
 
-      {/* Action Button: Proceed to Mixing Station */}
-      {onProceedToFormulation && (
-        <div className="pt-3 border-t border-neutral-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="text-xs text-neutral-400">
-            <span>⚖️ Exact Grams & Squeezable Tubes ready on Digital Workstation</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={onProceedToFormulation}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 px-7 py-3.5 text-sm font-black text-neutral-950 shadow-xl shadow-amber-500/20 transition-all hover:scale-[1.02] active:scale-95"
-          >
-            <span>SEE EXACT GRAMS ON DIGITAL SCALE</span>
-            <span className="text-lg">➔</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 }

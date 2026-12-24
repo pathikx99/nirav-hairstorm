@@ -34,10 +34,6 @@ export interface CandidateShadeMatch {
     b_star: number;
   } | null;
   accuracy_percentage?: number;
-  substitution_recipe?: string;
-  recommended_developer?: string;
-  mixing_ratio?: string;
-  processing_time_minutes?: number;
   universal_mapping: {
     level: UniversalLevel;
     primary_tone: ToneFamily;

@@ -34,6 +34,7 @@ export type ProcessMode = "PREFERRED_MANUFACTURER" | "CROSS_BRAND_COMPARISON";
 export type ApplicationTechnique =
   | "ALL_OVER"
   | "ROOT_TOUCH_UP"
+  | "DUAL_APPLICATION"
   | "SHADOW_ROOT"
   | "COLOR_MELT"
   | "GLOSS_TONING"

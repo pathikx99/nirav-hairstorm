@@ -8,6 +8,8 @@ Conforms strictly to Technical Specification §5.7 & §5.8.
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from decimal import Decimal
 
 from backend.app.formulation.enums import (
@@ -20,6 +22,17 @@ from backend.app.formulation.schemas import (
     SafetyCheckResult,
     TargetColourInput,
 )
+from backend.app.universal_colour.enums import HairRegionEnum
+
+
+def _normalize_clinical_text(value: str) -> str:
+    """Fold Unicode width/accents and strip invisible/control chars so safety checks cannot be bypassed."""
+    nfkc = unicodedata.normalize("NFKC", value)
+    without_marks = "".join(
+        ch for ch in unicodedata.normalize("NFKD", nfkc) if unicodedata.category(ch) != "Mn"
+    )
+    cleaned = re.sub(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff\x00-\x1f\x7f]", "", without_marks)
+    return re.sub(r"[\s_-]+", " ", cleaned.lower()).strip()
 
 
 class SafetyValidationService:
@@ -36,6 +49,8 @@ class SafetyValidationService:
         assessment: HairAssessmentInput,
         target: TargetColourInput,
         overall_classification: ServiceClassificationEnum,
+        region_classes: dict[HairRegionEnum, ServiceClassificationEnum] | None = None,
+        technique: str | None = None,
     ) -> tuple[SafetyStatusEnum, list[SafetyCheckResult], list[str]]:
         """
         Runs comprehensive pre-formulation safety and contraindication checks.
@@ -125,22 +140,29 @@ class SafetyValidationService:
             )
 
         # -------------------------------------------------------------------
-        # 2. Scalp Condition
+        # 2. Scalp Condition (Fail-closed allowlist for safe scalp states)
         # -------------------------------------------------------------------
-        scalp = (history.scalp_condition or "normal").lower().strip()
-        if scalp in (
-            "irritated",
-            "broken_skin",
-            "abrasions",
-            "lesions",
-            "dermatitis",
-            "abraded",
-            "inflamed",
-            "open_sores",
-            "psoriasis",
-        ):
+        scalp = _normalize_clinical_text(history.scalp_condition or "normal") or "normal"
+        safe_scalp_states = ("normal", "healthy", "intact", "oily", "dry")
+        if scalp == "sensitive":
+            checks.append(
+                SafetyCheckResult(
+                    check_code="SAFETY_SENSITIVE_SCALP",
+                    status=SafetyStatusEnum.WARNING,
+                    title="Sensitive Scalp Caution",
+                    detail=(
+                        "Client reports a sensitive scalp. Avoid high-volume on-scalp developers (>20 Vol / 6%) "
+                        "and monitor closely for stinging or erythema during processing."
+                    ),
+                    recommendation=(
+                        "Apply protective barrier cream along the hairline, keep lightener off-scalp where possible "
+                        "(e.g., foil/balayage), and rinse immediately if discomfort occurs."
+                    ),
+                )
+            )
+        elif scalp not in safe_scalp_states:
             msg = (
-                f"Scalp examination reveals compromised tissue ({scalp}). "
+                f"Scalp examination reveals compromised or unverified tissue state ({scalp}). "
                 "Direct contact with oxidative colour or lightener can cause chemical burns or systemic sensitization."
             )
             checks.append(
@@ -150,7 +172,7 @@ class SafetyValidationService:
                     title="Compromised Scalp Condition",
                     detail=msg,
                     blocked_reason=msg,
-                    recommendation="Postpone chemical service until scalp is completely healed and re-evaluated.",
+                    recommendation="Postpone chemical service until scalp is completely healed and verified normal.",
                 )
             )
             blocking_reasons.append(msg)
@@ -167,16 +189,43 @@ class SafetyValidationService:
         # -------------------------------------------------------------------
         # 3. Chemical Incompatibilities
         # -------------------------------------------------------------------
-        # Metallic Salts / Henna
-        if history.has_metallic_salts_or_henna or "henna" in [
-            s.lower() for s in history.previous_chemical_services
-        ]:
-            if overall_classification in (
+        is_balayage = (technique or "").upper() in ("BALAYAGE", "BALAYAGE_FOIL")
+        region_values = set(region_classes.values()) if region_classes else set()
+        needs_persulfate_or_lift = (
+            overall_classification
+            in (
                 ServiceClassificationEnum.LIGHTENING,
                 ServiceClassificationEnum.LIFTING,
                 ServiceClassificationEnum.COLOUR_REMOVAL,
                 ServiceClassificationEnum.MULTI_STAGE_PROCESS,
-            ):
+            )
+            or is_balayage
+            or any(
+                c
+                in (
+                    ServiceClassificationEnum.LIGHTENING,
+                    ServiceClassificationEnum.LIFTING,
+                    ServiceClassificationEnum.COLOUR_REMOVAL,
+                )
+                for c in region_values
+            )
+        )
+        # Normalize previous chemical service strings (NFKC + strip accents/invisible chars)
+        normalized_services = [
+            _normalize_clinical_text(s)
+            for s in history.previous_chemical_services
+        ]
+
+        # Metallic Salts / Henna
+        has_henna_or_metallic = history.has_metallic_salts_or_henna or any(
+            re.search(
+                r"\b(?:henna|mehendi|mehndi|indigo|lawsonia|bigen|kali mehndi)\b|metallic salt|(?:herbal|ayurvedic) dye",
+                ns,
+            )
+            for ns in normalized_services
+        )
+        if has_henna_or_metallic:
+            if needs_persulfate_or_lift:
                 msg = (
                     "Hair has been treated with henna or metallic salts. Applying persulfate lightener or high-volume peroxide "
                     "can cause exothermic thermal reaction, rapid chemical burn, and severe fiber disintegration."
@@ -203,18 +252,49 @@ class SafetyValidationService:
                     )
                 )
 
-        # Sodium Hydroxide (Lye) Relaxer + Bleaching / High-Lift
+        # Sodium Hydroxide (Lye) Relaxer + Bleaching / High-Lift (30-40 Vol / 2+ levels)
         has_lye = history.has_sodium_hydroxide_relaxer or any(
-            "sodium hydroxide" in s.lower() or "lye" in s.lower() or "relaxer" in s.lower()
-            for s in history.previous_chemical_services
+            any(
+                tok in ns
+                for tok in (
+                    "sodium hydroxide",
+                    "lye",
+                    "relaxer",
+                    "rebond",
+                    "naoh",
+                    "guanidine",
+                    "calcium hydroxide",
+                )
+            )
+            for ns in normalized_services
         )
         target_lvl_int = int(target.universal_level)
+        requires_30v_plus_lift = any(
+            target_lvl_int - int(r.observed_level) >= 2
+            for r in (assessment.roots, assessment.mid_lengths, assessment.ends)
+        )
         requires_high_lift = any(
             target_lvl_int - int(r.observed_level) >= 3
             for r in (assessment.roots, assessment.mid_lengths, assessment.ends)
         )
+        has_persulfate_stage = (
+            overall_classification == ServiceClassificationEnum.LIGHTENING
+            or is_balayage
+            or any(
+                c in (ServiceClassificationEnum.LIGHTENING, ServiceClassificationEnum.COLOUR_REMOVAL)
+                for c in region_values
+            )
+            or (
+                overall_classification == ServiceClassificationEnum.MULTI_STAGE_PROCESS
+                and any(
+                    r.existing_artificial_colour and target_lvl_int > int(r.observed_level)
+                    for r in (assessment.roots, assessment.mid_lengths, assessment.ends)
+                )
+            )
+        )
         if has_lye and (
-            requires_high_lift
+            requires_30v_plus_lift
+            or has_persulfate_stage
             or overall_classification
             in (
                 ServiceClassificationEnum.LIGHTENING,
@@ -222,7 +302,7 @@ class SafetyValidationService:
             )
         ):
             msg = (
-                "Hair chemically straightened with sodium hydroxide (lye) relaxer must never be lightened with persulfate bleach or high-lift (3+ levels / 30–40 Vol). "
+                "Hair chemically straightened with sodium hydroxide (lye) relaxer must never be lightened with persulfate bleach or 30–40 Vol lift (2+ levels). "
                 "Severe irreversible fiber destruction will occur."
             )
             checks.append(
@@ -232,7 +312,7 @@ class SafetyValidationService:
                     title="Sodium Hydroxide Relaxer Incompatibility",
                     detail=msg,
                     blocked_reason=msg,
-                    recommendation="Lightening and high-lift oxidative processing are strictly contraindicated on lye-relaxed hair.",
+                    recommendation="Lightening and 30–40 Vol oxidative lifting are strictly contraindicated on lye-relaxed hair.",
                 )
             )
             blocking_reasons.append(msg)
@@ -247,14 +327,15 @@ class SafetyValidationService:
                 )
             )
 
-        # Ammonium Thioglycolate Perm + High-Lift Bleaching
+        # Ammonium Thioglycolate Perm + High-Lift / Persulfate Bleaching
         has_perm = any(
-            ("perm" in s.lower() and "permanent" not in s.lower())
-            or "thioglycolate" in s.lower()
-            or "chemical_wave" in s.lower()
-            for s in history.previous_chemical_services
+            re.search(
+                r"\b(?:perm(?:ed|ing|s)?|permanent wave|thioglycolate|thio|chemical wave|cold wave)\b",
+                ns,
+            )
+            for ns in normalized_services
         )
-        if has_perm and (requires_high_lift or overall_classification == ServiceClassificationEnum.LIGHTENING):
+        if has_perm and (requires_high_lift or has_persulfate_stage):
             msg = (
                 "Chemically permed hair (ammonium thioglycolate) cannot withstand aggressive persulfate bleaching or high lift (3+ levels). "
                 "Disulfide bond cleavage combined with alkaline persulfate creates severe fiber dissolution and chemical breakage."
@@ -279,15 +360,49 @@ class SafetyValidationService:
             for r in (assessment.roots, assessment.mid_lengths, assessment.ends)
             if r.condition == HairConditionEnum.SEVERELY_DAMAGED
         ]
+        # Client-wide checks above still apply regardless of the selected service.
+        if technique in ("ROOT_TOUCH_UP", "REGROWTH_ONLY"):
+            excluded = [r.region.value for r in severely_damaged_regions if r.region != HairRegionEnum.ROOTS]
+            if excluded:
+                checks.append(
+                    SafetyCheckResult(
+                        check_code="SAFETY_EXCLUDED_DAMAGED_REGIONS",
+                        status=SafetyStatusEnum.WARNING,
+                        title="Roots only • damaged hair outside the treatment area",
+                        detail=(
+                            f"Severe damage recorded in {', '.join(excluded)}. "
+                            "These regions are excluded from every stage. Review the placement "
+                            "before proceeding and prevent overlap."
+                        ),
+                        recommendation="Reassess the service if roots cannot be isolated.",
+                    )
+                )
+            severely_damaged_regions = [
+                r for r in severely_damaged_regions if r.region == HairRegionEnum.ROOTS
+            ]
+
         if severely_damaged_regions:
             target_lvl = int(target.universal_level)
-            # A region requires lift if target level > observed level, or if overall is full-head LIGHTENING
+            # A region requires lift if target level > observed level, overall is LIGHTENING,
+            # region classification requires lightening/removal, or BALAYAGE targets mid-lengths/ends
             damaged_regions_requiring_lift = [
                 r.region.value
                 for r in severely_damaged_regions
                 if (
                     target_lvl - int(r.observed_level) > 0
                     or overall_classification == ServiceClassificationEnum.LIGHTENING
+                    or (
+                        region_classes is not None
+                        and region_classes.get(r.region)
+                        in (
+                            ServiceClassificationEnum.LIGHTENING,
+                            ServiceClassificationEnum.COLOUR_REMOVAL,
+                        )
+                    )
+                    or (
+                        is_balayage
+                        and r.region in (HairRegionEnum.MID_LENGTHS, HairRegionEnum.ENDS)
+                    )
                 )
             ]
 
@@ -316,9 +431,9 @@ class SafetyValidationService:
                         title="Severely Damaged Hair Fiber (Deposit / Acidic Gloss Only)",
                         detail=(
                             f"Hair fiber in regions {damaged_deposit_names} is SEVERELY_DAMAGED. "
-                            "Alkaline lift or bleaching is prohibited, but gentle deposit or acidic gloss using lowest developer (1.9% / 6 Vol) is permitted."
+                            "Alkaline lift and bleaching are prohibited. Deposit or acidic gloss requires professional review. The developer cap for these regions is 10 Vol (3%)."
                         ),
-                        recommendation="Use lowest developer concentration (1.9% / 6 Vol) with non-ammonia acidic demi-permanent gloss and bond builder.",
+                        recommendation="Before proceeding, have a professional verify the selected product, its compatibility with the listed developer and the condition of each affected region.",
                     )
                 )
 
@@ -374,21 +489,25 @@ class SafetyValidationService:
         """
         checks: list[SafetyCheckResult] = []
 
-        # Wella Blondor Scalp Safety: Max 6% on scalp
+        # Scalp Safety: Max 6% on scalp for any persulfate lightener (Blondor or brand lighteners)
         if (
-            "blondor" in product_family.lower()
+            (
+                "blondor" in product_family.lower()
+                or "lightener" in product_family.lower()
+                or service_type == "LIGHTENING"
+            )
             and is_on_scalp
             and developer_percentage > Decimal("6.0")
         ):
             msg = (
-                f"When applying Blondor lightener on scalp, maximum developer strength is 6% (20 Vol). "
+                f"When applying persulfate lightener on scalp, maximum developer strength is 6% (20 Vol). "
                 f"Requested developer strength is {developer_percentage}%."
             )
             checks.append(
                 SafetyCheckResult(
                     check_code="SAFETY_BLONDOR_SCALP_MAX_6PCT",
                     status=SafetyStatusEnum.BLOCKED,
-                    title="Blondor Scalp Developer Limit Exceeded",
+                    title="Lightener Scalp Developer Limit Exceeded",
                     detail=msg,
                     blocked_reason=msg,
                     recommendation="Reduce developer strength to 6% (20 Vol) or lower for on-scalp lightening.",

@@ -199,12 +199,12 @@ DYE_UNIT_KS: dict[str, list[float]] = {
         0.6141, 0.5798, 0.5577, 0.5401, 0.5233, 0.5061, 0.4882, 0.4698, 0.4512, 0.4327,
         0.4147, 0.3973, 0.3806, 0.3646, 0.3495, 0.3352, 0.3216, 0.3089,
     ],
-    # Pearl / Iridescent: Balanced blue-violet absorption cancelling yellow-orange
+    # Pearl / Iridescent: Balanced blue-violet absorption calibrated to neutral cool pearl CIELAB
     "PEARL": [
-        0.20, 0.24, 0.30, 0.40, 0.52, 0.68, 0.92, 1.32, 1.88, 2.55,
-        3.25, 3.85, 4.25, 4.40, 4.30, 3.90, 3.30, 2.65, 2.10, 1.70,
-        1.42, 1.18, 0.95, 0.74, 0.54, 0.38, 0.26, 0.18, 0.12, 0.08,
-        0.05, 0.04, 0.03, 0.02, 0.02, 0.01, 0.01, 0.01,
+        0.1350, 0.1688, 0.2011, 0.2289, 0.2495, 0.2624, 0.2697, 0.2768, 0.2925, 0.3274,
+        0.3921, 0.4938, 0.6330, 0.8006, 0.9778, 1.1387, 1.2554, 1.3055, 1.2781, 1.1768,
+        1.0185, 0.8283, 0.6330, 0.4544, 0.3065, 0.1942, 0.1156, 0.0646, 0.0340, 0.0168,
+        0.0100, 0.0100, 0.0100, 0.0100, 0.0100, 0.0100, 0.0100, 0.0100,
     ],
     # Blue: Intense blue-slate neutralizer (strong yellow-orange-red absorption)
     "BLUE": [
@@ -597,6 +597,9 @@ def compute_effective_substrate_reflectance(
     if is_bleached or (has_artificial_colour and t_lvl > s_lvl):
         # Pre-lightening / cleansed canvas reaches near target depth
         achieved_level = float(t_lvl)
+    elif t_lvl < s_lvl and has_natural_coverage_base and (s_lvl - t_lvl) >= 2:
+        # Repigmentation + natural base darkening reconstructs underlying keratin depth
+        achieved_level = float(t_lvl) + 0.15 * float(s_lvl - t_lvl)
     elif t_lvl > s_lvl:
         # Peroxide lift ceiling by concentration
         max_lift = 0.0 if developer_pct < 2.5 else (

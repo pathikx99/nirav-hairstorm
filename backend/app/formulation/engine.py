@@ -56,6 +56,27 @@ from backend.app.universal_colour.kubelka_munk import predict_formulation_spectr
 from backend.app.universal_colour.schemas import CIELABMeasurement, UHCRRecord
 
 
+def _placement(regions: list[HairRegionEnum]) -> str:
+    """Use exactly the zones assigned to this stage, even in mixed lift/deposit plans."""
+    names = [region.value.lower().replace("_", "-") for region in regions]
+    return " and ".join(names) if len(names) < 3 else "roots, mid-lengths and ends"
+
+
+def _zonal_stage(
+    *, target_regions: list[HairRegionEnum], development_time_minutes: int, **fields: Any
+) -> FormulationStage:
+    """Build the directions from the same duration and regions as the bowl timer."""
+    return FormulationStage(
+        target_regions=target_regions,
+        development_time_minutes=development_time_minutes,
+        application_instructions=(
+            f"Apply to {_placement(target_regions)} only. Process for {development_time_minutes} minutes. "
+            "Track the processing time for each region separately."
+        ),
+        **fields,
+    )
+
+
 class FormulationEngine:
     """
     Deterministic, constraint-based formulation engine.
@@ -112,6 +133,36 @@ class FormulationEngine:
                 missing_information=["VerifiedCatalogue"],
             )
 
+        assess_mkt = assessment.market.upper()
+        cat_mkt = (getattr(catalogue_version, "market", None) or "").upper()
+        supp_mkts = getattr(manufacturer, "supported_markets", None)
+        supported_set: set[str] = set()
+        if isinstance(supp_mkts, dict):
+            if isinstance(supp_mkts.get("markets"), list):
+                supported_set = {str(x).upper() for x in supp_mkts["markets"]}
+            else:
+                supported_set = {str(k).upper() for k, v in supp_mkts.items() if v}
+        elif isinstance(supp_mkts, (list, tuple, set)):
+            supported_set = {str(x).upper() for x in supp_mkts}
+        if (cat_mkt and cat_mkt != assess_mkt) or (supported_set and assess_mkt not in supported_set):
+            return FormulationResultResponse(
+                status=FormulationResultStatusEnum.BLOCKED,
+                market=assessment.market,
+                manufacturer_id=manufacturer.id,
+                manufacturer_name=manufacturer.name,
+                catalogue_version_id=catalogue_version.id,
+                assessment_id=assessment.assessment_id,
+                target_colour_id=target.target_colour_id,
+                service_classification=ServiceClassificationEnum.INSUFFICIENT_INFORMATION,
+                stages=[],
+                regions=[],
+                safety_checks=[],
+                warnings=[
+                    f"Market '{assessment.market}' is not supported or verified for {manufacturer.name}."
+                ],
+                missing_information=["VerifiedMarketCatalogue"],
+            )
+
         if assessment.roots.observed_level is None:
             missing_info.append("Roots observed level is missing.")
         if assessment.mid_lengths.observed_level is None:
@@ -152,7 +203,11 @@ class FormulationEngine:
         # -------------------------------------------------------------------
         safety_status, safety_checks, blocking_reasons = (
             SafetyValidationService.validate_assessment_and_target(
-                assessment, target, overall_classification
+                assessment,
+                target,
+                overall_classification,
+                region_classes=region_classes,
+                technique=technique,
             )
         )
 
@@ -175,24 +230,74 @@ class FormulationEngine:
             )
 
         # -------------------------------------------------------------------
-        # Step 4: Resolve Target Shade & Pure Natural Shade
+        # Classify the requested work independently of the untreated lengths.
+        if technique in ("ROOT_TOUCH_UP", "REGROWTH_ONLY"):
+            roots_class = region_classes[HairRegionEnum.ROOTS]
+            needs_multiple_stages = (
+                roots_class in (ServiceClassificationEnum.LIGHTENING, ServiceClassificationEnum.COLOUR_REMOVAL)
+                or int(assessment.roots.observed_level) - int(target.universal_level) >= 4
+            )
+            overall_classification = (
+                ServiceClassificationEnum.MULTI_STAGE_PROCESS if needs_multiple_stages else roots_class
+            )
+
+        # Step 4: Resolve Target Shade & Pure Natural Shade (Verified Only)
         # -------------------------------------------------------------------
+        shades = [
+            s
+            for s in shades
+            if getattr(s, "active_status", True) is not False
+            and (
+                (
+                    s.verification_status.value
+                    if hasattr(s.verification_status, "value")
+                    else str(getattr(s, "verification_status", ""))
+                )
+                == "VERIFIED"
+            )
+        ]
+        rules = [
+            r
+            for r in rules
+            if getattr(r, "verification_status", None) is None
+            or (
+                (
+                    r.verification_status.value
+                    if hasattr(r.verification_status, "value")
+                    else str(r.verification_status)
+                )
+                == "VERIFIED"
+            )
+        ]
         roots_delta = int(target.universal_level) - int(assessment.roots.observed_level)
         prefer_highlift = (
             4 <= roots_delta <= 5
             and not assessment.roots.existing_artificial_colour
             and float(assessment.roots.grey_percentage) < 50.0
         )
-        target_shade, pure_natural_shade, special_mix_shade, lightener_prod = (
+        target_shade, pure_natural_shade, special_mix_shade, lightener_prod, is_closest_target_match = (
             cls._resolve_products(shades, rules, target, prefer_highlift=prefer_highlift)
         )
 
+        uses_booster_intermix = cls._should_use_booster_intermix(
+            target=target,
+            target_shade=target_shade,
+            pure_natural_shade=pure_natural_shade,
+            special_mix_shade=special_mix_shade,
+            is_closest_target_match=is_closest_target_match,
+        )
         if target_shade is None and overall_classification not in (
             ServiceClassificationEnum.LIGHTENING,
         ):
             warnings.append(
                 f"No verified shade found in {manufacturer.name} catalogue matching "
                 f"Level {target.universal_level.value} {target.primary_tone.value}."
+            )
+        elif is_closest_target_match and target_shade is not None and not uses_booster_intermix:
+            warnings.append(
+                f"Exact Level {target.universal_level.value} {target.primary_tone.value} tube is not in "
+                f"{manufacturer.name}'s catalogue — using closest shade {target_shade.shade_code} "
+                f"({target_shade.shade_name})."
             )
 
         # -------------------------------------------------------------------
@@ -242,6 +347,7 @@ class FormulationEngine:
             manufacturer=manufacturer,
             shades=shades,
             target_shade=target_shade,
+            is_closest_target_match=is_closest_target_match,
             pure_natural_shade=pure_natural_shade,
             special_mix_shade=special_mix_shade,
             lightener_prod=lightener_prod,
@@ -263,10 +369,17 @@ class FormulationEngine:
             for stg in stages
             for p in stg.products
         )
+        region_inputs = {
+            HairRegionEnum.ROOTS: assessment.roots,
+            HairRegionEnum.MID_LENGTHS: assessment.mid_lengths,
+            HairRegionEnum.ENDS: assessment.ends,
+        }
         for stg in stages:
             dev_pct = stg.developer.concentration_percent if stg.developer else Decimal("0.0")
-            stage_on_scalp = (
-                HairRegionEnum.ROOTS in stg.target_regions and assessment.roots.is_on_scalp
+            stage_on_scalp = any(
+                region_inputs[reg].is_on_scalp
+                for reg in stg.target_regions
+                if reg in region_inputs
             )
             for prod in stg.products:
                 family_probe = f"{prod.product_name or ''} {prod.shade_name or ''}".strip()
@@ -361,6 +474,149 @@ class FormulationEngine:
                 return True
         return False
 
+    _TONE_SIMILARITY: dict[str, tuple[str, ...]] = {
+        "COPPER": ("ORANGE", "RED", "GOLD", "MAHOGANY"),
+        "ORANGE": ("COPPER", "RED", "GOLD"),
+        "RED": ("COPPER", "MAHOGANY", "VIOLET", "PINK"),
+        "GOLD": ("YELLOW", "COPPER", "BEIGE", "NATURAL"),
+        "YELLOW": ("GOLD", "BEIGE", "NATURAL"),
+        "ASH": ("PEARL", "BLUE", "GREEN", "BEIGE", "NATURAL"),
+        "PEARL": ("ASH", "VIOLET", "BLUE", "BEIGE"),
+        "BLUE": ("ASH", "PEARL", "GREEN"),
+        "GREEN": ("ASH", "BEIGE", "BLUE", "NATURAL"),
+        "VIOLET": ("PEARL", "MAHOGANY", "RED", "PINK", "ASH"),
+        "MAHOGANY": ("RED", "VIOLET", "COPPER", "BEIGE"),
+        "BEIGE": ("NATURAL", "GOLD", "ASH", "PEARL"),
+        "PINK": ("RED", "VIOLET", "MAHOGANY"),
+        "NATURAL": ("BEIGE", "GOLD", "ASH"),
+    }
+
+    @classmethod
+    def _find_closest_target_shade(
+        cls,
+        shades: list[ManufacturerShade],
+        target: TargetColourInput,
+        prefer_highlift: bool = False,
+    ) -> ManufacturerShade | None:
+        """Finds the closest non-additive catalogue shade when an exact match is absent."""
+        target_lvl = int(target.universal_level)
+        req_primary = target.primary_tone.value
+        req_secondary = target.secondary_tone.value if target.secondary_tone else None
+        similar_tones = cls._TONE_SIMILARITY.get(req_primary, ())
+
+        candidates: list[tuple[int, ManufacturerShade]] = []
+        for s in shades:
+            if cls._is_additive_or_lightener(s) or not s.shade_mappings:
+                continue
+            m = s.shade_mappings[0]
+            lvl_diff = abs(int(m.uhcr_level) - target_lvl)
+            if lvl_diff > 2:
+                continue
+
+            score = 0
+            if m.primary_tone == req_primary:
+                score += 90 - lvl_diff * 20
+            elif m.secondary_tone == req_primary:
+                score += 82 - lvl_diff * 18
+            elif m.primary_tone in similar_tones:
+                rank = similar_tones.index(m.primary_tone)
+                score += 78 - rank * 6 - lvl_diff * 20
+            elif m.primary_tone == ToneFamilyEnum.NATURAL.value:
+                score += 42 - lvl_diff * 15
+            else:
+                score += 20 - lvl_diff * 10
+
+            if req_secondary and req_secondary in (m.primary_tone, m.secondary_tone):
+                score += 10
+            if m.tone_intensity == target.tone_intensity.value:
+                score += 8
+            if req_primary == ToneFamilyEnum.BEIGE.value:
+                if "beige" in (s.shade_name or "").lower():
+                    score += 16
+                elif m.primary_tone == ToneFamilyEnum.NATURAL.value and m.secondary_tone in (
+                    ToneFamilyEnum.GOLD.value,
+                    ToneFamilyEnum.ASH.value,
+                    ToneFamilyEnum.PEARL.value,
+                ):
+                    score += 12
+
+            is_hl = m.colour_family in ("SPECIAL_BLONDE", "HIGH_LIFT") or any(
+                s.shade_code.startswith(pre) for pre in ("12/", "12-", "11.", "12.", "13.")
+            )
+            if prefer_highlift and is_hl:
+                score += 20
+            elif not prefer_highlift and (is_hl or m.colour_family == "PASTEL"):
+                score -= 15
+
+            candidates.append((score, s))
+
+        if not candidates:
+            # Widen search across all universal levels so real catalogues never emit placeholder codes
+            for s in shades:
+                if cls._is_additive_or_lightener(s) or not s.shade_mappings:
+                    continue
+                m = s.shade_mappings[0]
+                lvl_diff = abs(int(m.uhcr_level) - target_lvl)
+                score = -lvl_diff * 25
+                if m.primary_tone == req_primary:
+                    score += 90
+                elif m.secondary_tone == req_primary:
+                    score += 80
+                elif m.primary_tone in similar_tones:
+                    score += 70 - similar_tones.index(m.primary_tone) * 6
+                elif m.primary_tone == ToneFamilyEnum.NATURAL.value:
+                    score += 40
+                if req_secondary and req_secondary in (m.primary_tone, m.secondary_tone):
+                    score += 10
+                candidates.append((score, s))
+        if not candidates:
+            return None
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        return candidates[0][1]
+
+    @staticmethod
+    def _make_target_shade_component(
+        target_shade: ManufacturerShade | None,
+        target_lvl: int,
+        parts: Decimal,
+        weight_grams: Decimal,
+        is_closest_match: bool = False,
+        closest_note: str | None = None,
+        product_type: str = "SHADE",
+        fallback_name: str = "Target Shade",
+        default_notes: str | None = None,
+    ) -> ProductComponentFormula:
+        """Builds a target shade ProductComponentFormula with clear closest-shade labelling."""
+        if target_shade is None:
+            return ProductComponentFormula(
+                product_type=product_type,
+                product_id=None,
+                product_name=fallback_name,
+                shade_id=None,
+                shade_code=f"{target_lvl}/xx",
+                shade_name=fallback_name,
+                parts=parts,
+                weight_grams=weight_grams,
+                notes=default_notes,
+            )
+
+        display_name = (
+            f"{target_shade.shade_name} (Closest Shade)"
+            if is_closest_match
+            else target_shade.shade_name
+        )
+        return ProductComponentFormula(
+            product_type=product_type,
+            product_id=target_shade.product_id,
+            product_name=display_name,
+            shade_id=target_shade.id,
+            shade_code=target_shade.shade_code,
+            shade_name=display_name,
+            parts=parts,
+            weight_grams=weight_grams,
+            notes=closest_note if is_closest_match else default_notes,
+        )
+
     @classmethod
     def _resolve_products(
         cls,
@@ -373,12 +629,14 @@ class FormulationEngine:
         ManufacturerShade | None,
         ManufacturerShade | None,
         ManufacturerShade | None,
+        bool,
     ]:
-        """Resolves target shade, Pure Natural shade for grey coverage, and Special Mix."""
+        """Resolves target shade (or closest available match), Pure Natural, and Special Mix."""
         target_shade: ManufacturerShade | None = None
         pure_natural_shade: ManufacturerShade | None = None
         special_mix_shade: ManufacturerShade | None = None
         lightener_prod: ManufacturerShade | None = None
+        is_closest_match = False
 
         target_lvl = int(target.universal_level)
 
@@ -397,10 +655,10 @@ class FormulationEngine:
             if s.shade_mappings:
                 m = s.shade_mappings[0]
 
-                # Special Mix matching
+                # Special Mix / Corrector matching
                 if (
-                    (s.shade_code.startswith("0/") or m.colour_family == "SPECIAL_MIX")
-                    and s.shade_code not in ("0/00", "0-00", "0.00")
+                    (s.shade_code.startswith("0/") or m.colour_family in ("SPECIAL_MIX", "CORRECTOR"))
+                    and s.shade_code not in ("0/00", "0-00", "0.00", "000SSS", "0SP", "Pastelfier")
                     and m.primary_tone == target.primary_tone.value
                 ):
                     sm_score = 10
@@ -496,6 +754,13 @@ class FormulationEngine:
                         target_shade = s
                         break
 
+        # If still missing, resolve the closest available shade across tone affinity / adjacent level
+        if target_shade is None:
+            closest = cls._find_closest_target_shade(shades, target, prefer_highlift=prefer_highlift)
+            if closest is not None:
+                target_shade = closest
+                is_closest_match = True
+
         # Fallback for pure natural shade
         if pure_natural_shade is None:
             for s in shades:
@@ -510,7 +775,61 @@ class FormulationEngine:
                         pure_natural_shade = s
                         break
 
-        return target_shade, pure_natural_shade, special_mix_shade, lightener_prod
+        return target_shade, pure_natural_shade, special_mix_shade, lightener_prod, is_closest_match
+
+    @classmethod
+    def _should_use_booster_intermix(
+        cls,
+        target: TargetColourInput,
+        target_shade: ManufacturerShade | None,
+        pure_natural_shade: ManufacturerShade | None,
+        special_mix_shade: ManufacturerShade | None,
+        is_closest_target_match: bool,
+    ) -> bool:
+        """Returns True when a 5:1 Pure Natural + Special Mix/Corrector intermix gives a truer tone than fallback."""
+        if pure_natural_shade is None or special_mix_shade is None:
+            return False
+        if target_shade is None:
+            return True
+        if is_closest_target_match and target_shade.shade_mappings:
+            return target_shade.shade_mappings[0].primary_tone != target.primary_tone.value
+        return False
+
+    @staticmethod
+    def _build_booster_intermix_products(
+        pure_natural_shade: ManufacturerShade,
+        booster_shade: ManufacturerShade,
+        target: TargetColourInput,
+        base_grams: Decimal,
+    ) -> list[ProductComponentFormula]:
+        """Builds a verified 5:1 Pure Natural + concentrated Special Mix / Corrector formula."""
+        nat_grams = (base_grams * Decimal("0.8333")).quantize(Decimal("0.1"))
+        mix_grams = (base_grams - nat_grams).quantize(Decimal("0.1"))
+        return [
+            ProductComponentFormula(
+                product_type="PURE_NATURAL",
+                product_id=pure_natural_shade.product_id,
+                product_name=pure_natural_shade.shade_name,
+                shade_id=pure_natural_shade.id,
+                shade_code=pure_natural_shade.shade_code,
+                shade_name=pure_natural_shade.shade_name,
+                parts=Decimal("0.83"),
+                weight_grams=nat_grams,
+                is_pure_natural=True,
+                notes="Custom 5:1 Intermix base depth.",
+            ),
+            ProductComponentFormula(
+                product_type="SPECIAL_MIX",
+                product_id=booster_shade.product_id,
+                product_name=booster_shade.shade_name,
+                shade_id=booster_shade.id,
+                shade_code=booster_shade.shade_code,
+                shade_name=booster_shade.shade_name,
+                parts=Decimal("0.17"),
+                weight_grams=mix_grams,
+                notes=f"Custom 5:1 Intermix concentrated {target.primary_tone.value} booster.",
+            ),
+        ]
 
     @classmethod
     def _find_secondary_modifier(
@@ -630,10 +949,17 @@ class FormulationEngine:
         warnings: list[str],
         source_refs: list[str],
         technique: str | None = None,
+        is_closest_target_match: bool = False,
     ) -> tuple[list[FormulationStage], list[RegionFormulationPlan], bool]:
         """Builds ordered stages and per-region plans."""
         stages: list[FormulationStage] = []
         region_plans: list[RegionFormulationPlan] = []
+        closest_note = (
+            f"Closest shade in {manufacturer.name} for Level {int(target.universal_level)} "
+            f"{target.primary_tone.value} (exact tube not in catalogue)."
+            if is_closest_target_match
+            else None
+        )
 
         m_name_lower = manufacturer.name.lower()
         is_wella = "wella" in m_name_lower
@@ -646,6 +972,42 @@ class FormulationEngine:
         is_matrix = "matrix" in m_name_lower
         is_one_to_one_brand = (
             is_wella or is_schwarzkopf or is_proads or is_keune or is_goldwell or is_matrix
+        )
+        brand_rule_prefix = (
+            "WELLA"
+            if is_wella
+            else (
+                "LOREAL"
+                if is_loreal
+                else (
+                    "SCHWARZKOPF"
+                    if is_schwarzkopf
+                    else (
+                        "ALFAPARF"
+                        if is_alfaparf
+                        else (
+                            "PROADS"
+                            if is_proads
+                            else (
+                                "KEUNE"
+                                if is_keune
+                                else (
+                                    "GOLDWELL"
+                                    if is_goldwell
+                                    else (
+                                        "MATRIX"
+                                        if is_matrix
+                                        else "".join(
+                                            c if c.isalnum() else "-"
+                                            for c in manufacturer.name.upper()
+                                        ).strip("-")
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
         )
 
         has_direct_dye = any(
@@ -689,22 +1051,29 @@ class FormulationEngine:
             "hard water" in s.lower() or "well water" in s.lower() or "borewell" in s.lower()
             for s in assessment.history.previous_chemical_services
         )
+        is_root_touch_up = technique in ("ROOT_TOUCH_UP", "REGROWTH_ONLY")
+        active_zones = (roots,) if is_root_touch_up else (roots, mid, ends)
         if has_hard_water:
+            chelation_name = (
+                "Metal Detox Pre-Treatment Spray"
+                if is_loreal
+                else (
+                    "Wella Invigo Aqua Pure Chelating Treatment"
+                    if is_wella
+                    else f"{manufacturer.name} Heavy Metal Chelating Pre-Treatment"
+                )
+            )
             chelation_stage = FormulationStage(
                 stage_number=stage_counter,
                 service_type=ServiceClassificationEnum.DEPOSIT,
                 stage_description=f"Stage {stage_counter}: Metal Detox & Heavy Metal Chelation Pre-Treatment.",
-                target_regions=[HairRegionEnum.ROOTS, HairRegionEnum.MID_LENGTHS, HairRegionEnum.ENDS],
+                target_regions=[zone.region for zone in active_zones],
                 products=[
                     ProductComponentFormula(
                         product_type="CHELATING_TREATMENT",
-                        product_name="Metal Detox Pre-Treatment Spray"
-                        if is_loreal
-                        else "Wella Invigo Aqua Pure Chelating Treatment",
+                        product_name=chelation_name,
                         shade_code="CHELATING-PREP",
-                        shade_name="Metal Detox Pre-Treatment Spray"
-                        if is_loreal
-                        else "Wella Invigo Aqua Pure Chelating Treatment",
+                        shade_name=chelation_name,
                         parts=Decimal("1.0"),
                         weight_grams=Decimal("20.0"),
                         notes="Chelating pre-treatment to neutralize copper and mineral deposits prior to chemical oxidation.",
@@ -716,7 +1085,7 @@ class FormulationEngine:
                 development_time_range="5–10 min without heat",
                 heat_permitted=False,
                 application_instructions=(
-                    "Spray evenly from roots to ends on dry hair prior to service. "
+                    "Spray evenly on the specified regions on dry hair prior to service. "
                     "Comb through for uniform saturation. Air-dry or towel-blot excess. Do not rinse."
                 ),
                 rules_applied=["HARD-WATER-METAL-DETOX-PROTOCOL"],
@@ -726,29 +1095,51 @@ class FormulationEngine:
             stage_counter += 1
             source_refs.append("Salon Hard Water & Heavy Metal Safety Guidelines")
 
+        has_green_cast = any(
+            r.observed_undertone == ToneFamilyEnum.GREEN for r in active_zones
+        )
+        green_neutralizer_note: str | None = None
+        if has_green_cast:
+            green_neutralizer_note = (
+                "Chlorine / Green Cast Detected: Add 1–2 g of warm red/copper neutralizer "
+                "(e.g., red/mahogany concentrate or warm base pre-tone) before neutral/beige deposit "
+                "to cancel green. Do NOT apply ash, matte, or violet toners directly over green hair."
+            )
+            warnings.append(green_neutralizer_note)
+
         # -------------------------------------------------------------------
         # Multi-Stage: Pre-lightening required
-        # (e.g. artificial color lift where target > observed, or virgin lift delta > 3)
+        # (e.g. artificial color lift where target > observed, or virgin lift > 3/5 levels)
         # -------------------------------------------------------------------
         artificial_needs_lift = any(
             r.existing_artificial_colour and (target_lvl > int(r.observed_level))
-            for r in (roots, mid, ends)
+            for r in active_zones
+        )
+        virgin_needs_bleach = any(
+            not r.existing_artificial_colour
+            and region_classes.get(r.region) == ServiceClassificationEnum.LIGHTENING
+            for r in active_zones
         )
         if (
-            overall_classification
+            technique not in ("BALAYAGE", "BALAYAGE_FOIL", "GLOSS_TONING")
+            and overall_classification
             in (
                 ServiceClassificationEnum.MULTI_STAGE_PROCESS,
                 ServiceClassificationEnum.LIGHTENING,
                 ServiceClassificationEnum.COLOUR_REMOVAL,
             )
-            and (artificial_needs_lift or roots_delta > 3)
-            and (roots_delta > 0 or artificial_needs_lift)
+            and (artificial_needs_lift or roots_delta > 3 or virgin_needs_bleach)
+            and (roots_delta > 0 or artificial_needs_lift or virgin_needs_bleach)
         ):
             # Stage 1 (or 2 if hard water): Lightening / Cleansing
             dev_6 = cls._resolve_developer(developers, Decimal("6.0"))
             dev_comp_1 = DeveloperComponentFormula(
                 developer_id=dev_6.id if dev_6 else None,
-                developer_name=dev_6.product_name if dev_6 else "6% (20 Vol) Developer",
+                developer_name=(
+                    dev_6.product_name
+                    if dev_6
+                    else f"{manufacturer.name} 6% (20 Vol) Cream Developer"
+                ),
                 concentration_percent=Decimal("6.0"),
                 volume_in_vol=20,
                 parts=Decimal("1.5"),
@@ -773,72 +1164,248 @@ class FormulationEngine:
                 weight_grams=Decimal("30.0"),
             )
 
-            lightening_regions = [
-                r.region
-                for r in (roots, mid, ends)
-                if (r.existing_artificial_colour and target_lvl > int(r.observed_level))
-                or (not r.existing_artificial_colour and (target_lvl - int(r.observed_level)) > 3)
-            ] or [
-                HairRegionEnum.ROOTS,
-                HairRegionEnum.MID_LENGTHS,
-                HairRegionEnum.ENDS,
-            ]
-
-            stage_1 = FormulationStage(
-                stage_number=stage_counter,
-                service_type=ServiceClassificationEnum.LIGHTENING,
-                stage_description=f"Stage {stage_counter}: Pre-lightening / Cleansing to expose target depth level.",
-                target_regions=lightening_regions,
-                products=[lightener_comp],
-                developer=dev_comp_1,
-                mixing_ratio_text="1:1.5",
-                development_time_minutes=40,
-                development_time_range="Up to 50 min (visual control)",
-                heat_permitted=False,
-                application_instructions=(
-                    "Apply to mid-lengths and ends first if artificial colour is present. "
-                    "Process under visual inspection. Apply to regrowth roots once mid-lengths reach half-target lift. "
-                    "Rinse thoroughly, do not shampoo aggressively."
-                ),
-                rules_applied=["WELLA-BLONDOR-POWDER-MIX", "WELLA-BLONDOR-SCALP-SAFETY"],
-                source_document_references=["Blondor Technical Folder"],
+            lightening_regions = (
+                [HairRegionEnum.ROOTS]
+                if is_root_touch_up
+                else (
+                    [
+                        r.region
+                        for r in active_zones
+                        if (r.existing_artificial_colour and target_lvl > int(r.observed_level))
+                        or (
+                            not r.existing_artificial_colour
+                            and target_lvl > int(r.observed_level)
+                            and float(r.grey_percentage) < 50.0
+                            and (
+                                (target_lvl - int(r.observed_level)) > 3
+                                or any(
+                                    z.existing_artificial_colour and target_lvl > int(z.observed_level)
+                                    for z in active_zones
+                                )
+                            )
+                        )
+                    ]
+                    or [
+                        HairRegionEnum.ROOTS,
+                        HairRegionEnum.MID_LENGTHS,
+                        HairRegionEnum.ENDS,
+                    ]
+                )
             )
-            stages.append(stage_1)
-            stage_counter += 1
-            source_refs.append("Blondor Technical Folder Page 7, 10, 14")
+            lightening_rules = (
+                ["WELLA-BLONDOR-POWDER-MIX", "WELLA-BLONDOR-SCALP-SAFETY"]
+                if is_wella
+                else [f"{brand_rule_prefix}-LIGHTENER-MIX", f"{brand_rule_prefix}-SCALP-SAFETY"]
+            )
+            lightening_doc = (
+                "Blondor Technical Folder"
+                if is_wella
+                else f"{manufacturer.name} Lightening Technical Guidelines"
+            )
+            lightening_doc_detail = (
+                "Blondor Technical Folder Page 7, 10, 14"
+                if is_wella
+                else f"{manufacturer.name} Lightening Technical Guidelines"
+            )
 
-            # Stage 2: Toning & Depositing
-            dev_toning = cls._resolve_developer(
-                developers, Decimal("1.9")
-            ) or cls._resolve_developer(developers, Decimal("4.0"))
+            lightening_zone_objs = [r for r in active_zones if r.region in lightening_regions]
+            extreme_artificial_lift = any(
+                r.existing_artificial_colour and (target_lvl - int(r.observed_level)) >= 5
+                for r in lightening_zone_objs
+            )
+            if extreme_artificial_lift:
+                warnings.append(
+                    "Extreme Artificial Pigment Lift (>= 5 levels, e.g. dark/black box dye): "
+                    "A single 20 Vol bleach pass may stall at red-orange. Perform a reductive/oxidative "
+                    "colour remover first and plan 2 spaced lightening sessions with bond builder to protect hair integrity."
+                )
+
+            dark_art_zones = [
+                r
+                for r in lightening_zone_objs
+                if r.existing_artificial_colour and int(r.observed_level) < roots_lvl
+            ]
+            split_staggered_lift = (
+                not is_root_touch_up
+                and roots.region in lightening_regions
+                and not roots.existing_artificial_colour
+                and len(dark_art_zones) > 0
+                and (roots_lvl - min(int(r.observed_level) for r in dark_art_zones)) >= 2
+                and (target_lvl - min(int(r.observed_level) for r in dark_art_zones)) >= 6
+            )
+
+            if split_staggered_lift:
+                dark_regions = [r.region for r in dark_art_zones]
+                remaining_regions = [r for r in lightening_regions if r not in dark_regions]
+                stage_1a = FormulationStage(
+                    stage_number=stage_counter,
+                    service_type=ServiceClassificationEnum.LIGHTENING,
+                    stage_description=f"Stage {stage_counter}: Staggered Cleansing on darker artificially coloured lengths first.",
+                    target_regions=dark_regions,
+                    products=[lightener_comp],
+                    developer=dev_comp_1,
+                    mixing_ratio_text="1:1.5",
+                    development_time_minutes=40,
+                    development_time_range="Up to 50 min (visual control)",
+                    heat_permitted=False,
+                    application_instructions=(
+                        f"Apply to {_placement(dark_regions)} FIRST (avoid virgin regrowth). "
+                        "Process under visual inspection until artificial dye lifts toward exposed mid-level warmth "
+                        "before moving to virgin roots to prevent hot roots."
+                    ),
+                    rules_applied=lightening_rules + ["STAGGERED-DARK-LENGTHS-FIRST"],
+                    source_document_references=[lightening_doc],
+                )
+                stages.append(stage_1a)
+                stage_counter += 1
+                source_refs.append(lightening_doc_detail)
+
+                if remaining_regions:
+                    stage_1b = FormulationStage(
+                        stage_number=stage_counter,
+                        service_type=ServiceClassificationEnum.LIGHTENING,
+                        stage_description=f"Stage {stage_counter}: Virgin regrowth pre-lightening (applied last to prevent hot roots).",
+                        target_regions=remaining_regions,
+                        products=[lightener_comp],
+                        developer=dev_comp_1,
+                        mixing_ratio_text="1:1.5",
+                        development_time_minutes=25,
+                        development_time_range="20–30 min (visual control)",
+                        heat_permitted=False,
+                        application_instructions=(
+                            f"Apply freshly mixed bowl to {_placement(remaining_regions)} only once darker lengths "
+                            "have lifted close to target warmth. Process under visual inspection and rinse thoroughly."
+                        ),
+                        rules_applied=lightening_rules + ["HOT-ROOTS-PREVENTION"],
+                        source_document_references=[lightening_doc],
+                    )
+                    stages.append(stage_1b)
+                    stage_counter += 1
+            else:
+                stage_1_instr = (
+                    f"Apply to {_placement(lightening_regions)} only. Process under visual inspection. "
+                    "Rinse thoroughly, do not shampoo aggressively."
+                )
+                if len(lightening_zone_objs) >= 2:
+                    lvl_spread = max(int(r.observed_level) for r in lightening_zone_objs) - min(
+                        int(r.observed_level) for r in lightening_zone_objs
+                    )
+                    if lvl_spread >= 2:
+                        stage_1_instr = (
+                            f"Apply to {_placement(lightening_regions)} only — start on the darkest regions first, "
+                            "then feather onto lighter/virgin regions last to keep lift even and prevent hot roots. "
+                            "Process under visual inspection. Rinse thoroughly, do not shampoo aggressively."
+                        )
+                stage_1 = FormulationStage(
+                    stage_number=stage_counter,
+                    service_type=ServiceClassificationEnum.LIGHTENING,
+                    stage_description=f"Stage {stage_counter}: Pre-lightening / Cleansing to expose target depth level.",
+                    target_regions=lightening_regions,
+                    products=[lightener_comp],
+                    developer=dev_comp_1,
+                    mixing_ratio_text="1:1.5",
+                    development_time_minutes=40,
+                    development_time_range="Up to 50 min (visual control)",
+                    heat_permitted=False,
+                    application_instructions=stage_1_instr,
+                    rules_applied=lightening_rules,
+                    source_document_references=[lightening_doc],
+                )
+                stages.append(stage_1)
+                stage_counter += 1
+                source_refs.append(lightening_doc_detail)
+
+            # Check if any non-lightened zone needs >= 4 levels repigmentation (e.g. MZ-02 paradox)
+            darken_repig_regions = (
+                []
+                if is_root_touch_up
+                else [
+                    r
+                    for r in (roots, mid, ends)
+                    if r.region not in lightening_regions
+                    and (target_lvl - int(r.observed_level)) <= -4
+                ]
+            )
+            # Keep high-grey non-lightened zones (e.g. >=50% resistant grey roots) out of 6V pastel toning
+            high_grey_non_lightened_zones = (
+                []
+                if is_root_touch_up
+                else [
+                    r
+                    for r in active_zones
+                    if r.region not in lightening_regions
+                    and r not in darken_repig_regions
+                    and float(r.grey_percentage) >= 50.0
+                ]
+            )
+            toning_regions = (
+                [HairRegionEnum.ROOTS]
+                if is_root_touch_up
+                else (
+                    [
+                        r.region
+                        for r in (roots, mid, ends)
+                        if r not in darken_repig_regions and r not in high_grey_non_lightened_zones
+                    ]
+                    or lightening_regions
+                )
+            )
+
+            # Stage 2: Toning & Depositing on pre-lightened / non-repigmented zones
+            dev_toning = (
+                cls._resolve_developer(developers, Decimal("1.9"))
+                or cls._resolve_developer(developers, Decimal("3.0"))
+                or cls._resolve_developer(developers, Decimal("4.0"))
+            )
             dev_pct_2 = dev_toning.concentration_percent if dev_toning else Decimal("1.9")
+            dev_vol_2 = (
+                6 if dev_pct_2 < Decimal("2.5") else (10 if dev_pct_2 <= Decimal("3.5") else 13)
+            )
+            dev_name_2 = (
+                dev_toning.product_name
+                if dev_toning
+                else (
+                    "Welloxon Perfect 1.9% (6 Vol)"
+                    if is_wella
+                    else f"{manufacturer.name} {dev_pct_2:g}% ({dev_vol_2} Vol) Pastel Toning Activator"
+                )
+            )
             dev_comp_2 = DeveloperComponentFormula(
                 developer_id=dev_toning.id if dev_toning else None,
-                developer_name=dev_toning.product_name
-                if dev_toning
-                else "Welloxon Perfect 1.9% (6 Vol)",
+                developer_name=dev_name_2,
                 concentration_percent=dev_pct_2,
-                volume_in_vol=6 if dev_pct_2 < Decimal("3.0") else 13,
+                volume_in_vol=dev_vol_2,
                 parts=Decimal("2.0"),
                 weight_grams=Decimal("60.0"),
             )
 
-            shade_comp_2 = ProductComponentFormula(
-                product_type="SHADE",
-                product_id=target_shade.product_id if target_shade else None,
-                product_name=target_shade.shade_name
-                if target_shade
-                else f"Level {target_lvl} {target.primary_tone.value}",
-                shade_id=target_shade.id if target_shade else None,
-                shade_code=target_shade.shade_code if target_shade else f"{target_lvl}/xx",
-                shade_name=target_shade.shade_name if target_shade else "Target Fashion Shade",
-                parts=Decimal("1.0"),
-                weight_grams=Decimal("30.0"),
-            )
-
-            stage_2_products = [shade_comp_2]
-            sec_mod_2 = cls._find_secondary_modifier(shades, target, target_shade)
-            cls._append_secondary_modifier(stage_2_products, sec_mod_2, target, Decimal("30.0"))
+            if cls._should_use_booster_intermix(
+                target=target,
+                target_shade=target_shade,
+                pure_natural_shade=pure_natural_shade,
+                special_mix_shade=special_mix_shade,
+                is_closest_target_match=is_closest_target_match,
+            ):
+                assert pure_natural_shade is not None and special_mix_shade is not None
+                stage_2_products = cls._build_booster_intermix_products(
+                    pure_natural_shade=pure_natural_shade,
+                    booster_shade=special_mix_shade,
+                    target=target,
+                    base_grams=Decimal("30.0"),
+                )
+            else:
+                shade_comp_2 = cls._make_target_shade_component(
+                    target_shade=target_shade,
+                    target_lvl=target_lvl,
+                    parts=Decimal("1.0"),
+                    weight_grams=Decimal("30.0"),
+                    is_closest_match=is_closest_target_match,
+                    closest_note=closest_note,
+                    fallback_name="Target Fashion Shade",
+                )
+                stage_2_products = [shade_comp_2]
+                sec_mod_2 = cls._find_secondary_modifier(shades, target, target_shade)
+                cls._append_secondary_modifier(stage_2_products, sec_mod_2, target, Decimal("30.0"))
             stage_2_special_mix_notes = None
             if (
                 is_wella
@@ -850,7 +1417,7 @@ class FormulationEngine:
                     weight_g = ribbon_cm * Decimal("0.5")
                     stage_2_special_mix_notes = (
                         f"Wella Rule of 12 Post-Bleach Neutralization: Add {ribbon_cm} cm ({weight_g}g) of Special Mix {special_mix_shade.shade_code} "
-                        "to counteract raw underlying yellow/orange exposed during Stage 1 pre-lightening."
+                        "to counteract raw underlying yellow/orange exposed during pre-lightening."
                     )
                     stage_2_products.append(
                         ProductComponentFormula(
@@ -868,30 +1435,149 @@ class FormulationEngine:
                     )
 
             toning_instructions = (
-                "Apply evenly from roots to ends on towel-dried, pre-lightened hair. "
+                f"Apply evenly to {_placement(toning_regions)} only on towel-dried hair. "
                 "Process for 15–20 minutes without heat until desired tone refinement is achieved. Emulsify and rinse."
             )
             if target.primary_tone in (ToneFamilyEnum.GOLD, ToneFamilyEnum.COPPER) and any(
-                r.existing_artificial_colour for r in (roots, mid, ends)
+                r.existing_artificial_colour for r in active_zones
             ):
+                cool_example = "7/1 or 7/13" if is_wella else f"a cool ash nuance at Level {target_lvl}"
                 toning_instructions = (
-                    "Apply evenly from roots to ends on towel-dried, pre-lightened hair. "
-                    "Note: Underlying raw warmth was exposed during Stage 1 pre-lightening. If residual orange exceeds "
-                    f"Level {target_lvl}, blend with 10–15% ash/cool nuance (e.g. 7/1 or 7/13) to achieve honey caramel rather than brassy orange. "
+                    f"Apply evenly to {_placement(toning_regions)} only on towel-dried hair. "
+                    "Note: Underlying raw warmth was exposed during pre-lightening. If residual orange exceeds "
+                    f"Level {target_lvl}, blend with 10–15% ash/cool nuance ({cool_example}) to achieve honey caramel rather than brassy orange. "
                     "Process for 15–20 minutes without heat under visual control. Emulsify and rinse."
                 )
             if stage_2_special_mix_notes:
                 toning_instructions = f"{toning_instructions} {stage_2_special_mix_notes}"
 
+            toning_rules = (
+                ["WELLA-KP-PASTEL-TONING"]
+                if is_wella
+                else [f"{brand_rule_prefix}-PASTEL-TONING"]
+            )
+            toning_doc = (
+                "Koleston Perfect Usage Guidelines Page 3"
+                if is_wella
+                else f"{manufacturer.name} Pastel Toning Guidelines"
+            )
+            if high_grey_non_lightened_zones:
+                hg_regions = [r.region for r in high_grey_non_lightened_zones]
+                hg_max_grey = max(float(r.grey_percentage) for r in high_grey_non_lightened_zones)
+                hg_dev = cls._resolve_developer(developers, Decimal("6.0"))
+                hg_ratio_parts = Decimal("1.0") if is_one_to_one_brand else Decimal("1.5")
+                hg_ratio_text = "1:1" if is_one_to_one_brand else "1:1.5"
+                hg_products: list[ProductComponentFormula] = []
+                if pure_natural_shade is not None and (
+                    target_shade is None or pure_natural_shade.id != target_shade.id
+                ):
+                    hg_products.append(
+                        ProductComponentFormula(
+                            product_type="PURE_NATURAL",
+                            product_id=pure_natural_shade.product_id,
+                            product_name=pure_natural_shade.shade_name,
+                            shade_id=pure_natural_shade.id,
+                            shade_code=pure_natural_shade.shade_code,
+                            shade_name=pure_natural_shade.shade_name,
+                            parts=Decimal("0.5"),
+                            weight_grams=Decimal("30.0"),
+                            is_pure_natural=True,
+                            notes="Pure Natural base for opaque >=50% resistant grey coverage.",
+                        )
+                    )
+                    hg_products.append(
+                        cls._make_target_shade_component(
+                            target_shade=target_shade,
+                            target_lvl=target_lvl,
+                            parts=Decimal("0.5"),
+                            weight_grams=Decimal("30.0"),
+                            is_closest_match=is_closest_target_match,
+                            closest_note=closest_note,
+                            fallback_name="Fashion Shade",
+                            default_notes="Target reflect component paired with Pure Natural base.",
+                        )
+                    )
+                elif pure_natural_shade is not None:
+                    hg_products.append(
+                        ProductComponentFormula(
+                            product_type="PURE_NATURAL",
+                            product_id=pure_natural_shade.product_id,
+                            product_name=pure_natural_shade.shade_name,
+                            shade_id=pure_natural_shade.id,
+                            shade_code=pure_natural_shade.shade_code,
+                            shade_name=pure_natural_shade.shade_name,
+                            parts=Decimal("1.0"),
+                            weight_grams=Decimal("60.0"),
+                            is_pure_natural=True,
+                            notes="Pure Natural base for opaque >=50% resistant grey coverage.",
+                        )
+                    )
+                else:
+                    hg_products.append(
+                        cls._make_target_shade_component(
+                            target_shade=target_shade,
+                            target_lvl=target_lvl,
+                            parts=Decimal("1.0"),
+                            weight_grams=Decimal("60.0"),
+                            is_closest_match=is_closest_target_match,
+                            closest_note=closest_note,
+                            fallback_name="Target Shade",
+                        )
+                    )
+                hg_sec_mod = cls._find_secondary_modifier(shades, target, target_shade)
+                cls._append_secondary_modifier(hg_products, hg_sec_mod, target, Decimal("60.0"))
+                hg_total_color_g = sum(
+                    (p.weight_grams or Decimal("0")) for p in hg_products
+                ) or Decimal("60.0")
+                hg_dev_formula = DeveloperComponentFormula(
+                    developer_id=hg_dev.id if hg_dev else None,
+                    developer_name=(
+                        hg_dev.product_name
+                        if hg_dev
+                        else f"{manufacturer.name} 6% (20 Vol) Permanent Cream Developer"
+                    ),
+                    concentration_percent=Decimal("6.0"),
+                    volume_in_vol=20,
+                    parts=hg_ratio_parts,
+                    weight_grams=(hg_total_color_g * hg_ratio_parts).quantize(Decimal("0.1")),
+                )
+                hg_service = (
+                    ServiceClassificationEnum.LIFTING
+                    if any(target_lvl > int(r.observed_level) for r in high_grey_non_lightened_zones)
+                    else ServiceClassificationEnum.DEPOSIT
+                )
+                stages.append(
+                    FormulationStage(
+                        stage_number=stage_counter,
+                        service_type=hg_service,
+                        stage_description=(
+                            f"Stage {stage_counter}: Permanent Resistant Grey Coverage "
+                            f"({hg_max_grey:.0f}% grey — 20 Vol dedicated bowl)."
+                        ),
+                        target_regions=hg_regions,
+                        products=hg_products,
+                        developer=hg_dev_formula,
+                        mixing_ratio_text=hg_ratio_text,
+                        development_time_minutes=35,
+                        development_time_range="35–45 min without heat (full grey oxidation)",
+                        heat_permitted=False,
+                        application_instructions=(
+                            f"Apply freshly mixed 20 Vol permanent grey-coverage bowl strictly to "
+                            f"{_placement(hg_regions)} only (do NOT substitute pastel 6 Vol toning on "
+                            f"{hg_max_grey:.0f}% grey). Saturate densely in fine 0.5 cm sections and process 35–45 minutes."
+                        ),
+                        rules_applied=["GREY-COVERAGE-20V-STANDARD", f"{brand_rule_prefix}-GREY-COVERAGE"],
+                        source_document_references=[f"{manufacturer.name} Resistant Grey Coverage Guidelines"],
+                    )
+                )
+                stage_counter += 1
+                source_refs.append(f"{manufacturer.name} Resistant Grey Coverage Guidelines")
+
             stage_2 = FormulationStage(
                 stage_number=stage_counter,
                 service_type=ServiceClassificationEnum.TONING,
                 stage_description=f"Stage {stage_counter}: Tonal Glazing & Neutralisation on pre-lightened hair.",
-                target_regions=[
-                    HairRegionEnum.ROOTS,
-                    HairRegionEnum.MID_LENGTHS,
-                    HairRegionEnum.ENDS,
-                ],
+                target_regions=toning_regions,
                 products=stage_2_products,
                 developer=dev_comp_2,
                 mixing_ratio_text="1:2",
@@ -899,14 +1585,50 @@ class FormulationEngine:
                 development_time_range="15–20 min without heat",
                 heat_permitted=False,
                 application_instructions=toning_instructions,
-                rules_applied=["WELLA-KP-PASTEL-TONING"],
-                source_document_references=["Koleston Perfect Usage Guidelines Page 3"],
+                rules_applied=toning_rules,
+                source_document_references=[toning_doc],
             )
             stages.append(stage_2)
-            source_refs.append("Koleston Perfect Usage Guidelines Page 3 - Pastel Toning")
+            stage_counter += 1
+            source_refs.append(
+                "Koleston Perfect Usage Guidelines Page 3 - Pastel Toning"
+                if is_wella
+                else f"{manufacturer.name} Pastel Toning Guidelines"
+            )
+
+            repig_mixed_note: str | None = None
+            if darken_repig_regions:
+                darkening_start_lvl = max(int(r.observed_level) for r in darken_repig_regions)
+                repig_strat = calculate_repigmentation_strategy(
+                    darkening_start_lvl, target_lvl, is_porous=True
+                )
+                repig_mixed_note = repig_strat["rationale"]
+                filler_shade = find_filler_shade(
+                    shades, target_lvl, repig_strat["filler_tone"], manufacturer.name
+                )
+                s_fill, s_dep = build_two_step_repigmentation_stages(
+                    start_level=darkening_start_lvl,
+                    target_level=target_lvl,
+                    target_shade=target_shade,
+                    filler_shade=filler_shade,
+                    pure_natural_shade=pure_natural_shade,
+                    developers=developers,
+                    first_stage_number=stage_counter,
+                    target_regions=[r.region for r in darken_repig_regions],
+                    manufacturer=manufacturer,
+                    is_porous=any(
+                        r.porosity in (PorosityEnum.HIGH, PorosityEnum.EXTREME)
+                        for r in darken_repig_regions
+                    ),
+                )
+                stages.extend([s_fill, s_dep])
+                source_refs.append("Professional Colour Tint-Back & Filler Guidelines")
 
             # Region plans
+            repig_region_set = {r.region for r in darken_repig_regions}
+            hg_region_set = {r.region for r in high_grey_non_lightened_zones}
             for reg in (roots, mid, ends):
+                reg_stages = [s for s in stages if reg.region in s.target_regions]
                 region_plans.append(
                     RegionFormulationPlan(
                         region=reg.region,
@@ -914,9 +1636,18 @@ class FormulationEngine:
                         target_level=target_lvl,
                         level_delta=target_lvl - int(reg.observed_level),
                         service_classification=region_classes[reg.region],
-                        stages=stages,
-                        grey_coverage_notes=None,
-                        special_mix_notes="Glaze tone applied across pre-lightened base.",
+                        stages=reg_stages,
+                        grey_coverage_notes=(
+                            f"Dedicated 20 Vol (6%) permanent bowl prescribed for {float(reg.grey_percentage):.0f}% resistant grey coverage."
+                            if reg.region in hg_region_set
+                            else None
+                        ),
+                        special_mix_notes="Pre-pigmentation filler + depth lock deposit."
+                        if reg.region in repig_region_set
+                        else ("Glaze tone applied across pre-lightened base." if reg_stages else None),
+                        repigmentation_notes=repig_mixed_note
+                        if reg.region in repig_region_set
+                        else None,
                     )
                 )
 
@@ -925,15 +1656,158 @@ class FormulationEngine:
         # -------------------------------------------------------------------
         # Multi-Stage Repigmentation (Darkening by >= 4 levels)
         # -------------------------------------------------------------------
-        if max_darkening_delta <= -4:
-            darkening_start_lvl = max(int(r.observed_level) for r in (roots, mid, ends))
-            repig_strat = calculate_repigmentation_strategy(darkening_start_lvl, target_lvl, is_porous=True)
+        active_darkening_delta = min(target_lvl - int(r.observed_level) for r in active_zones)
+        if (
+            active_darkening_delta <= -4
+            and technique not in ("BALAYAGE", "BALAYAGE_FOIL", "GLOSS_TONING")
+        ):
+            lift_zones = [
+                r
+                for r in active_zones
+                if (target_lvl - int(r.observed_level)) > 0
+                or (r.existing_artificial_colour and target_lvl > int(r.observed_level))
+            ]
+            darken_zones = [r for r in active_zones if r not in lift_zones]
+            is_mixed_lift_darken = len(lift_zones) > 0 and len(darken_zones) > 0
+
+            repig_zones = (
+                [HairRegionEnum.ROOTS]
+                if is_root_touch_up
+                else (
+                    [
+                        r.region
+                        for r in darken_zones
+                        if (target_lvl - int(r.observed_level)) <= -3
+                    ]
+                    or [r.region for r in darken_zones]
+                    if is_mixed_lift_darken
+                    else [
+                        HairRegionEnum.ROOTS,
+                        HairRegionEnum.MID_LENGTHS,
+                        HairRegionEnum.ENDS,
+                    ]
+                )
+            )
+            deposit_lock_regions = (
+                [HairRegionEnum.ROOTS]
+                if is_root_touch_up
+                else (
+                    [r.region for r in darken_zones]
+                    if is_mixed_lift_darken
+                    else [
+                        HairRegionEnum.ROOTS,
+                        HairRegionEnum.MID_LENGTHS,
+                        HairRegionEnum.ENDS,
+                    ]
+                )
+            )
+            darkening_source_zones = (
+                darken_zones if (is_mixed_lift_darken or is_root_touch_up) else [roots, mid, ends]
+            )
+            darkening_start_lvl = max(int(r.observed_level) for r in darkening_source_zones)
+            repig_strat = calculate_repigmentation_strategy(
+                darkening_start_lvl, target_lvl, is_porous=True
+            )
             filler_shade = find_filler_shade(
                 shades, target_lvl, repig_strat["filler_tone"], manufacturer.name
             )
             is_porous_overall = any(
-                r.porosity in (PorosityEnum.HIGH, PorosityEnum.EXTREME) for r in (roots, mid, ends)
+                r.porosity in (PorosityEnum.HIGH, PorosityEnum.EXTREME)
+                for r in darkening_source_zones
             )
+
+            # If another zone simultaneously needs lift (e.g. MZ-01: dark virgin roots + bleached ends),
+            # formulate an independent lifting bowl ONLY for lift_zones first!
+            if is_mixed_lift_darken:
+                max_zone_lift = max(target_lvl - int(r.observed_level) for r in lift_zones)
+                lift_grey_pct = max(float(r.grey_percentage) for r in lift_zones)
+                if lift_grey_pct >= 50.0 or max_zone_lift <= 1:
+                    l_dev_pct, l_dev_vol = Decimal("6.0"), 20
+                elif max_zone_lift in (2, 3):
+                    l_dev_pct, l_dev_vol = Decimal("9.0"), 30
+                else:
+                    l_dev_pct, l_dev_vol = Decimal("12.0"), 40
+
+                if HairRegionEnum.ROOTS in [r.region for r in lift_zones]:
+                    is_fine_l = getattr(assessment.history, "hair_texture", "MEDIUM").upper() in (
+                        "FINE",
+                        "THIN",
+                    )
+                    if (
+                        roots.is_on_scalp
+                        and (is_fine_l or roots.porosity in (PorosityEnum.HIGH, PorosityEnum.EXTREME))
+                        and l_dev_vol > 20
+                    ):
+                        l_dev_pct, l_dev_vol = Decimal("6.0"), 20
+                    elif roots.is_on_scalp and l_dev_vol > 30:
+                        l_dev_pct, l_dev_vol = Decimal("9.0"), 30
+
+                l_dev = cls._resolve_developer(developers, l_dev_pct)
+                l_ratio = Decimal("1.0") if is_one_to_one_brand else Decimal("1.5")
+                l_prod_list = cls._build_zone_deposit_products(
+                    zone=lift_zones[0],
+                    target=target,
+                    target_lvl=target_lvl,
+                    target_shade=target_shade,
+                    pure_natural_shade=pure_natural_shade,
+                    shades=shades,
+                    manufacturer_name=manufacturer.name,
+                    base_grams=Decimal("60.0"),
+                    is_wella=is_wella,
+                    role_note="Zonal lifting formula for regrowth / virgin darker sections.",
+                    is_closest_match=is_closest_target_match,
+                    closest_note=closest_note,
+                )
+                l_rule = (
+                    "WELLA-KP-MIX-STANDARD"
+                    if is_wella
+                    else (
+                        "LOREAL-MAJIREL-MIX"
+                        if is_loreal
+                        else f"{brand_rule_prefix}-MIX-STANDARD"
+                    )
+                )
+                l_doc = (
+                    "Koleston Perfect Usage Guidelines"
+                    if is_wella
+                    else (
+                        "Majirel Technical Manual"
+                        if is_loreal
+                        else f"{manufacturer.name} Colour Technical Manual"
+                    )
+                )
+                lift_stage = FormulationStage(
+                    stage_number=stage_counter,
+                    service_type=ServiceClassificationEnum.LIFTING,
+                    stage_description=f"Stage {stage_counter} — Bowl 1 (Lifting Zone): Virgin depth lift & tone deposit.",
+                    target_regions=[r.region for r in lift_zones],
+                    products=l_prod_list,
+                    developer=DeveloperComponentFormula(
+                        developer_id=l_dev.id if l_dev else None,
+                        developer_name=(
+                            l_dev.product_name
+                            if l_dev
+                            else f"{manufacturer.name} {l_dev_pct:g}% ({l_dev_vol} Vol) Developer"
+                        ),
+                        concentration_percent=l_dev_pct,
+                        volume_in_vol=l_dev_vol,
+                        parts=l_ratio,
+                        weight_grams=Decimal("60.0") * l_ratio,
+                    ),
+                    mixing_ratio_text=f"1:{l_ratio:g}",
+                    development_time_minutes=35,
+                    development_time_range="35–40 min without heat",
+                    heat_permitted=False,
+                    application_instructions=(
+                        "Isolate lifting sections from bleached lengths/ends. Apply lift bowl evenly to virgin darker zone only."
+                    ),
+                    rules_applied=[l_rule, "ZONAL-MIXED-LIFT-BOWL"],
+                    source_document_references=[l_doc],
+                )
+                stages.append(lift_stage)
+                stage_counter += 1
+                source_refs.append(l_doc)
+
             s1, s2 = build_two_step_repigmentation_stages(
                 start_level=darkening_start_lvl,
                 target_level=target_lvl,
@@ -941,29 +1815,12 @@ class FormulationEngine:
                 filler_shade=filler_shade,
                 pure_natural_shade=pure_natural_shade,
                 developers=developers,
-                target_regions=[
-                    HairRegionEnum.ROOTS,
-                    HairRegionEnum.MID_LENGTHS,
-                    HairRegionEnum.ENDS,
-                ],
+                first_stage_number=stage_counter,
+                deposit_regions=deposit_lock_regions,
+                target_regions=repig_zones,
                 manufacturer=manufacturer,
                 is_porous=is_porous_overall,
             )
-            # Re-number stages based on stage_counter
-            s1 = s1.model_copy(
-                update={
-                    "stage_number": stage_counter,
-                    "stage_description": f"Stage {stage_counter}: Pre-Pigmentation / Repigmentation Warm Filler.",
-                }
-            )
-            stage_counter += 1
-            s2 = s2.model_copy(
-                update={
-                    "stage_number": stage_counter,
-                    "stage_description": f"Stage {stage_counter}: Target Deposit & Depth Lock application.",
-                }
-            )
-            stage_counter += 1
             stages.extend([s1, s2])
             source_refs.append("Professional Colour Tint-Back & Filler Guidelines")
 
@@ -971,11 +1828,17 @@ class FormulationEngine:
             porosity_comp = None
             if is_porous_overall:
                 porosity_comp = (
-                    "High porosity detected. Developer limited to 1.9%/3% with reduced processing time on ends. "
+                    "High porosity detected. Developer limited to 1.9%/3% for the selected regions. "
                     "Apply porosity equalising spray before filler application."
                 )
 
+            darken_set = {r.region for r in darken_zones}
             for reg in (roots, mid, ends):
+                reg_stages = (
+                    [s for s in stages if reg.region in s.target_regions]
+                    if (is_mixed_lift_darken or is_root_touch_up)
+                    else stages
+                )
                 region_plans.append(
                     RegionFormulationPlan(
                         region=reg.region,
@@ -983,11 +1846,18 @@ class FormulationEngine:
                         target_level=target_lvl,
                         level_delta=target_lvl - int(reg.observed_level),
                         service_classification=region_classes[reg.region],
-                        stages=stages,
+                        stages=reg_stages,
                         grey_coverage_notes=None,
                         special_mix_notes=None,
-                        repigmentation_notes=repig_note,
-                        porosity_compensation_notes=porosity_comp,
+                        repigmentation_notes=repig_note
+                        if (
+                            (not is_mixed_lift_darken and not is_root_touch_up)
+                            or reg.region in darken_set
+                        )
+                        else None,
+                        porosity_compensation_notes=porosity_comp
+                        if (not is_root_touch_up or reg.region in darken_set)
+                        else None,
                     )
                 )
 
@@ -999,13 +1869,45 @@ class FormulationEngine:
         # Calculate developer strength based on roots lift
         req_dev_pct = Decimal("6.0")
         dev_vol = 20
-        rule_code = "WELLA-KP-DEV-LIFT-STANDARD" if is_wella else "LOREAL-MAJIREL-DEV-LIFT"
+        rule_code = (
+            "WELLA-KP-DEV-LIFT-STANDARD"
+            if is_wella
+            else ("LOREAL-MAJIREL-DEV-LIFT" if is_loreal else f"{brand_rule_prefix}-DEV-LIFT-STANDARD")
+        )
 
         # Developer selection
+        grey_pct = float(roots.grey_percentage)
+        is_severely_damaged_roots = roots.condition == HairConditionEnum.SEVERELY_DAMAGED
         if roots_delta <= 0:
-            # Deposit / darkening: gentle developer
-            req_dev_pct = Decimal("6.0")
-            dev_vol = 20
+            is_bleached_zone = bool(
+                getattr(roots, "is_bleached", False)
+                or (roots.existing_artificial_colour and int(roots.observed_level) >= 8)
+            )
+            if is_severely_damaged_roots:
+                req_dev_pct = Decimal("1.9")
+                dev_vol = 6
+                rule_code = "SEVERELY-DAMAGED-6V-DEPOSIT"
+            elif (
+                roots.porosity == PorosityEnum.EXTREME
+                or (
+                    roots.porosity == PorosityEnum.HIGH
+                    and is_bleached_zone
+                    and roots_delta == 0
+                )
+            ) and grey_pct < 30.0:
+                req_dev_pct = Decimal("1.9")
+                dev_vol = 6
+                rule_code = "HIGH-POROSITY-PASTEL-DEPOSIT"
+            elif (
+                roots.porosity in (PorosityEnum.HIGH, PorosityEnum.EXTREME)
+                and grey_pct < 30.0
+            ):
+                req_dev_pct = Decimal("3.0")
+                dev_vol = 10
+                rule_code = "HIGH-POROSITY-10V-DEPOSIT"
+            else:
+                req_dev_pct = Decimal("6.0")
+                dev_vol = 20
         elif roots_delta == 1:
             req_dev_pct = Decimal("6.0")
             dev_vol = 20
@@ -1019,11 +1921,17 @@ class FormulationEngine:
             # Special Blonde
             req_dev_pct = Decimal("12.0")
             dev_vol = 40
-            rule_code = "WELLA-KP-DEV-LIFT-SPECIAL-BLONDE"
+            rule_code = (
+                "WELLA-KP-DEV-LIFT-SPECIAL-BLONDE"
+                if is_wella
+                else f"{brand_rule_prefix}-DEV-LIFT-SPECIAL-BLONDE"
+            )
 
         # Grey hair & on-scalp developer safety capping
-        grey_pct = float(roots.grey_percentage)
-        if grey_pct >= 50.0:
+        if is_severely_damaged_roots and roots_delta <= 0:
+            # Severely damaged hair must remain on lowest gentle deposit developer (<= 10 Vol)
+            pass
+        elif grey_pct >= 50.0:
             # Unpigmented grey hair has no melanin to lift; 20V (6%) is standard to ensure proper dye oxidation & prevent hot roots / scalp burns
             req_dev_pct = Decimal("6.0")
             dev_vol = 20
@@ -1039,17 +1947,39 @@ class FormulationEngine:
             dev_vol = 30
             rule_code = "ON-SCALP-30V-CAP"
 
-        # Fine hair texture / high porosity safety calibration: cap on-scalp developer to 20V
-        is_fine_or_fragile = (
+        # Fine hair texture / high porosity safety calibration
+        is_fine_texture = (
             getattr(assessment.history, "hair_texture", "MEDIUM").upper() in ("FINE", "THIN")
-            or roots.porosity in (PorosityEnum.HIGH, PorosityEnum.EXTREME)
         )
-        if is_fine_or_fragile and dev_vol > 20 and roots.is_on_scalp and "SPECIAL-BLONDE" not in rule_code and "SPECIAL_BLONDE" not in rule_code:
-            req_dev_pct = Decimal("6.0")
-            dev_vol = 20
-            rule_code = "FINE-FRAGILE-20V-CAP"
+        is_high_porosity_roots = roots.porosity in (PorosityEnum.HIGH, PorosityEnum.EXTREME)
+        if roots.is_on_scalp and (is_high_porosity_roots or is_fine_texture):
+            if ("SPECIAL-BLONDE" in rule_code or "SPECIAL_BLONDE" in rule_code) and dev_vol > 30:
+                if is_high_porosity_roots:
+                    req_dev_pct = Decimal("6.0") if is_fine_texture else Decimal("9.0")
+                    dev_vol = 20 if is_fine_texture else 30
+                    rule_code = "FRAGILE-HIGHLIFT-CAP"
+                    warnings.append(
+                        f"Fragile/High-Porosity On-Scalp Safety Cap: Reduced high-lift developer to "
+                        f"{dev_vol} Vol ({req_dev_pct:g}%) on scalp to prevent cuticle rupture."
+                    )
+            elif dev_vol > 20 and "SPECIAL-BLONDE" not in rule_code and "SPECIAL_BLONDE" not in rule_code:
+                orig_vol = dev_vol
+                req_dev_pct = Decimal("6.0")
+                dev_vol = 20
+                rule_code = "FINE-FRAGILE-20V-CAP"
+                if roots_delta >= 2:
+                    warnings.append(
+                        f"Fine/Fragile Hair Developer Cap: Reduced developer from {orig_vol} Vol to 20 Vol (6%) "
+                        f"on scalp (expect ~1–2 levels lift rather than {roots_delta} levels). "
+                        "Apply to mid-lengths/ends first and roots last (15–20 min) to prevent hot roots."
+                    )
 
         resolved_dev = cls._resolve_developer(developers, req_dev_pct)
+        if resolved_dev is None and req_dev_pct <= Decimal("2.5"):
+            resolved_dev = cls._resolve_developer(developers, Decimal("3.0"))
+        if resolved_dev is not None and req_dev_pct <= Decimal("3.5"):
+            req_dev_pct = resolved_dev.concentration_percent
+            dev_vol = 6 if req_dev_pct < Decimal("2.5") else 10
 
         is_highlift_shade = (
             "SPECIAL-BLONDE" in rule_code
@@ -1063,7 +1993,8 @@ class FormulationEngine:
             )
             or (target_shade and any(p in (target_shade.shade_name or "").lower() for p in ("highlift", "superlift", "platinum", "special blonde", "ultimate blonde", "ultra-lift")))
         )
-        if is_highlift_shade:
+        is_pastel_toning = req_dev_pct <= Decimal("2.2") and roots_delta == 0
+        if is_highlift_shade or is_pastel_toning:
             ratio_parts = Decimal("2.0")
         elif is_one_to_one_brand:
             ratio_parts = Decimal("1.0")
@@ -1074,7 +2005,7 @@ class FormulationEngine:
             developer_id=resolved_dev.id if resolved_dev else None,
             developer_name=resolved_dev.product_name
             if resolved_dev
-            else f"{req_dev_pct}% ({dev_vol} Vol) Developer",
+            else f"{manufacturer.name} {req_dev_pct:g}% ({dev_vol} Vol) Developer",
             concentration_percent=req_dev_pct,
             volume_in_vol=dev_vol,
             parts=ratio_parts,
@@ -1127,16 +2058,14 @@ class FormulationEngine:
                 )
             )
             products.append(
-                ProductComponentFormula(
-                    product_type="SHADE",
-                    product_id=target_shade.product_id if target_shade else None,
-                    product_name=target_shade.shade_name if target_shade else "Target Shade",
-                    shade_id=target_shade.id if target_shade else None,
-                    shade_code=target_shade.shade_code if target_shade else f"{target_lvl}/xx",
-                    shade_name=target_shade.shade_name if target_shade else "Target Shade",
+                cls._make_target_shade_component(
+                    target_shade=target_shade,
+                    target_lvl=target_lvl,
                     parts=Decimal("0.67"),
                     weight_grams=Decimal("40.0"),
-                    notes="Target fashion reflect.",
+                    is_closest_match=is_closest_target_match,
+                    closest_note=closest_note,
+                    default_notes="Target fashion reflect.",
                 )
             )
             source_refs.append("Professional Colour Tint-Back & Filler Guidelines")
@@ -1175,16 +2104,14 @@ class FormulationEngine:
                 )
             )
             products.append(
-                ProductComponentFormula(
-                    product_type="SHADE",
-                    product_id=target_shade.product_id if target_shade else None,
-                    product_name=target_shade.shade_name if target_shade else "Target Shade",
-                    shade_id=target_shade.id if target_shade else None,
-                    shade_code=target_shade.shade_code if target_shade else f"{target_lvl}/xx",
-                    shade_name=target_shade.shade_name if target_shade else "Target Shade",
+                cls._make_target_shade_component(
+                    target_shade=target_shade,
+                    target_lvl=target_lvl,
                     parts=Decimal("0.75"),
                     weight_grams=Decimal("45.0"),
-                    notes="Target fashion reflect.",
+                    is_closest_match=is_closest_target_match,
+                    closest_note=closest_note,
+                    default_notes="Target fashion reflect.",
                 )
             )
             source_refs.append("Professional Colour Tint-Back & Filler Guidelines")
@@ -1211,16 +2138,15 @@ class FormulationEngine:
                 )
             )
             products.append(
-                ProductComponentFormula(
-                    product_type="SHADE",
-                    product_id=target_shade.product_id if target_shade else None,
-                    product_name=target_shade.shade_name if target_shade else "Target Shade",
-                    shade_id=target_shade.id if target_shade else None,
-                    shade_code=target_shade.shade_code if target_shade else f"{target_lvl}/xx",
-                    shade_name=target_shade.shade_name if target_shade else "Fashion Shade",
+                cls._make_target_shade_component(
+                    target_shade=target_shade,
+                    target_lvl=target_lvl,
                     parts=Decimal("0.5"),
                     weight_grams=Decimal("30.0"),
-                    notes="Fashion reflect component.",
+                    is_closest_match=is_closest_target_match,
+                    closest_note=closest_note,
+                    fallback_name="Fashion Shade",
+                    default_notes="Fashion reflect component.",
                 )
             )
             source_refs.append("Koleston Perfect Usage Guidelines Page 2 - Coloring grey hair")
@@ -1245,73 +2171,45 @@ class FormulationEngine:
                 )
             )
             products.append(
-                ProductComponentFormula(
-                    product_type="SHADE",
-                    product_id=target_shade.product_id if target_shade else None,
-                    product_name=target_shade.shade_name if target_shade else "Target Shade",
-                    shade_id=target_shade.id if target_shade else None,
-                    shade_code=target_shade.shade_code if target_shade else f"{target_lvl}/xx",
-                    shade_name=target_shade.shade_name if target_shade else "Fashion Shade",
+                cls._make_target_shade_component(
+                    target_shade=target_shade,
+                    target_lvl=target_lvl,
                     parts=Decimal("0.67"),
                     weight_grams=Decimal("40.0"),
-                    notes="Fashion reflect component.",
+                    is_closest_match=is_closest_target_match,
+                    closest_note=closest_note,
+                    fallback_name="Fashion Shade",
+                    default_notes="Fashion reflect component.",
                 )
             )
             source_refs.append("Koleston Perfect Usage Guidelines Page 2 - Coloring grey hair")
         else:
             # <30% grey and no repigmentation: Full fashion shade or 5:1 custom intermix if missing
-            booster_shade: ManufacturerShade | None = None
-            if target_shade is None:
-                for cand_s in shades:
-                    if cls._is_additive_or_lightener(cand_s) and cand_s.shade_mappings:
-                        cm = cand_s.shade_mappings[0]
-                        if (
-                            cm.colour_family in ("CORRECTOR", "SPECIAL_MIX")
-                            and cm.primary_tone == target.primary_tone.value
-                            and cand_s.shade_code not in ("0/00", "0-00", "0.00", "000SSS", "0SP", "Pastelfier")
-                        ):
-                            booster_shade = cand_s
-                            break
-
-            if target_shade is None and pure_natural_shade is not None and booster_shade is not None:
-                products.append(
-                    ProductComponentFormula(
-                        product_type="PURE_NATURAL",
-                        product_id=pure_natural_shade.product_id,
-                        product_name=pure_natural_shade.shade_name,
-                        shade_id=pure_natural_shade.id,
-                        shade_code=pure_natural_shade.shade_code,
-                        shade_name=pure_natural_shade.shade_name,
-                        parts=Decimal("0.83"),
-                        weight_grams=Decimal("50.0"),
-                        is_pure_natural=True,
-                        notes="Custom 5:1 Intermix base depth.",
-                    )
-                )
-                products.append(
-                    ProductComponentFormula(
-                        product_type="SPECIAL_MIX",
-                        product_id=booster_shade.product_id,
-                        product_name=booster_shade.shade_name,
-                        shade_id=booster_shade.id,
-                        shade_code=booster_shade.shade_code,
-                        shade_name=booster_shade.shade_name,
-                        parts=Decimal("0.17"),
-                        weight_grams=Decimal("10.0"),
-                        notes=f"Custom 5:1 Intermix concentrated {target.primary_tone.value} booster.",
+            if cls._should_use_booster_intermix(
+                target=target,
+                target_shade=target_shade,
+                pure_natural_shade=pure_natural_shade,
+                special_mix_shade=special_mix_shade,
+                is_closest_target_match=is_closest_target_match,
+            ):
+                assert pure_natural_shade is not None and special_mix_shade is not None
+                products.extend(
+                    cls._build_booster_intermix_products(
+                        pure_natural_shade=pure_natural_shade,
+                        booster_shade=special_mix_shade,
+                        target=target,
+                        base_grams=Decimal("60.0"),
                     )
                 )
             else:
                 products.append(
-                    ProductComponentFormula(
-                        product_type="SHADE",
-                        product_id=target_shade.product_id if target_shade else None,
-                        product_name=target_shade.shade_name if target_shade else "Target Shade",
-                        shade_id=target_shade.id if target_shade else None,
-                        shade_code=target_shade.shade_code if target_shade else f"{target_lvl}/xx",
-                        shade_name=target_shade.shade_name if target_shade else "Target Shade",
+                    cls._make_target_shade_component(
+                        target_shade=target_shade,
+                        target_lvl=target_lvl,
                         parts=Decimal("1.0"),
                         weight_grams=Decimal("60.0"),
+                        is_closest_match=is_closest_target_match,
+                        closest_note=closest_note,
                     )
                 )
 
@@ -1364,6 +2262,10 @@ class FormulationEngine:
             mix_ratio = "1:2"
             dev_time = 55 if is_alfaparf else (45 if (is_keune or is_goldwell or is_matrix) else 50)
             dev_time_range = f"{dev_time} min without heat"
+        elif is_pastel_toning:
+            mix_ratio = "1:2"
+            dev_time = 15
+            dev_time_range = "15–20 min visual timing without heat"
         elif is_one_to_one_brand:
             mix_ratio = "1:1"
             dev_time = 40 if is_proads else (30 if is_goldwell else 35)
@@ -1373,13 +2275,72 @@ class FormulationEngine:
             dev_time = 35
             dev_time_range = "35 min without heat"
 
-        # Indian Hair Phenotype Model & Coarse Texture Adjustment
+        # Check if verified product rules specify baseline development time or mixing ratio
+        # (Run before Indian coarse phenotype extension so rules do not overwrite the +10 min dwell adjustment!)
+        target_prod_id = target_shade.product_id if target_shade is not None else None
+        sorted_rules = sorted(
+            rules,
+            key=lambda r: (
+                1 if target_prod_id is not None and getattr(r, "product_id", None) == target_prod_id else 0,
+                int(getattr(r, "priority", 0) or 0),
+            ),
+        )
+        if not is_pastel_toning:
+            for r in sorted_rules:
+                actions = r.actions if hasattr(r, "actions") and isinstance(r.actions, dict) else {}
+                conditions = r.conditions if hasattr(r, "conditions") and isinstance(r.conditions, dict) else {}
+                is_rule_highlift = (
+                    conditions.get("product_family") == "Special Blonde"
+                    or conditions.get("shade_series") in ("12/", "Platinum", "Superlift", "Highlift", "12-", "10-", "11.", "13.")
+                )
+                rule_svc = (getattr(r, "service_type", None) or conditions.get("service_type") or "").upper()
+                if rule_svc == "TONER" or conditions.get("shade_series") in ("Harmonizer", "Harmonizers", "Toner", "Toners", "Pastel", "Pastels"):
+                    continue
+                if not is_highlift_shade and is_rule_highlift:
+                    continue
+                if is_highlift_shade and not is_rule_highlift:
+                    continue
+
+                if "development_time_minutes" in actions:
+                    dev_time = int(actions["development_time_minutes"])
+                    dev_time_range = f"{dev_time} min without heat"
+
+                if "mixing_ratio" in actions:
+                    mr = actions["mixing_ratio"]
+                    if isinstance(mr, str):
+                        mix_ratio = mr
+                        if ":" in mr:
+                            try:
+                                parts = mr.split(":")
+                                ratio_parts = Decimal(parts[1]) / Decimal(parts[0])
+                            except Exception:
+                                pass
+                    elif isinstance(mr, dict):
+                        c_parts = Decimal(str(mr.get("colour_parts", 1.0)))
+                        d_parts = Decimal(str(mr.get("developer_parts", 1.0)))
+                        ratio_parts = d_parts / c_parts
+                        mix_ratio = f"1:{ratio_parts:g}"
+
+        # Sync developer formula parts & weight with any product-rule mixing ratio override
+        total_bowl_color_g = sum(
+            (p.weight_grams or Decimal("0")) for p in products
+        ) or Decimal("60.0")
+        expected_dev_weight = (total_bowl_color_g * ratio_parts).quantize(Decimal("0.01"))
+        if dev_formula.parts != ratio_parts or dev_formula.weight_grams != expected_dev_weight:
+            dev_formula = dev_formula.model_copy(
+                update={
+                    "parts": ratio_parts,
+                    "weight_grams": expected_dev_weight,
+                }
+            )
+
+        # Indian Hair Phenotype Model & Coarse Texture Adjustment (+10 min after baseline product rules)
         is_coarse = (
             getattr(assessment.history, "hair_texture", "MEDIUM").upper()
             in ("COARSE", "RESISTANT", "COARSE_RESISTANT")
         )
         is_indian_deep = (
-            assessment.market == "IN" and any(int(r.observed_level) <= 3 for r in (roots, mid, ends))
+            assessment.market.upper() == "IN" and any(int(r.observed_level) <= 3 for r in active_zones)
         )
         if (is_coarse or is_indian_deep) and roots_delta > 0:
             dev_time = min(50, dev_time + 10)
@@ -1389,61 +2350,24 @@ class FormulationEngine:
                 "Extended processing time (+10 min) applied to break through the Level 4–5 red-orange wall."
             )
 
-        # Check if verified product rules specify custom development time or mixing ratio
-        # Sort ascending by product specificity & priority so highest-priority specific rule wins
-        target_prod_id = target_shade.product_id if target_shade is not None else None
-        sorted_rules = sorted(
-            rules,
-            key=lambda r: (
-                1 if target_prod_id is not None and getattr(r, "product_id", None) == target_prod_id else 0,
-                int(getattr(r, "priority", 0) or 0),
-            ),
-        )
-        for r in sorted_rules:
-            actions = r.actions if hasattr(r, "actions") and isinstance(r.actions, dict) else {}
-            conditions = r.conditions if hasattr(r, "conditions") and isinstance(r.conditions, dict) else {}
-            is_rule_highlift = (
-                conditions.get("product_family") == "Special Blonde"
-                or conditions.get("shade_series") in ("12/", "Platinum", "Superlift", "Highlift", "12-", "10-", "11.", "13.")
-            )
-            # Skip toner rules, and ensure highlift/standard alignment
-            rule_svc = (getattr(r, "service_type", None) or conditions.get("service_type") or "").upper()
-            if rule_svc == "TONER" or conditions.get("shade_series") in ("Harmonizer", "Harmonizers", "Toner", "Toners", "Pastel", "Pastels"):
-                continue
-            if not is_highlift_shade and is_rule_highlift:
-                continue
-            if is_highlift_shade and not is_rule_highlift:
-                continue
-
-            if "development_time_minutes" in actions:
-                dev_time = int(actions["development_time_minutes"])
-                dev_time_range = f"{dev_time} min without heat"
-
-            if "mixing_ratio" in actions:
-                mr = actions["mixing_ratio"]
-                if isinstance(mr, str):
-                    mix_ratio = mr
-                    if ":" in mr:
-                        try:
-                            parts = mr.split(":")
-                            ratio_parts = Decimal(parts[1]) / Decimal(parts[0])
-                        except Exception:
-                            pass
-                elif isinstance(mr, dict):
-                    c_parts = Decimal(str(mr.get("colour_parts", 1.0)))
-                    d_parts = Decimal(str(mr.get("developer_parts", 1.0)))
-                    ratio_parts = d_parts / c_parts
-                    mix_ratio = f"1:{ratio_parts:g}"
-
         # Porosity & Condition Modifiers
         has_high_porosity = any(
-            r.porosity in (PorosityEnum.HIGH, PorosityEnum.EXTREME) for r in (roots, mid, ends)
+            r.porosity in (PorosityEnum.HIGH, PorosityEnum.EXTREME) for r in active_zones
         )
         porosity_comp_text: str | None = None
         if has_high_porosity:
-            porosity_comp_text = (
-                "High cuticle porosity detected in lengths/ends. Apply a porosity equalising protein spray "
-                "(e.g., Wella Service Pre-Color Treatment / L'Oréal Metal Detox) prior to chemical application. "
+            pre_treat_example = (
+                "Wella Service Pre-Color Treatment"
+                if is_wella
+                else (
+                    "L'Oréal Metal Detox"
+                    if is_loreal
+                    else f"{manufacturer.name} porosity-equalising pre-treatment"
+                )
+            )
+            porosity_comp_text = "High porosity recorded at the roots." if is_root_touch_up else (
+                f"High cuticle porosity detected in lengths/ends. Apply a porosity equalising protein spray "
+                f"(e.g., {pre_treat_example}) prior to chemical application. "
                 "For high porosity ends, reduce dwell time or emulsify during final 10–15 minutes to avoid over-pigmentation."
             )
 
@@ -1540,16 +2464,16 @@ class FormulationEngine:
                 stage_description="Bowl 2 (Luminous Color Melt): Vibrant fashion glaze feathered through lengths.",
                 target_regions=[HairRegionEnum.MID_LENGTHS, HairRegionEnum.ENDS],
                 products=[
-                    ProductComponentFormula(
-                        product_type="MELT_GLAZE",
-                        product_id=target_shade.product_id if target_shade else None,
-                        product_name=target_shade.shade_name if target_shade else "Target Shade",
-                        shade_id=target_shade.id if target_shade else None,
-                        shade_code=target_shade.shade_code if target_shade else f"{target_lvl}/xx",
-                        shade_name=target_shade.shade_name if target_shade else "Target Glaze",
+                    cls._make_target_shade_component(
+                        target_shade=target_shade,
+                        target_lvl=target_lvl,
                         parts=Decimal("1.0"),
                         weight_grams=Decimal("45.0"),
-                        notes="Target tonal reflect melt.",
+                        is_closest_match=is_closest_target_match,
+                        closest_note=closest_note,
+                        product_type="MELT_GLAZE",
+                        fallback_name="Target Glaze",
+                        default_notes="Target tonal reflect melt.",
                     )
                 ],
                 developer=dev_melt_formula,
@@ -1568,14 +2492,34 @@ class FormulationEngine:
             source_refs.append("Salon Creative Color Melt & Shadow Root Guide")
         elif technique == "GLOSS_TONING":
             # Deposit-only toning gloss
+            dev_gloss_rec = cls._resolve_developer(developers, Decimal("3.0")) or cls._resolve_developer(
+                developers, Decimal("1.9")
+            )
+            gloss_pct = dev_gloss_rec.concentration_percent if dev_gloss_rec else Decimal("3.0")
+            gloss_vol = 6 if gloss_pct < Decimal("2.5") else 10
+            if roots_delta > 0 or any(target_lvl > int(r.observed_level) for r in (roots, mid, ends)):
+                warnings.append(
+                    f"Gloss / Toning uses deposit-only developer ({gloss_vol} Vol / {gloss_pct:g}%) and cannot lift Level {roots_lvl} "
+                    f"hair to Level {target_lvl}. Pre-lighten first or select Full Head (ALL_OVER) for lift."
+                )
             dev_gloss = DeveloperComponentFormula(
-                developer_id=resolved_dev.id if resolved_dev else None,
-                developer_name="10 Vol (3%) Developer (Deposit-Only Gloss)",
-                concentration_percent=Decimal("3.0"),
-                volume_in_vol=10,
+                developer_id=dev_gloss_rec.id if dev_gloss_rec else None,
+                developer_name=(
+                    dev_gloss_rec.product_name
+                    if dev_gloss_rec
+                    else f"{manufacturer.name} {gloss_vol} Vol ({gloss_pct:g}%) Deposit-Only Gloss Activator"
+                ),
+                concentration_percent=gloss_pct,
+                volume_in_vol=gloss_vol,
                 parts=Decimal("1.0"),
                 weight_grams=Decimal("60.0"),
             )
+            gloss_instructions = (
+                "Apply toning gloss to damp or dry hair at the shampoo basin or station. "
+                "Massage thoroughly to saturate fibers. Dwell 15–20 min with visual inspection."
+            )
+            if green_neutralizer_note:
+                gloss_instructions = f"{gloss_instructions} {green_neutralizer_note}"
             stage_gloss = FormulationStage(
                 stage_number=stage_counter,
                 service_type=ServiceClassificationEnum.TONING,
@@ -1587,10 +2531,7 @@ class FormulationEngine:
                 development_time_minutes=20,
                 development_time_range="15–20 min visual timing",
                 heat_permitted=False,
-                application_instructions=(
-                    "Apply toning gloss to damp or dry hair at the shampoo basin or station. "
-                    "Massage thoroughly to saturate fibers. Dwell 15–20 min with visual inspection."
-                ),
+                application_instructions=gloss_instructions,
                 rules_applied=[rule_code, "TECHNIQUE-GLOSS-TONING"],
                 source_document_references=["Salon Demi-Permanent Toning & Glossing Protocol"],
             )
@@ -1610,7 +2551,7 @@ class FormulationEngine:
                 heat_permitted=False,
                 application_instructions=(
                     "Apply strictly to virgin regrowth roots (1–2 cm from scalp) in fine 0.5 cm sections. "
-                    "Only emulsify lightly through mid-lengths and ends during the final 5 minutes at the basin if refreshing fade."
+                    f"Process roots only for {dev_time} minutes."
                 ),
                 rules_applied=[rule_code, "TECHNIQUE-ROOT-TOUCH-UP"],
                 source_document_references=["Salon Regrowth Maintenance Protocol"],
@@ -1618,14 +2559,45 @@ class FormulationEngine:
             stages.append(stage_roots)
             source_refs.append("Salon Regrowth Maintenance Protocol")
         elif technique in ("BALAYAGE", "BALAYAGE_FOIL"):
-            dev_bal = cls._resolve_developer(developers, Decimal("6.0"))
+            max_lengths_lift = max(target_lvl - int(mid.observed_level), target_lvl - int(ends.observed_level))
+            balayage_on_scalp = mid.is_on_scalp or ends.is_on_scalp
+            bal_req_pct = (
+                Decimal("6.0")
+                if balayage_on_scalp
+                else (Decimal("9.0") if max_lengths_lift >= 4 else Decimal("6.0"))
+            )
+            bal_vol = 20 if balayage_on_scalp else (30 if max_lengths_lift >= 4 else 20)
+            dev_bal = cls._resolve_developer(
+                developers, bal_req_pct, is_freelights=is_wella
+            ) or cls._resolve_developer(developers, Decimal("6.0"))
+            bal_dev_pct = dev_bal.concentration_percent if dev_bal else bal_req_pct
+            if balayage_on_scalp and bal_dev_pct > Decimal("6.0"):
+                dev_bal = cls._resolve_developer(developers, Decimal("6.0"))
+                bal_dev_pct = dev_bal.concentration_percent if dev_bal else Decimal("6.0")
             bal_dev_formula = DeveloperComponentFormula(
                 developer_id=dev_bal.id if dev_bal else None,
-                developer_name=dev_bal.product_name if dev_bal else "20 Vol (6%) Developer (Open-Air Balayage)",
-                concentration_percent=Decimal("6.0"),
-                volume_in_vol=20,
+                developer_name=(
+                    dev_bal.product_name
+                    if dev_bal
+                    else f"{manufacturer.name} {bal_vol} Vol ({bal_req_pct:g}%) Open-Air Balayage Developer"
+                ),
+                concentration_percent=bal_dev_pct,
+                volume_in_vol=30 if bal_dev_pct >= Decimal("8.5") else 20,
                 parts=Decimal("1.5"),
                 weight_grams=Decimal("45.0"),
+            )
+            bal_lightener_name = (
+                lightener_prod.shade_name
+                if lightener_prod
+                else f"{manufacturer.name} Freehand / Clay Lightener"
+            )
+            bal_lightener_code = (
+                lightener_prod.shade_code
+                if lightener_prod
+                else f"{brand_rule_prefix}-LIGHTENER-BAL"
+            )
+            bal_rule_lift = (
+                "WELLA-BLONDOR-POWDER-MIX" if is_wella else f"{brand_rule_prefix}-LIGHTENER-MIX"
             )
             stage_balayage = FormulationStage(
                 stage_number=stage_counter,
@@ -1635,10 +2607,10 @@ class FormulationEngine:
                 products=[
                     ProductComponentFormula(
                         product_type="LIGHTENER",
-                        product_id=None,
-                        product_name="Lightening Powder / Clay Lightener",
-                        shade_code="LIGHTENER-BAL",
-                        shade_name="Freehand / Foil Lightener",
+                        product_id=lightener_prod.product_id if lightener_prod else None,
+                        product_name=bal_lightener_name,
+                        shade_code=bal_lightener_code,
+                        shade_name=bal_lightener_name,
                         parts=Decimal("1.0"),
                         weight_grams=Decimal("30.0"),
                         notes="Hand-painted ribbons blended upward seamlessly away from roots.",
@@ -1653,12 +2625,15 @@ class FormulationEngine:
                     "Paint V/W-shaped diagonal ribbons onto mid-lengths and saturate ends cleanly without harsh horizontal lines. "
                     "Rinse and towel-dry once lifted to clean pale undertone before applying gloss."
                 ),
-                rules_applied=[rule_code, "TECHNIQUE-BALAYAGE-LIFT"],
-                source_document_references=["Salon Open-Air Balayage & Ribbon Guide"],
+                rules_applied=[bal_rule_lift, "TECHNIQUE-BALAYAGE-LIFT"],
+                source_document_references=[f"{manufacturer.name} Open-Air Balayage & Ribbon Guide"],
             )
             dev_gloss_bal = cls._resolve_developer(developers, Decimal("1.9")) or cls._resolve_developer(developers, Decimal("3.0"))
-            bal_gloss_pct = dev_gloss_bal.concentration_percent if dev_gloss_bal else Decimal("3.0")
-            bal_gloss_vol = 6 if bal_gloss_pct < Decimal("3.0") else 10
+            bal_gloss_pct = dev_gloss_bal.concentration_percent if dev_gloss_bal else Decimal("1.9")
+            bal_gloss_vol = 6 if bal_gloss_pct < Decimal("2.5") else 10
+            bal_gloss_color_g = sum(
+                (p.weight_grams or Decimal("0")) for p in products
+            ) or Decimal("30.0")
             stage_bal_tone = FormulationStage(
                 stage_number=stage_counter + 1,
                 service_type=ServiceClassificationEnum.TONING,
@@ -1667,13 +2642,17 @@ class FormulationEngine:
                 products=products,
                 developer=DeveloperComponentFormula(
                     developer_id=dev_gloss_bal.id if dev_gloss_bal else None,
-                    developer_name=dev_gloss_bal.product_name if dev_gloss_bal else f"{bal_gloss_pct}% ({bal_gloss_vol} Vol) Glaze Developer",
+                    developer_name=(
+                        dev_gloss_bal.product_name
+                        if dev_gloss_bal
+                        else f"{manufacturer.name} {bal_gloss_pct:g}% ({bal_gloss_vol} Vol) Glaze Developer"
+                    ),
                     concentration_percent=bal_gloss_pct,
                     volume_in_vol=bal_gloss_vol,
-                    parts=Decimal("1.5"),
-                    weight_grams=Decimal("60.0"),
+                    parts=Decimal("2.0"),
+                    weight_grams=(bal_gloss_color_g * Decimal("2.0")).quantize(Decimal("0.1")),
                 ),
-                mixing_ratio_text="1:1.5",
+                mixing_ratio_text="1:2",
                 development_time_minutes=20,
                 development_time_range="15–20 min visual toning check",
                 heat_permitted=False,
@@ -1681,11 +2660,11 @@ class FormulationEngine:
                     "Apply tonal glaze across damp pre-lightened ribbons and ends at the basin. "
                     "Emulsify evenly and monitor visually until target tone develops."
                 ),
-                rules_applied=[rule_code, "TECHNIQUE-BALAYAGE-GLOSS"],
-                source_document_references=["Salon Open-Air Balayage & Ribbon Guide"],
+                rules_applied=[f"{brand_rule_prefix}-PASTEL-TONING", "TECHNIQUE-BALAYAGE-GLOSS"],
+                source_document_references=[f"{manufacturer.name} Open-Air Balayage & Ribbon Guide"],
             )
             stages.extend([stage_balayage, stage_bal_tone])
-            source_refs.append("Salon Open-Air Balayage & Ribbon Guide")
+            source_refs.append(f"{manufacturer.name} Open-Air Balayage & Ribbon Guide")
         elif not conditions_uniform:
             # Multi-Bowl Zonal Formulation (Anatomical Tri-Bowl Architecture)
             # Differentiates formulation across non-uniform regrowth, mid-lengths, and porous ends
@@ -1706,7 +2685,7 @@ class FormulationEngine:
 
             if not is_roots_mid_same and not is_mid_ends_same:
                 # 3 Independent Bowls: Roots, Mid-Lengths, Ends
-                stage_bowl_1 = FormulationStage(
+                stage_bowl_1 = _zonal_stage(
                     stage_number=stage_counter,
                     service_type=region_classes[HairRegionEnum.ROOTS],
                     stage_description=f"Stage {stage_counter} — Bowl 1 (Roots / Regrowth): Depth & Grey Coverage.",
@@ -1717,29 +2696,21 @@ class FormulationEngine:
                     development_time_minutes=dev_time,
                     development_time_range=dev_time_range,
                     heat_permitted=False,
-                    application_instructions=(
-                        "Apply Bowl 1 with a fine tint brush to roots / regrowth only (approx. 1 to 1.5 inches from scalp). "
-                        "Process for 20 minutes before applying mid-lengths and ends bowls."
-                    ),
                     rules_applied=[rule_code, "ZONAL-MULTI-BOWL-ROOTS"],
                     source_document_references=["Salon Zonal Color Formulation Manual"],
                 )
                 stage_counter += 1
 
-                mid_delta = target_lvl - int(mid.observed_level)
-                mid_dev_vol = 10 if (mid_delta <= 0 or mid.porosity in (PorosityEnum.HIGH, PorosityEnum.EXTREME)) else 20
-                mid_dev_pct = Decimal("3.0") if mid_dev_vol == 10 else Decimal("6.0")
-                dev_mid = cls._resolve_developer(developers, mid_dev_pct)
-                mid_ratio = Decimal("1.0") if is_one_to_one_brand else Decimal("1.5")
-                dev_mid_formula = DeveloperComponentFormula(
-                    developer_id=dev_mid.id if dev_mid else None,
-                    developer_name=dev_mid.product_name if dev_mid else f"{mid_dev_pct}% ({mid_dev_vol} Vol) Developer",
-                    concentration_percent=mid_dev_pct,
-                    volume_in_vol=mid_dev_vol,
-                    parts=mid_ratio,
-                    weight_grams=Decimal("45.0") * mid_ratio,
+                dev_mid_formula, mid_ratio = cls._resolve_zone_developer_formula(
+                    zone=mid,
+                    target_lvl=target_lvl,
+                    developers=developers,
+                    manufacturer_name=manufacturer.name,
+                    is_one_to_one_brand=is_one_to_one_brand,
+                    is_fine_texture=is_fine_texture,
+                    base_grams=Decimal("45.0"),
                 )
-                stage_bowl_2 = FormulationStage(
+                stage_bowl_2 = _zonal_stage(
                     stage_number=stage_counter,
                     service_type=region_classes[HairRegionEnum.MID_LENGTHS],
                     stage_description=f"Stage {stage_counter} — Bowl 2 (Mid-Lengths Balancing): Mid-strand tone alignment.",
@@ -1755,31 +2726,27 @@ class FormulationEngine:
                         base_grams=Decimal("45.0"),
                         is_wella=is_wella,
                         role_note="Mid-lengths tonal balancing formula.",
+                        is_closest_match=is_closest_target_match,
+                        closest_note=closest_note,
                     ),
                     developer=dev_mid_formula,
                     mixing_ratio_text=f"1:{mid_ratio:g}",
                     development_time_minutes=25,
-                    development_time_range="25 min concurrent with Bowl 1",
+                    development_time_range="25 min",
                     heat_permitted=False,
-                    application_instructions=(
-                        "Apply Bowl 2 to mid-lengths, feathering upward into the root boundary line. "
-                        "Process for 15 minutes concurrent with roots."
-                    ),
                     rules_applied=[rule_code, "ZONAL-MULTI-BOWL-MIDS"],
                     source_document_references=["Salon Zonal Color Formulation Manual"],
                 )
                 stage_counter += 1
 
-                dev_ends = cls._resolve_developer(developers, Decimal("1.9")) or cls._resolve_developer(developers, Decimal("3.0"))
-                ends_dev_pct = dev_ends.concentration_percent if dev_ends else Decimal("1.9")
-                ends_dev_vol = 6 if ends_dev_pct < Decimal("3.0") else 10
-                dev_ends_formula = DeveloperComponentFormula(
-                    developer_id=dev_ends.id if dev_ends else None,
-                    developer_name=dev_ends.product_name if dev_ends else f"{ends_dev_pct}% ({ends_dev_vol} Vol) Developer (Restorative Glaze)",
-                    concentration_percent=ends_dev_pct,
-                    volume_in_vol=ends_dev_vol,
-                    parts=Decimal("1.5"),
-                    weight_grams=Decimal("45.0"),
+                dev_ends_formula, ends_ratio = cls._resolve_zone_developer_formula(
+                    zone=ends,
+                    target_lvl=target_lvl,
+                    developers=developers,
+                    manufacturer_name=manufacturer.name,
+                    is_one_to_one_brand=is_one_to_one_brand,
+                    is_fine_texture=is_fine_texture,
+                    base_grams=Decimal("30.0"),
                 )
                 ends_products = cls._build_zone_deposit_products(
                     zone=ends,
@@ -1792,22 +2759,20 @@ class FormulationEngine:
                     base_grams=Decimal("30.0"),
                     is_wella=is_wella,
                     role_note="Restorative deposit for porous/compromised ends.",
+                    is_closest_match=is_closest_target_match,
+                    closest_note=closest_note,
                 )
-                stage_bowl_3 = FormulationStage(
+                stage_bowl_3 = _zonal_stage(
                     stage_number=stage_counter,
                     service_type=ServiceClassificationEnum.TONING if ends.condition == HairConditionEnum.SEVERELY_DAMAGED else region_classes[HairRegionEnum.ENDS],
                     stage_description=f"Stage {stage_counter} — Bowl 3 (Ends Restorative Glaze): Low-volume conditioning deposit.",
                     target_regions=[HairRegionEnum.ENDS],
                     products=ends_products,
                     developer=dev_ends_formula,
-                    mixing_ratio_text="1:1.5",
+                    mixing_ratio_text=f"1:{ends_ratio:g}",
                     development_time_minutes=15,
                     development_time_range="10–15 min visual timing",
                     heat_permitted=False,
-                    application_instructions=(
-                        "Apply Bowl 3 through ends during the final 10–15 minutes of service. "
-                        "Gently emulsify with lukewarm water to seal the cuticle and equalize tonal reflection without mechanical friction."
-                    ),
                     rules_applied=[rule_code, "ZONAL-MULTI-BOWL-ENDS"],
                     source_document_references=["Salon Zonal Color Formulation Manual"],
                 )
@@ -1815,7 +2780,7 @@ class FormulationEngine:
                 source_refs.append("Salon Zonal Color Formulation Manual — Tri-Bowl Technique")
             elif is_mid_ends_same:
                 # 2 Bowls: Roots vs Lengths/Ends
-                stage_bowl_1 = FormulationStage(
+                stage_bowl_1 = _zonal_stage(
                     stage_number=stage_counter,
                     service_type=region_classes[HairRegionEnum.ROOTS],
                     stage_description=f"Stage {stage_counter} — Bowl 1 (Roots / Regrowth): Regrowth formula.",
@@ -1826,7 +2791,6 @@ class FormulationEngine:
                     development_time_minutes=dev_time,
                     development_time_range=dev_time_range,
                     heat_permitted=False,
-                    application_instructions="Apply Bowl 1 to regrowth roots. Dwell 20 minutes before applying Bowl 2.",
                     rules_applied=[rule_code, "ZONAL-TWO-BOWL-ROOTS"],
                     source_document_references=["Salon Zonal Color Formulation Manual"],
                 )
@@ -1868,7 +2832,7 @@ class FormulationEngine:
                     parts=lengths_ratio,
                     weight_grams=Decimal("60.0") * lengths_ratio,
                 )
-                stage_bowl_2 = FormulationStage(
+                stage_bowl_2 = _zonal_stage(
                     stage_number=stage_counter,
                     service_type=region_classes[HairRegionEnum.MID_LENGTHS],
                     stage_description=f"Stage {stage_counter} — Bowl 2 (Mid-Lengths & Ends): Color refresh glaze.",
@@ -1884,13 +2848,14 @@ class FormulationEngine:
                         base_grams=Decimal("60.0"),
                         is_wella=is_wella,
                         role_note="Mid-lengths & ends refresh formula.",
+                        is_closest_match=is_closest_target_match,
+                        closest_note=closest_note,
                     ),
                     developer=dev_lengths_formula,
                     mixing_ratio_text=f"1:{lengths_ratio:g}",
                     development_time_minutes=20,
-                    development_time_range="15–20 min concurrent with Bowl 1",
+                    development_time_range="15–20 min",
                     heat_permitted=False,
-                    application_instructions="Apply Bowl 2 through lengths and ends during the final 15–20 minutes.",
                     rules_applied=[rule_code, "ZONAL-TWO-BOWL-LENGTHS"],
                     source_document_references=["Salon Zonal Color Formulation Manual"],
                 )
@@ -1898,7 +2863,7 @@ class FormulationEngine:
                 source_refs.append("Salon Zonal Color Formulation Manual — Dual-Bowl Technique")
             else:
                 # 2 Bowls: Roots/Mids vs Ends
-                stage_bowl_1 = FormulationStage(
+                stage_bowl_1 = _zonal_stage(
                     stage_number=stage_counter,
                     service_type=region_classes[HairRegionEnum.ROOTS],
                     stage_description=f"Stage {stage_counter} — Bowl 1 (Roots & Mid-Lengths): Foundation lift and deposit.",
@@ -1909,27 +2874,29 @@ class FormulationEngine:
                     development_time_minutes=dev_time,
                     development_time_range=dev_time_range,
                     heat_permitted=False,
-                    application_instructions="Apply Bowl 1 to roots and mid-lengths. Dwell 20 minutes before applying Bowl 2 to ends.",
                     rules_applied=[rule_code, "ZONAL-TWO-BOWL-ROOTS-MIDS"],
                     source_document_references=["Salon Zonal Color Formulation Manual"],
                 )
                 stage_counter += 1
 
-                dev_ends = cls._resolve_developer(developers, Decimal("1.9")) or cls._resolve_developer(developers, Decimal("3.0"))
-                ends_dev_pct = dev_ends.concentration_percent if dev_ends else Decimal("1.9")
-                ends_dev_vol = 6 if ends_dev_pct < Decimal("3.0") else 10
-                dev_ends_formula = DeveloperComponentFormula(
-                    developer_id=dev_ends.id if dev_ends else None,
-                    developer_name=dev_ends.product_name if dev_ends else f"{ends_dev_pct}% ({ends_dev_vol} Vol) Developer",
-                    concentration_percent=ends_dev_pct,
-                    volume_in_vol=ends_dev_vol,
-                    parts=Decimal("1.5"),
-                    weight_grams=Decimal("45.0"),
+                dev_ends_formula, ends_ratio = cls._resolve_zone_developer_formula(
+                    zone=ends,
+                    target_lvl=target_lvl,
+                    developers=developers,
+                    manufacturer_name=manufacturer.name,
+                    is_one_to_one_brand=is_one_to_one_brand,
+                    is_fine_texture=is_fine_texture,
+                    base_grams=Decimal("30.0"),
                 )
-                stage_bowl_2 = FormulationStage(
+                ends_delta = target_lvl - int(ends.observed_level)
+                stage_bowl_2 = _zonal_stage(
                     stage_number=stage_counter,
                     service_type=ServiceClassificationEnum.TONING if ends.condition == HairConditionEnum.SEVERELY_DAMAGED else region_classes[HairRegionEnum.ENDS],
-                    stage_description=f"Stage {stage_counter} — Bowl 2 (Porous Ends Restorative Glaze): Gentle deposit.",
+                    stage_description=(
+                        f"Stage {stage_counter} — Bowl 2 (Ends Lift & Tone): Virgin ends lift."
+                        if ends_delta > 0 and ends.condition != HairConditionEnum.SEVERELY_DAMAGED
+                        else f"Stage {stage_counter} — Bowl 2 (Porous Ends Restorative Glaze): Gentle deposit."
+                    ),
                     target_regions=[HairRegionEnum.ENDS],
                     products=cls._build_zone_deposit_products(
                         zone=ends,
@@ -1941,36 +2908,72 @@ class FormulationEngine:
                         manufacturer_name=manufacturer.name,
                         base_grams=Decimal("30.0"),
                         is_wella=is_wella,
-                        role_note="Porous ends restorative formula.",
+                        role_note="Ends lift formula." if ends_delta > 0 else "Porous ends restorative formula.",
+                        is_closest_match=is_closest_target_match,
+                        closest_note=closest_note,
                     ),
                     developer=dev_ends_formula,
-                    mixing_ratio_text="1:1.5",
+                    mixing_ratio_text=f"1:{ends_ratio:g}",
                     development_time_minutes=15,
                     development_time_range="10–15 min visual timing",
                     heat_permitted=False,
-                    application_instructions="Apply Bowl 2 to porous ends during the final 10–15 minutes. Emulsify gently.",
                     rules_applied=[rule_code, "ZONAL-TWO-BOWL-ENDS-GLAZE"],
                     source_document_references=["Salon Zonal Color Formulation Manual"],
                 )
                 stages.extend([stage_bowl_1, stage_bowl_2])
                 source_refs.append("Salon Zonal Color Formulation Manual — Dual-Bowl Porous Ends Technique")
         else:
+            bowl_mix_summary = (
+                " + ".join(
+                    f"{p.weight_grams}g of {p.shade_code or p.product_name}"
+                    for p in products
+                )
+                if products
+                else f"{Decimal('60.0')}g of {target_shade.shade_code if target_shade else 'colour'}"
+            )
+            dev_weight_text = (
+                f"{dev_formula.weight_grams:g}g"
+                if dev_formula.weight_grams is not None
+                else f"{total_bowl_color_g * ratio_parts:g}g"
+            )
             standard_app_instructions = (
                 "Step 1 • PREPARATION: Dry, unwashed hair. Section into 4 equal quadrants with sectioning clips. Apply skin barrier cream around hairline and ears.\n"
-                f"Step 2 • DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh {Decimal('60.0')}g of {target_shade.shade_code if target_shade else 'colour'} and {Decimal('60.0') * ratio_parts}g of {resolved_dev.product_name if resolved_dev else 'developer'} ({mix_ratio} ratio). Whisk with colour whisk until completely homogeneous.\n"
+                f"Step 2 • DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. Weigh {bowl_mix_summary} and {dev_weight_text} of {resolved_dev.product_name if resolved_dev else 'developer'} ({mix_ratio} ratio). Whisk with colour whisk until completely homogeneous.\n"
                 "Step 3 • APPLICATION: Using a professional tint brush, apply in fine 0.5 cm slices starting from roots / regrowth. If refreshing lengths, pull through with wide-tooth comb during the final 10–15 minutes.\n"
                 f"Step 4 • PROCESSING: Dwell for {dev_time} minutes at room temperature. Do NOT apply artificial heat.\n"
                 "Step 5 • EMULSIFY & RINSE: Add a small splash of lukewarm water, massage hairline for 2 minutes to lift stains, then rinse until water runs completely clear. Follow with post-colour pH-neutralizing shampoo and conditioner."
             )
-            if any(r.condition == HairConditionEnum.SEVERELY_DAMAGED for r in (mid, ends)):
+            if any(r.condition == HairConditionEnum.SEVERELY_DAMAGED for r in active_zones):
                 standard_app_instructions = (
-                    "Step 1 • PREPARATION & BARRIER: Section into 4 quadrants. Apply porosity equalizer to sensitized lengths.\n"
-                    f"Step 2 • REGROWTH FORMULA: Mix {Decimal('60.0')}g of {target_shade.shade_code if target_shade else 'colour'} with {Decimal('60.0') * ratio_parts}g of {resolved_dev.product_name if resolved_dev else 'developer'} ({mix_ratio} ratio).\n"
-                    "Step 3 • REGROWTH APPLICATION: Apply to new growth roots only. CAUTION: Severely compromised lengths and ends must NOT be exposed to full-strength developer.\n"
-                    f"Step 4 • REFRESH TECHNIQUE: Process roots for {dev_time - 15} minutes. For compromised lengths, dilute remaining mixture 1:1 with clear post-treatment or apply gentle 6 Vol gloss during the final 10 minutes only.\n"
-                    "Step 5 • RINSE & SEAL: Emulsify gently without friction, rinse thoroughly, and apply reconstructive cuticle sealer."
+                    "Professional review required before application. Deposit only. "
+                    "Follow the listed bowl weights and developer for this stage. "
+                    f"Processing time for the listed regions is {dev_time} minutes without heat. "
+                    "Emulsify gently and rinse thoroughly."
                 )
 
+            mix_rule = (
+                "WELLA-KP-MIX-STANDARD"
+                if is_wella
+                else ("LOREAL-MAJIREL-MIX" if is_loreal else f"{brand_rule_prefix}-MIX-STANDARD")
+            )
+            manual_ref = (
+                "Koleston Perfect Usage Guidelines"
+                if is_wella
+                else (
+                    "Majirel Technical Manual"
+                    if is_loreal
+                    else f"{manufacturer.name} Colour Technical Manual"
+                )
+            )
+            dossier_ref = (
+                "Koleston Perfect Usage Guidelines Page 2"
+                if is_wella
+                else (
+                    "Majirel Technical Dossier"
+                    if is_loreal
+                    else f"{manufacturer.name} Colour Technical Dossier"
+                )
+            )
             stage_single = FormulationStage(
                 stage_number=stage_counter,
                 service_type=overall_classification,
@@ -1983,32 +2986,35 @@ class FormulationEngine:
                 development_time_range=dev_time_range,
                 heat_permitted=False,
                 application_instructions=standard_app_instructions,
-                rules_applied=[
-                    rule_code,
-                    "WELLA-KP-MIX-STANDARD" if is_wella else "LOREAL-MAJIREL-MIX",
-                ],
-                source_document_references=[
-                    "Koleston Perfect Usage Guidelines" if is_wella else "Majirel Technical Manual"
-                ],
+                rules_applied=[rule_code, mix_rule],
+                source_document_references=[manual_ref],
             )
             stages.append(stage_single)
-            source_refs.append(
-                "Koleston Perfect Usage Guidelines Page 2" if is_wella else "Majirel Technical Dossier"
-            )
+            source_refs.append(dossier_ref)
 
-        # Build region plans
+        # Build region plans (only attach single-bowl filler/special-mix notes where actually used)
+        uses_dual_technique = technique in ("SHADOW_ROOT", "COLOR_MELT", "GLOSS_TONING", "BALAYAGE", "BALAYAGE_FOIL")
         for reg in (roots, mid, ends):
+            reg_delta = target_lvl - int(reg.observed_level)
+            reg_uses_single_repig = (
+                not uses_dual_technique
+                and reg_delta <= -2
+                and any(p.product_type == "FILLER" for st in stages if reg.region in st.target_regions for p in st.products)
+            )
+            reg_uses_special_mix = any(
+                p.product_type == "SPECIAL_MIX" for st in stages if reg.region in st.target_regions for p in st.products
+            )
             region_plans.append(
                 RegionFormulationPlan(
                     region=reg.region,
                     initial_level=int(reg.observed_level),
                     target_level=target_lvl,
-                    level_delta=target_lvl - int(reg.observed_level),
+                    level_delta=reg_delta,
                     service_classification=region_classes[reg.region],
-                    stages=stages,
+                    stages=[stage for stage in stages if reg.region in stage.target_regions],
                     grey_coverage_notes=grey_notes if reg.region == HairRegionEnum.ROOTS else None,
-                    special_mix_notes=special_mix_notes,
-                    repigmentation_notes=repig_notes_single,
+                    special_mix_notes=special_mix_notes if reg_uses_special_mix else None,
+                    repigmentation_notes=repig_notes_single if reg_uses_single_repig else None,
                     porosity_compensation_notes=porosity_comp_text
                     if reg.porosity in (PorosityEnum.HIGH, PorosityEnum.EXTREME)
                     else None,
@@ -2016,6 +3022,78 @@ class FormulationEngine:
             )
 
         return stages, region_plans, conditions_uniform
+
+    @classmethod
+    def _resolve_zone_developer_formula(
+        cls,
+        zone: HairRegionInput,
+        target_lvl: int,
+        developers: list[Developer],
+        manufacturer_name: str,
+        is_one_to_one_brand: bool,
+        is_fine_texture: bool,
+        base_grams: Decimal,
+    ) -> tuple[DeveloperComponentFormula, Decimal]:
+        """Selects safe zonal developer strength and ratio for non-uniform mid-lengths/ends."""
+        zone_delta = target_lvl - int(zone.observed_level)
+        is_damaged = zone.condition == HairConditionEnum.SEVERELY_DAMAGED
+        is_high_porosity = zone.porosity in (PorosityEnum.HIGH, PorosityEnum.EXTREME) or getattr(
+            zone, "is_bleached", False
+        )
+        grey_pct = float(zone.grey_percentage)
+
+        if is_damaged:
+            req_pct, req_vol = Decimal("1.9"), 6
+        elif zone_delta <= 0:
+            if zone.porosity == PorosityEnum.EXTREME or (is_high_porosity and zone_delta == 0):
+                req_pct, req_vol = Decimal("1.9"), 6
+            else:
+                req_pct, req_vol = Decimal("3.0"), 10
+        elif is_high_porosity and grey_pct < 30.0:
+            req_pct, req_vol = Decimal("3.0"), 10
+        else:
+            if zone_delta == 1:
+                req_pct, req_vol = Decimal("6.0"), 20
+            elif zone_delta == 2:
+                req_pct, req_vol = Decimal("9.0"), 30
+            else:
+                req_pct, req_vol = Decimal("12.0"), 40
+
+            if grey_pct >= 50.0 or (zone.is_on_scalp and is_fine_texture):
+                req_pct, req_vol = Decimal("6.0"), 20
+            elif (grey_pct >= 30.0 or zone.is_on_scalp) and req_vol > 30:
+                req_pct, req_vol = Decimal("9.0"), 30
+
+        resolved = cls._resolve_developer(developers, req_pct)
+        if resolved is None and req_pct < Decimal("3.0"):
+            resolved = cls._resolve_developer(developers, Decimal("3.0"))
+
+        actual_pct = resolved.concentration_percent if resolved else req_pct
+        actual_vol = (
+            6
+            if actual_pct < Decimal("2.5")
+            else (
+                10
+                if actual_pct <= Decimal("3.5")
+                else (20 if actual_pct <= Decimal("7.0") else (30 if actual_pct <= Decimal("10.0") else 40))
+            )
+        )
+        ratio = (
+            Decimal("1.5")
+            if actual_pct < Decimal("3.5") and zone.region == HairRegionEnum.ENDS and zone_delta <= 0
+            else (Decimal("1.0") if is_one_to_one_brand else Decimal("1.5"))
+        )
+        formula = DeveloperComponentFormula(
+            developer_id=resolved.id if resolved else None,
+            developer_name=resolved.product_name
+            if resolved
+            else f"{manufacturer_name} {actual_pct:g}% ({actual_vol} Vol) Developer",
+            concentration_percent=actual_pct,
+            volume_in_vol=actual_vol,
+            parts=ratio,
+            weight_grams=(base_grams * ratio).quantize(Decimal("0.1")),
+        )
+        return formula, ratio
 
     # -----------------------------------------------------------------------
     # Helper: Zone Deposit Products (Consistent Grey Coverage & Fillers)
@@ -2034,6 +3112,8 @@ class FormulationEngine:
         base_grams: Decimal,
         is_wella: bool,
         role_note: str,
+        is_closest_match: bool = False,
+        closest_note: str | None = None,
     ) -> list[ProductComponentFormula]:
         """Builds product list for a single non-uniform region bowl with grey coverage and repigmentation."""
         zone_delta = target_lvl - int(zone.observed_level)
@@ -2055,16 +3135,14 @@ class FormulationEngine:
                     weight_grams=(base_grams * Decimal("0.33")).quantize(Decimal("0.1")),
                     notes="Copper priming filler to replenish lost warmth on darkened zone.",
                 ),
-                ProductComponentFormula(
-                    product_type="SHADE",
-                    product_id=target_shade.product_id if target_shade else None,
-                    product_name=target_shade.shade_name if target_shade else "Target Shade",
-                    shade_id=target_shade.id if target_shade else None,
-                    shade_code=target_shade.shade_code if target_shade else f"{target_lvl}/xx",
-                    shade_name=target_shade.shade_name if target_shade else "Target Shade",
+                cls._make_target_shade_component(
+                    target_shade=target_shade,
+                    target_lvl=target_lvl,
                     parts=Decimal("0.67"),
                     weight_grams=(base_grams * Decimal("0.67")).quantize(Decimal("0.1")),
-                    notes=role_note,
+                    is_closest_match=is_closest_match,
+                    closest_note=closest_note,
+                    default_notes=role_note,
                 ),
             ]
 
@@ -2084,16 +3162,14 @@ class FormulationEngine:
                     weight_grams=(base_grams * Decimal("0.25")).quantize(Decimal("0.1")),
                     notes="Warm gold priming base to prevent hollow tone on darkened zone.",
                 ),
-                ProductComponentFormula(
-                    product_type="SHADE",
-                    product_id=target_shade.product_id if target_shade else None,
-                    product_name=target_shade.shade_name if target_shade else "Target Shade",
-                    shade_id=target_shade.id if target_shade else None,
-                    shade_code=target_shade.shade_code if target_shade else f"{target_lvl}/xx",
-                    shade_name=target_shade.shade_name if target_shade else "Target Shade",
+                cls._make_target_shade_component(
+                    target_shade=target_shade,
+                    target_lvl=target_lvl,
                     parts=Decimal("0.75"),
                     weight_grams=(base_grams * Decimal("0.75")).quantize(Decimal("0.1")),
-                    notes=role_note,
+                    is_closest_match=is_closest_match,
+                    closest_note=closest_note,
+                    default_notes=role_note,
                 ),
             ]
 
@@ -2112,16 +3188,15 @@ class FormulationEngine:
                     is_pure_natural=True,
                     notes=f"Pure Natural base for {zone_grey:.0f}% regional grey coverage.",
                 ),
-                ProductComponentFormula(
-                    product_type="SHADE",
-                    product_id=target_shade.product_id if target_shade else None,
-                    product_name=target_shade.shade_name if target_shade else "Target Shade",
-                    shade_id=target_shade.id if target_shade else None,
-                    shade_code=target_shade.shade_code if target_shade else f"{target_lvl}/xx",
-                    shade_name=target_shade.shade_name if target_shade else "Fashion Shade",
+                cls._make_target_shade_component(
+                    target_shade=target_shade,
+                    target_lvl=target_lvl,
                     parts=Decimal("0.5"),
                     weight_grams=half_g,
-                    notes=role_note,
+                    is_closest_match=is_closest_match,
+                    closest_note=closest_note,
+                    fallback_name="Fashion Shade",
+                    default_notes=role_note,
                 ),
             ]
             cls._append_secondary_modifier(
@@ -2143,16 +3218,15 @@ class FormulationEngine:
                     is_pure_natural=True,
                     notes=f"Pure Natural blend for {zone_grey:.0f}% regional grey blending.",
                 ),
-                ProductComponentFormula(
-                    product_type="SHADE",
-                    product_id=target_shade.product_id if target_shade else None,
-                    product_name=target_shade.shade_name if target_shade else "Target Shade",
-                    shade_id=target_shade.id if target_shade else None,
-                    shade_code=target_shade.shade_code if target_shade else f"{target_lvl}/xx",
-                    shade_name=target_shade.shade_name if target_shade else "Fashion Shade",
+                cls._make_target_shade_component(
+                    target_shade=target_shade,
+                    target_lvl=target_lvl,
                     parts=Decimal("0.67"),
                     weight_grams=(base_grams * Decimal("0.67")).quantize(Decimal("0.1")),
-                    notes=role_note,
+                    is_closest_match=is_closest_match,
+                    closest_note=closest_note,
+                    fallback_name="Fashion Shade",
+                    default_notes=role_note,
                 ),
             ]
             cls._append_secondary_modifier(
@@ -2161,16 +3235,14 @@ class FormulationEngine:
             return zone_products
 
         zone_products = [
-            ProductComponentFormula(
-                product_type="SHADE",
-                product_id=target_shade.product_id if target_shade else None,
-                product_name=target_shade.shade_name if target_shade else "Target Shade",
-                shade_id=target_shade.id if target_shade else None,
-                shade_code=target_shade.shade_code if target_shade else f"{target_lvl}/xx",
-                shade_name=target_shade.shade_name if target_shade else "Target Shade",
+            cls._make_target_shade_component(
+                target_shade=target_shade,
+                target_lvl=target_lvl,
                 parts=Decimal("1.0"),
                 weight_grams=base_grams,
-                notes=role_note,
+                is_closest_match=is_closest_match,
+                closest_note=closest_note,
+                default_notes=role_note,
             )
         ]
         cls._append_secondary_modifier(
@@ -2204,11 +3276,7 @@ class FormulationEngine:
             if s.service_type != ServiceClassificationEnum.LIGHTENING
             and any(p.product_type not in ("LIGHTENER", "CHELATING_TREATMENT") for p in s.products)
         ]
-        has_pre_lightening = any(
-            s.service_type == ServiceClassificationEnum.LIGHTENING for s in stages
-        )
-
-        # Pick Roots/Crown primary deposit stage (never Ends 1.9% or Repigmentation filler alone)
+        # Pick Roots/Crown primary deposit stage, or treated mid/ends zone when ROOTS is untouched (e.g. Balayage)
         eval_stage = next(
             (
                 s
@@ -2218,6 +3286,20 @@ class FormulationEngine:
             ),
             dye_stages[-1] if dye_stages else (stages[-1] if stages else None),
         )
+        if eval_stage is not None and HairRegionEnum.ROOTS not in eval_stage.target_regions:
+            eval_zone = (
+                assessment.ends
+                if HairRegionEnum.ENDS in eval_stage.target_regions
+                else assessment.mid_lengths
+            )
+        else:
+            eval_zone = assessment.roots
+
+        has_pre_lightening = any(
+            s.service_type == ServiceClassificationEnum.LIGHTENING
+            and eval_zone.region in s.target_regions
+            for s in stages
+        )
         dye_components: list[tuple[str, str | None, float]] = []
 
         if eval_stage is not None:
@@ -2226,9 +3308,17 @@ class FormulationEngine:
                 for p in eval_stage.products
                 if p.product_type not in ("LIGHTENER", "CHELATING_TREATMENT")
             ]
+            is_custom_5_to_1 = (
+                any(p.product_type == "PURE_NATURAL" and p.parts >= Decimal("0.8") for p in raw_prods)
+                and any(p.product_type == "SPECIAL_MIX" and p.parts >= Decimal("0.15") for p in raw_prods)
+            )
             total_parts = sum(float(p.parts) for p in raw_prods) or 1.0
             for prod in raw_prods:
-                frac = float(prod.parts) / total_parts
+                if is_custom_5_to_1:
+                    # Pure Special Mix / Corrector boosters carry concentrated dye potency vs Natural base
+                    frac = 0.80 if prod.product_type == "SPECIAL_MIX" else 0.20
+                else:
+                    frac = float(prod.parts) / total_parts
                 p_tone = target.primary_tone.value
                 s_tone = target.secondary_tone.value if target.secondary_tone else None
                 if prod.is_pure_natural or prod.product_type == "PURE_NATURAL":
@@ -2236,12 +3326,17 @@ class FormulationEngine:
                     s_tone = None
                 elif prod.product_type == "FILLER":
                     code_str = prod.shade_code or ""
-                    p_tone = (
-                        ToneFamilyEnum.GOLD.value
-                        if ("/3" in code_str or ".3" in code_str)
-                        else ToneFamilyEnum.COPPER.value
-                    )
-                    s_tone = None
+                    if target.primary_tone == ToneFamilyEnum.NATURAL:
+                        # Repigmentation filler restores stripped warm natural foundation without turning hair copper
+                        p_tone = ToneFamilyEnum.NATURAL.value
+                        s_tone = ToneFamilyEnum.GOLD.value if int(target.universal_level) >= 6 else None
+                    else:
+                        p_tone = (
+                            ToneFamilyEnum.GOLD.value
+                            if ("/3" in code_str or ".3" in code_str)
+                            else ToneFamilyEnum.COPPER.value
+                        )
+                        s_tone = None
                 elif prod.shade_id and prod.shade_id in shades_by_id:
                     matched = shades_by_id[prod.shade_id]
                     if matched.shade_mappings:
@@ -2264,19 +3359,18 @@ class FormulationEngine:
             if (eval_stage and eval_stage.developer)
             else 6.0
         )
-        roots = assessment.roots
         spec = predict_formulation_spectral_outcome(
-            start_level=int(roots.observed_level),
+            start_level=int(eval_zone.observed_level),
             target_level=int(target.universal_level),
             target_primary_tone=target.primary_tone.value,
             target_secondary_tone=target.secondary_tone.value if target.secondary_tone else None,
             target_intensity=target.tone_intensity.value,
             dye_components=dye_components,
             developer_pct=dev_pct,
-            grey_percentage=float(roots.grey_percentage),
-            porosity=roots.porosity.value,
-            has_artificial_colour=roots.existing_artificial_colour,
-            is_bleached=bool(getattr(roots, "is_bleached", False) or has_pre_lightening),
+            grey_percentage=float(eval_zone.grey_percentage),
+            porosity=eval_zone.porosity.value,
+            has_artificial_colour=eval_zone.existing_artificial_colour,
+            is_bleached=bool(getattr(eval_zone, "is_bleached", False) or has_pre_lightening),
         )
 
         pred_lab = spec["predicted_lab"]

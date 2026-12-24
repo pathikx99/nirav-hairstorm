@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // Trichological Formulas
-function getEyebrowMelaninOklab(level, greyPercentage, hairL, hairA, hairB) {
+function getEyebrowMelaninOklab(level, greyPercentage) {
   const normLvl = Math.max(1.0, Math.min(10.0, level));
   const effGrey = Math.max(0.0, Math.min(1.0, (greyPercentage || 0) / 100.0));
 
@@ -59,16 +59,16 @@ function computePartingDermisWeight(scalpParting, origL) {
 
 test('Trichological Realism: Eyebrow Melanin Harmonization', () => {
   // 1. Level 2 Brunette
-  const [l2L, l2A, l2B] = getEyebrowMelaninOklab(2, 0, 0.25, 0.02, 0.02);
+  const [l2L] = getEyebrowMelaninOklab(2, 0, 0.25, 0.02, 0.02);
   assert.ok(l2L >= 0.22 && l2L <= 0.32, `Level 2 eyebrow L should be dark brunette, got ${l2L}`);
 
   // 2. Level 9 Platinum Blonde
-  const [l9L, l9A, l9B] = getEyebrowMelaninOklab(9, 0, 0.85, 0.01, 0.03);
+  const [l9L] = getEyebrowMelaninOklab(9, 0, 0.85, 0.01, 0.03);
   assert.ok(l9L >= 0.60, `Level 9 eyebrow L must be harmonized and lightened, got ${l9L}`);
   assert.ok(l9L > l2L + 0.30, `Platinum brows must be significantly lighter than brunette brows`);
 
   // 3. 100% White / Grey Hair
-  const [wL, wA, wB] = getEyebrowMelaninOklab(3, 100, 0.90, 0.00, 0.01);
+  const [wL] = getEyebrowMelaninOklab(3, 100, 0.90, 0.00, 0.01);
   assert.ok(wL >= 0.65, `100% canities eyebrow L must harmonize with white hair, got ${wL}`);
 });
 

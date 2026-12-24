@@ -297,3 +297,103 @@ async def test_formulation_api_cross_brand_comparison(
 
     assert data["status"] in ("ELIGIBLE_FOR_REVIEW", "REQUIRES_PROFESSIONAL_REVIEW")
     assert any("Cross-brand evaluation performed across" in w for w in data["warnings"])
+
+
+@pytest.mark.asyncio
+async def test_formulation_api_security_and_safety_hardening(
+    client: AsyncClient,
+    db_session: AsyncSession,
+):
+    await seed_wella_india(db_session)
+    res_mfg = await db_session.execute(
+        select(Manufacturer).where(Manufacturer.slug == "wella-india")
+    )
+    wella = res_mfg.scalars().first()
+    assert wella is not None
+
+    # 1. Unauthenticated POST /manufacturers must not be allowed
+    res_create = await client.post(
+        "/api/v1/manufacturers",
+        json={"name": "Rogue", "slug": "rogue", "supported_markets": {"IN": True}},
+    )
+    assert res_create.status_code == 405
+
+    # 2. Unknown manufacturer_id returns 404 (no silent fallback)
+    res_404 = await client.post(
+        "/api/v1/formulations/evaluate",
+        json={
+            "mode": "PREFERRED_MANUFACTURER",
+            "manufacturer_id": "00000000-0000-0000-0000-000000000999",
+            "market": "IN",
+            "assessment": {
+                "market": "IN",
+                "roots": {"region": "ROOTS", "observed_level": 5},
+                "mid_lengths": {"region": "MID_LENGTHS", "observed_level": 5},
+                "ends": {"region": "ENDS", "observed_level": 5},
+            },
+            "target_colour": {"universal_level": 7, "primary_tone": "ASH"},
+        },
+    )
+    assert res_404.status_code == 404
+
+    # 3. Arbitrary technique and oversized notes rejected with 422
+    res_422 = await client.post(
+        "/api/v1/formulations/evaluate",
+        json={
+            "mode": "PREFERRED_MANUFACTURER",
+            "manufacturer_id": str(wella.id),
+            "market": "IN",
+            "technique": "<script>alert(1)</script>",
+            "assessment": {
+                "market": "IN",
+                "roots": {"region": "ROOTS", "observed_level": 5},
+                "mid_lengths": {"region": "MID_LENGTHS", "observed_level": 5},
+                "ends": {"region": "ENDS", "observed_level": 5},
+            },
+            "target_colour": {"universal_level": 7, "primary_tone": "ASH", "notes": "A" * 2500},
+        },
+    )
+    assert res_422.status_code == 422
+
+    # 4. Unrecognized scalp_condition fails closed (BLOCKED)
+    res_scalp = await client.post(
+        "/api/v1/formulations/evaluate",
+        json={
+            "mode": "PREFERRED_MANUFACTURER",
+            "manufacturer_id": str(wella.id),
+            "market": "IN",
+            "assessment": {
+                "market": "IN",
+                "history": {"patch_test_completed_48h": True, "scalp_condition": "open_wound_typo"},
+                "roots": {"region": "ROOTS", "observed_level": 5},
+                "mid_lengths": {"region": "MID_LENGTHS", "observed_level": 5},
+                "ends": {"region": "ENDS", "observed_level": 5},
+            },
+            "target_colour": {"universal_level": 7, "primary_tone": "ASH"},
+        },
+    )
+    assert res_scalp.status_code == 200
+    assert res_scalp.json()["status"] == "BLOCKED"
+    assert res_scalp.json()["stages"] == []
+
+    # 5. GLOSS_TONING on +3 lift emits deposit-only warning
+    res_gloss = await client.post(
+        "/api/v1/formulations/evaluate",
+        json={
+            "mode": "PREFERRED_MANUFACTURER",
+            "manufacturer_id": str(wella.id),
+            "market": "IN",
+            "technique": "GLOSS_TONING",
+            "assessment": {
+                "market": "IN",
+                "history": {"patch_test_completed_48h": True},
+                "roots": {"region": "ROOTS", "observed_level": 4},
+                "mid_lengths": {"region": "MID_LENGTHS", "observed_level": 4},
+                "ends": {"region": "ENDS", "observed_level": 4},
+            },
+            "target_colour": {"universal_level": 7, "primary_tone": "GOLD"},
+        },
+    )
+    assert res_gloss.status_code == 200
+    assert any("cannot lift level 4" in w.lower() for w in res_gloss.json()["warnings"])
+    assert res_gloss.headers.get("x-content-type-options") == "nosniff"

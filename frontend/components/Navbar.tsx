@@ -49,7 +49,7 @@ export function Navbar() {
                   className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${
                     isActive
                       ? "bg-amber-500 text-neutral-950 shadow-md shadow-amber-500/20"
-                      : "text-neutral-300 hover:bg-neutral-900 hover:text-white"
+                      : "text-neutral-200 hover:bg-neutral-800 hover:text-white"
                   }`}
                   aria-current={isActive ? "page" : undefined}
                 >
@@ -90,7 +90,7 @@ export function Navbar() {
               className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold transition-all ${
                 isActive
                   ? "bg-amber-500 text-neutral-950 font-black shadow-md"
-                  : "text-neutral-400 hover:text-white"
+                  : "text-neutral-300 hover:text-white"
               }`}
             >
               <span className="text-sm">{link.icon}</span>

@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from backend.app.formulation.enums import (
     ApplicationTechniqueEnum,
@@ -49,6 +49,7 @@ class ClientHistoryInput(BaseModel):
     )
     allergy_details: str | None = Field(
         default=None,
+        max_length=500,
         description="Specific details of any prior allergic reaction.",
     )
     patch_test_completed_48h: bool = Field(
@@ -57,10 +58,12 @@ class ClientHistoryInput(BaseModel):
     )
     scalp_condition: str = Field(
         default="normal",
+        max_length=64,
         description="Scalp state: 'normal', 'sensitive', 'irritated', 'broken_skin', 'abrasions'.",
     )
-    previous_chemical_services: list[str] = Field(
+    previous_chemical_services: list[Annotated[str, Field(max_length=64)]] = Field(
         default_factory=list,
+        max_length=20,
         description="Chemical service history: 'bleach', 'highlights', 'permanent_colour', 'relaxer', 'perm', 'henna', 'keratin'.",
     )
     has_metallic_salts_or_henna: bool = Field(
@@ -71,16 +74,31 @@ class ClientHistoryInput(BaseModel):
         default=False,
         description="Whether hair has been chemically straightened with sodium hydroxide / lye relaxer.",
     )
-    hair_texture: str = Field(
+    hair_texture: Literal[
+        "FINE",
+        "THIN",
+        "MEDIUM",
+        "COARSE",
+        "RESISTANT",
+        "COARSE_RESISTANT",
+    ] = Field(
         default="MEDIUM",
         description="Hair fiber diameter/texture: 'FINE', 'MEDIUM', 'COARSE_RESISTANT'.",
     )
+
+    @field_validator("hair_texture", mode="before")
+    @classmethod
+    def _normalize_hair_texture(cls, v: object) -> object:
+        if isinstance(v, str):
+            return v.strip().upper()
+        return v
     has_hard_water: bool = Field(
         default=False,
         description="Whether client regularly washes hair with hard or high-TDS mineral water (>800 ppm).",
     )
     water_quality_notes: str | None = Field(
         default=None,
+        max_length=500,
         description="Optional water quality details (e.g. borewell water, copper pipes, municipal hardness).",
     )
 
@@ -143,6 +161,8 @@ class HairAssessmentInput(BaseModel):
     )
     market: str = Field(
         default="IN",
+        min_length=2,
+        max_length=16,
         description="Target geographic market code (e.g., 'IN').",
     )
     history: ClientHistoryInput = Field(
@@ -166,6 +186,16 @@ class HairAssessmentInput(BaseModel):
         default=True,
         description="Overall colourist confirmation of the starting condition.",
     )
+
+    @model_validator(mode="after")
+    def _validate_region_slots(self) -> HairAssessmentInput:
+        if self.roots.region != HairRegionEnum.ROOTS:
+            raise ValueError("roots.region must be 'ROOTS'.")
+        if self.mid_lengths.region != HairRegionEnum.MID_LENGTHS:
+            raise ValueError("mid_lengths.region must be 'MID_LENGTHS'.")
+        if self.ends.region != HairRegionEnum.ENDS:
+            raise ValueError("ends.region must be 'ENDS'.")
+        return self
 
 
 # ---------------------------------------------------------------------------
@@ -202,6 +232,7 @@ class TargetColourInput(BaseModel):
     )
     notes: str | None = Field(
         default=None,
+        max_length=2000,
         description="Optional colourist notes regarding target look.",
     )
 
@@ -242,15 +273,18 @@ class FormulationEvaluateRequest(BaseModel):
     )
     manufacturer_ids: list[UUID] = Field(
         default_factory=list,
+        max_length=32,
         description="Target manufacturer IDs for CROSS_BRAND_COMPARISON mode.",
     )
     market: str = Field(
         default="IN",
+        min_length=2,
+        max_length=16,
         description="Target market code (default: 'IN').",
     )
-    technique: ApplicationTechniqueEnum | str | None = Field(
+    technique: ApplicationTechniqueEnum | None = Field(
         default=None,
-        description="Application technique: 'ALL_OVER', 'SHADOW_ROOT', 'COLOR_MELT', 'GLOSS_TONING'.",
+        description="Application technique: 'ALL_OVER', 'ROOT_TOUCH_UP', 'SHADOW_ROOT', 'COLOR_MELT', 'GLOSS_TONING', 'BALAYAGE'.",
     )
 
     @model_validator(mode="after")

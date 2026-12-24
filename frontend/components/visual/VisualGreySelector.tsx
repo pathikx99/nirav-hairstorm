@@ -48,50 +48,6 @@ export function VisualGreySelector({ value, hair, onChange }: VisualGreySelector
   const { lightingMode } = useApp();
   const shade = lightPhotoShade(getHairPreviewShade(hair), lightingMode);
   const silver = getGreyFibreColor(lightingMode);
-  // Trichological chemical rule based on exact white hair percentage
-  const getChemicalRule = () => {
-    if (value === 0) {
-      return {
-        type: "success" as const,
-        icon: "✓",
-        badge: "0% White • Pure Pigment",
-        text: "100% Fashion shade can be applied directly. No natural base blending required.",
-      };
-    }
-    if (value < 30) {
-      return {
-        type: "info" as const,
-        icon: "ℹ️",
-        badge: `${value}% White • Low White Coverage`,
-        text: "Under 30% white: Fashion shade covers directly with 20 Vol (6%). Natural base is optional.",
-      };
-    }
-    if (value < 50) {
-      return {
-        type: "warning" as const,
-        icon: "⚠️",
-        badge: `${value}% White • Blend 1/3 (33%) Base`,
-        text: "30%–49% White: Add 1/3 (33%) Natural Base (/0) + 2/3 (67%) Fashion shade. Cap lift developer at 20–30 Vol (6–9%).",
-      };
-    }
-    if (value < 80) {
-      return {
-        type: "warning" as const,
-        icon: "⚠️",
-        badge: `${value}% White • Blend 1/2 (50%) Base (1:1)`,
-        text: "50%–79% White: Blend 1/2 (50%) Natural Base (/0) + 1/2 (50%) Fashion shade with 20 Vol (6%) developer (1:1) to prevent translucent results.",
-      };
-    }
-    return {
-      type: "alert" as const,
-      icon: "🛑",
-      badge: `${value}% White • Resistant Canities (50% /00)`,
-      text: "80%–100% White: Blend 1/2 (50%) Double-Pigment Intense Natural Base (/00) + 1/2 (50%) Fashion shade with 20 Vol (6%) mandatory for solid coverage.",
-    };
-  };
-
-  const rule = getChemicalRule();
-
   return (
     <div className="rounded-2xl border border-neutral-800 bg-neutral-900/80 p-4 sm:p-5 shadow-lg space-y-4">
       {/* Header with Title and Live Diagnostic Badge */}
@@ -182,26 +138,10 @@ export function VisualGreySelector({ value, hair, onChange }: VisualGreySelector
         />
       </div>
 
-      {/* Salon Formulation Rule Callout */}
-      <div
-        className={`p-3 rounded-2xl border text-xs flex items-start gap-2.5 ${
-          rule.type === "alert"
-            ? "bg-rose-500/10 border-rose-500/30 text-rose-200"
-            : rule.type === "warning"
-            ? "bg-amber-500/10 border-amber-500/30 text-amber-200"
-            : "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
-        }`}
-      >
-        <span className="text-base shrink-0">{rule.icon}</span>
-        <div className="space-y-0.5">
-          <span className="font-black uppercase tracking-wider text-[10px] block">
-            {rule.badge}
-          </span>
-          <p className="text-[11px] leading-relaxed text-neutral-300">
-            {rule.text}
-          </p>
-        </div>
-      </div>
+      <p className="mt-3 rounded-xl bg-neutral-900 px-3 py-2 text-xs text-neutral-300">
+        {value}% grey in this region. Record any differences between roots, mid-lengths and ends.
+        The coverage plan depends on the full assessment and target colour.
+      </p>
     </div>
   );
 }

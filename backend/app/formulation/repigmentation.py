@@ -212,8 +212,8 @@ def calculate_repigmentation_strategy(
         "filler_level": min(10, target_level + 1),
         "rationale": (
             f"Drastic darkening by {abs(delta_levels)} levels (Level {start_level} to Level {target_level}) "
-            "mandates a Two-Step Repigmentation process. Step 1 pre-fills hair fibers with warm red/copper "
-            "protein filler before Step 2 target deposit to prevent translucent, muddy, or hollow results."
+            "mandates a Two-Step Repigmentation process. Pre-fill hair fibers with warm red/copper "
+            "protein filler before the target deposit to prevent translucent, muddy, or hollow results."
         ),
     }
 
@@ -231,24 +231,54 @@ def find_filler_shade(
 ) -> ManufacturerShade | None:
     """Finds the best matching warm filler shade in the manufacturer's active catalogue."""
     is_wella = "wella" in manufacturer_name.lower()
+    warm_tones = {
+        ToneFamilyEnum.GOLD.value,
+        ToneFamilyEnum.COPPER.value,
+        ToneFamilyEnum.RED.value,
+        ToneFamilyEnum.ORANGE.value,
+        ToneFamilyEnum.YELLOW.value,
+        ToneFamilyEnum.MAHOGANY.value,
+    }
+    cool_tones = {
+        ToneFamilyEnum.ASH.value,
+        ToneFamilyEnum.BLUE.value,
+        ToneFamilyEnum.GREEN.value,
+        ToneFamilyEnum.VIOLET.value,
+        ToneFamilyEnum.PEARL.value,
+    }
+    needs_pure_warm = filler_tone.value in warm_tones
 
     candidates: list[tuple[int, ManufacturerShade]] = []
 
     for s in shades:
         if not s.active_status:
             continue
+        has_cool_contamination = False
         if s.shade_mappings:
             m = s.shade_mappings[0]
+            has_cool_contamination = needs_pure_warm and (
+                m.primary_tone in cool_tones or m.secondary_tone in cool_tones
+            )
             lvl_match = m.uhcr_level in (target_level, target_level + 1)
-            tone_match = m.primary_tone == filler_tone.value or m.secondary_tone == filler_tone.value
+            tone_match = m.primary_tone == filler_tone.value or (
+                m.secondary_tone == filler_tone.value and not has_cool_contamination
+            )
 
             if lvl_match and tone_match:
                 score = 20
                 if m.uhcr_level == target_level:
                     score += 10
+                if m.primary_tone == filler_tone.value:
+                    score += 6
+                if needs_pure_warm and (m.secondary_tone is None or m.secondary_tone in warm_tones):
+                    score += 12
+                if has_cool_contamination:
+                    score -= 25
                 candidates.append((score, s))
 
-        # Code-based fallback
+        # Code-based fallback (skip cool-contaminated warm fillers like 5/41)
+        if has_cool_contamination:
+            continue
         code = s.shade_code
         if is_wella:
             if filler_tone == ToneFamilyEnum.GOLD and (f"{target_level}/3" in code or f"{target_level+1}/3" in code) or filler_tone in (ToneFamilyEnum.COPPER, ToneFamilyEnum.RED) and (
@@ -283,6 +313,8 @@ def build_two_step_repigmentation_stages(
     target_regions: list[HairRegionEnum],
     manufacturer: Manufacturer,
     is_porous: bool = True,
+    first_stage_number: int = 1,
+    deposit_regions: list[HairRegionEnum] | None = None,
 ) -> tuple[FormulationStage, FormulationStage]:
     """
     Builds the two technical formulation stages for a >= 4 level darkening transformation:
@@ -292,14 +324,16 @@ def build_two_step_repigmentation_stages(
     is_wella = "wella" in manufacturer.name.lower()
 
     # --- Stage 1: Pre-Pigmentation Filler ---
-    # Find lowest developer (1.9% / 6 Vol or lotion)
+    # Find gentle deposit developer (<= 3.5%, ideally 1.9% / 6 Vol); never fall back to 20V+ oxidants!
     dev_1_9 = None
     for d in developers:
         if abs(d.concentration_percent - Decimal("1.9")) < Decimal("0.2"):
             dev_1_9 = d
             break
-    if dev_1_9 is None and developers:
-        dev_1_9 = min(developers, key=lambda d: d.concentration_percent)
+    if dev_1_9 is None:
+        gentle_devs = [d for d in developers if d.concentration_percent <= Decimal("3.5")]
+        if gentle_devs:
+            dev_1_9 = min(gentle_devs, key=lambda d: d.concentration_percent)
 
     filler_code = filler_shade.shade_code if filler_shade else (
         f"{min(10, target_level + 1)}/43" if is_wella else f"{min(10, target_level + 1)}.4"
@@ -318,19 +352,27 @@ def build_two_step_repigmentation_stages(
         notes="Pre-pigmentation warm filler to replenish lost underlying pheomelanin.",
     )
 
+    stage_1_pct = dev_1_9.concentration_percent if dev_1_9 else Decimal("1.9")
+    stage_1_vol = 6 if stage_1_pct < Decimal("2.5") else 10
     stage_1_dev = DeveloperComponentFormula(
         developer_id=dev_1_9.id if dev_1_9 else None,
-        developer_name=dev_1_9.product_name if dev_1_9 else "1.9% (6 Vol) Developer / Warm Water",
-        concentration_percent=dev_1_9.concentration_percent if dev_1_9 else Decimal("1.9"),
-        volume_in_vol=6,
+        developer_name=(
+            dev_1_9.product_name
+            if dev_1_9
+            else f"{manufacturer.name} 1.9% (6 Vol) Gentle Activator / Warm Water"
+        ),
+        concentration_percent=stage_1_pct,
+        volume_in_vol=stage_1_vol,
         parts=Decimal("2.0"),
         weight_grams=Decimal("60.0"),
     )
 
+    scope = "roots only" if target_regions == [HairRegionEnum.ROOTS] else "the listed regions only"
+    deposit_number = first_stage_number + 1
     stage_1 = FormulationStage(
-        stage_number=1,
+        stage_number=first_stage_number,
         service_type=ServiceClassificationEnum.DEPOSIT,
-        stage_description="Stage 1: Pre-Pigmentation / Repigmentation Warm Filler.",
+        stage_description=f"Stage {first_stage_number}: Pre-Pigmentation / Repigmentation Warm Filler.",
         target_regions=target_regions,
         products=[filler_product],
         developer=stage_1_dev,
@@ -339,9 +381,9 @@ def build_two_step_repigmentation_stages(
         development_time_range="10–15 min without heat",
         heat_permitted=False,
         application_instructions=(
-            "Apply pre-pigmenting filler evenly to previously lightened / porous sections. "
+            f"Apply pre-pigmenting filler evenly to {scope}. "
             "Process for 10–15 minutes. Scrape or blot off excess product thoroughly with a towel. "
-            "DO NOT rinse or shampoo before Stage 2 target deposit."
+            f"DO NOT rinse or shampoo before Stage {deposit_number} target deposit."
         ),
         rules_applied=["TINT-BACK-PREPIGMENTATION-MANDATE"],
         source_document_references=["Professional Colour Tint-Back & Filler Guidelines"],
@@ -405,20 +447,30 @@ def build_two_step_repigmentation_stages(
             )
         )
 
+    stage_2_pct = (
+        dev_target.concentration_percent
+        if dev_target
+        else (Decimal("1.9") if is_porous else Decimal("3.0"))
+    )
+    stage_2_vol = 6 if stage_2_pct < Decimal("2.5") else 10
     stage_2_dev = DeveloperComponentFormula(
         developer_id=dev_target.id if dev_target else None,
-        developer_name=dev_target.product_name if dev_target else "1.9% (6 Vol) / 3% (10 Vol) Developer",
-        concentration_percent=dev_target.concentration_percent if dev_target else Decimal("1.9"),
-        volume_in_vol=6 if (dev_target and dev_target.concentration_percent < Decimal("3.0")) else 10,
+        developer_name=(
+            dev_target.product_name
+            if dev_target
+            else f"{manufacturer.name} {stage_2_pct:g}% ({stage_2_vol} Vol) Tone-on-Tone Activator"
+        ),
+        concentration_percent=stage_2_pct,
+        volume_in_vol=stage_2_vol,
         parts=Decimal("1.0") if is_wella else Decimal("1.5"),
         weight_grams=Decimal("60.0") if is_wella else Decimal("90.0"),
     )
 
     stage_2 = FormulationStage(
-        stage_number=2,
+        stage_number=deposit_number,
         service_type=ServiceClassificationEnum.DARKENING,
-        stage_description="Stage 2: Target Deposit & Depth Lock application.",
-        target_regions=target_regions,
+        stage_description=f"Stage {deposit_number}: Target Deposit & Depth Lock application.",
+        target_regions=deposit_regions or target_regions,
         products=target_products,
         developer=stage_2_dev,
         mixing_ratio_text="1:1" if is_wella else "1:1.5",
@@ -426,7 +478,7 @@ def build_two_step_repigmentation_stages(
         development_time_range="25–35 min without heat",
         heat_permitted=False,
         application_instructions=(
-            "Apply target mixture directly over blotted Stage 1 filler from roots to ends. "
+            f"Apply the target mixture to {scope} over the blotted filler. "
             "Ensure saturated, even saturation. Process for 25–35 minutes without heat. "
             "Emulsify with lukewarm water, rinse thoroughly, and apply acidic colour post-treatment."
         ),

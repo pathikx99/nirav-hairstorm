@@ -1,5 +1,4 @@
 import { ToneFamily, ToneIntensity, UniversalLevel } from "../types/uhcr";
-import { HAIR_SHADE_REFERENCES } from "./hairShadeReferences";
 
 export interface HairColorimetryResult {
   level: UniversalLevel;
@@ -322,6 +321,14 @@ const COMPOUND_PREVIEW_SWATCHES: Readonly<Record<string, readonly [string, strin
   "7-RED-GOLD": ["#ab6743", "#703c22", "#da9673"],
 };
 
+export interface BlendShadeSpec {
+  level: UniversalLevel;
+  primaryTone: ToneFamily;
+  secondaryTone?: ToneFamily | null;
+  intensity?: ToneIntensity;
+  weight: number;
+}
+
 export interface HairShadeSpec {
   level: UniversalLevel;
   primaryTone: ToneFamily;
@@ -329,9 +336,22 @@ export interface HairShadeSpec {
   intensity?: ToneIntensity;
   customColor?: string;
   isBleached?: boolean;
+  blendShades?: BlendShadeSpec[];
 }
 
 export function getHairPreviewShade(spec: HairShadeSpec) {
+  if (spec.blendShades && spec.blendShades.length >= 2) {
+    return mixHairShades(spec.blendShades);
+  }
+  if (spec.blendShades && spec.blendShades.length === 1) {
+    const only = spec.blendShades[0];
+    return getHairPreviewShade({
+      level: only.level,
+      primaryTone: only.primaryTone,
+      secondaryTone: only.secondaryTone,
+      intensity: only.intensity ?? spec.intensity,
+    });
+  }
   if (spec.customColor) {
     return {
       base: spec.customColor,
@@ -350,11 +370,6 @@ export function getHairPreviewShade(spec: HairShadeSpec) {
 }
 
 function getToneLevel(level: UniversalLevel, tone: ToneFamily) {
-  const reference = HAIR_SHADE_REFERENCES[`${level}-${tone}`];
-  if (reference) {
-    const [base, shadow, highlight] = reference;
-    return { base, shadow, highlight };
-  }
   const curve = TONE_CURVES[tone] || TONE_CURVES.NATURAL;
   return curve.levels[level] || curve.levels[7];
 }
@@ -366,7 +381,7 @@ export function computeHairColorimetry(
   intensity: ToneIntensity = "STANDARD"
 ): HairColorimetryResult {
   const compoundKey = secondaryTone ? `${level}-${primaryTone}-${secondaryTone}` : "";
-  const reference = HAIR_SHADE_REFERENCES[compoundKey] ?? COMPOUND_PREVIEW_SWATCHES[compoundKey];
+  const reference = COMPOUND_PREVIEW_SWATCHES[compoundKey];
   const primaryLevel = getToneLevel(level, primaryTone);
   let [base, shadow, highlight] = reference ?? [primaryLevel.base, primaryLevel.shadow, primaryLevel.highlight];
 
@@ -714,23 +729,75 @@ function linearToSrgbByte(lin: number): number {
   return Math.round(s * 255);
 }
 
-function blendHex(hex1: string, hex2: string, weight1: number): string {
-  // Optical Kubelka-Munk K/S subtractive pigment mixing in linear reflectance space
-  const [r1, g1, b1] = hexToRgb(hex1).map(srgbByteToLinear);
-  const [r2, g2, b2] = hexToRgb(hex2).map(srgbByteToLinear);
-  const w2 = 1 - weight1;
+export function blendPigmentHexes(entries: Array<{ hex: string; weight: number }>): string {
+  if (entries.length === 0) return "#967652";
+  if (entries.length === 1) return entries[0].hex;
 
-  const mixChannel = (c1: number, c2: number): number => {
-    const ref1 = Math.max(0.002, Math.min(0.999, c1));
-    const ref2 = Math.max(0.002, Math.min(0.999, c2));
-    const ks1 = Math.pow(1 - ref1, 2) / (2 * ref1);
-    const ks2 = Math.pow(1 - ref2, 2) / (2 * ref2);
-    const ksMix = ks1 * weight1 + ks2 * w2;
+  const rawWeights = entries.map((e) => Math.max(0, e.weight));
+  const totalWeight = rawWeights.reduce((acc, w) => acc + w, 0);
+  const normWeights =
+    totalWeight > 0
+      ? rawWeights.map((w) => w / totalWeight)
+      : entries.map(() => 1 / entries.length);
+
+  const linearEntries = entries.map((e) => hexToRgb(e.hex).map(srgbByteToLinear));
+
+  const mixChannel = (channelIdx: 0 | 1 | 2): number => {
+    let ksMix = 0;
+    for (let i = 0; i < linearEntries.length; i++) {
+      const ref = Math.max(0.002, Math.min(0.999, linearEntries[i][channelIdx]));
+      const ks = Math.pow(1 - ref, 2) / (2 * ref);
+      ksMix += ks * normWeights[i];
+    }
     const rMix = 1 + ksMix - Math.sqrt(ksMix * ksMix + 2 * ksMix);
     return linearToSrgbByte(rMix);
   };
 
-  return rgbToHex(mixChannel(r1, r2), mixChannel(g1, g2), mixChannel(b1, b2));
+  return rgbToHex(mixChannel(0), mixChannel(1), mixChannel(2));
+}
+
+export function mixHairShades(shades: BlendShadeSpec[]): {
+  base: string;
+  shadow: string;
+  highlight: string;
+  referenceColour?: boolean;
+} {
+  if (shades.length === 0) {
+    return getHairPreviewShade({ level: 7, primaryTone: "NATURAL" });
+  }
+  if (shades.length === 1) {
+    const only = shades[0];
+    return getHairPreviewShade({
+      level: only.level,
+      primaryTone: only.primaryTone,
+      secondaryTone: only.secondaryTone,
+      intensity: only.intensity,
+    });
+  }
+
+  const resolved = shades.map((s) => ({
+    weight: s.weight,
+    shade: getHairPreviewShade({
+      level: s.level,
+      primaryTone: s.primaryTone,
+      secondaryTone: s.secondaryTone,
+      intensity: s.intensity,
+    }),
+  }));
+
+  return {
+    base: blendPigmentHexes(resolved.map((r) => ({ hex: r.shade.base, weight: r.weight }))),
+    shadow: blendPigmentHexes(resolved.map((r) => ({ hex: r.shade.shadow, weight: r.weight }))),
+    highlight: blendPigmentHexes(resolved.map((r) => ({ hex: r.shade.highlight, weight: r.weight }))),
+    referenceColour: false,
+  };
+}
+
+function blendHex(hex1: string, hex2: string, weight1: number): string {
+  return blendPigmentHexes([
+    { hex: hex1, weight: weight1 },
+    { hex: hex2, weight: 1 - weight1 },
+  ]);
 }
 
 function adjustLightness(hex: string, factor: number): string {

@@ -14,7 +14,7 @@ if settings.USE_JSON_CATALOGUE:
     print(f'✅ JSON-only in-memory catalogue active: {len(store.manufacturers)} brands, {len(store.shades)} shades. Zero DB setup needed.')
 else:
     from backend.app.database.session import async_session_factory
-    from backend.app.models.manufacturers import ManufacturerShade
+    from backend.app.models.manufacturers import Manufacturer, ManufacturerShade
     from backend.app.database.seed import seed_all
     from sqlalchemy import select, func, text
 
@@ -28,11 +28,12 @@ else:
                 except Exception:
                     await asyncio.sleep(1)
         async with async_session_factory() as s:
-            count = await s.scalar(select(func.count(ManufacturerShade.id)))
-            if count == 0:
+            mfg_count = await s.scalar(select(func.count(Manufacturer.id)))
+            shade_count = await s.scalar(select(func.count(ManufacturerShade.id)))
+            if (mfg_count or 0) < 8 or (shade_count or 0) == 0:
                 await seed_all()
             else:
-                print(f'✅ Database already populated ({count} shades).')
+                print(f'✅ Database already populated ({mfg_count} brands, {shade_count} shades).')
 
     asyncio.run(wait_and_seed())
 "
