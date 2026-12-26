@@ -42,35 +42,6 @@ export default function StartingHairPage() {
     colourist_confirmed: true,
   });
 
-  const [midLengths, setMidLengths] = useState<HairRegionInput>({
-    region: "MID_LENGTHS",
-    observed_level: 1,
-    observed_undertone: "NATURAL",
-    existing_artificial_colour: false,
-    is_bleached: false,
-    grey_percentage: 0,
-    porosity: "NORMAL",
-    condition: "HEALTHY",
-    is_on_scalp: false,
-    colourist_confirmed: true,
-  });
-
-  const [ends, setEnds] = useState<HairRegionInput>({
-    region: "ENDS",
-    observed_level: 1,
-    observed_undertone: "NATURAL",
-    existing_artificial_colour: false,
-    is_bleached: false,
-    grey_percentage: 0,
-    porosity: "NORMAL",
-    condition: "HEALTHY",
-    is_on_scalp: false,
-    colourist_confirmed: true,
-  });
-
-  const [editingZone, setEditingZone] = useState<HairRegionInput["region"]>("ROOTS");
-  const [zonesCustomized, setZonesCustomized] = useState(false);
-
   const [history, setHistory] = useState<ClientHistoryInput>({
     has_allergy_history: false,
     allergy_details: null,
@@ -92,13 +63,7 @@ export default function StartingHairPage() {
         const saved = readAssessment(localStorage.getItem("nh_hair_assessment"));
         if (!saved) return;
         setHair(saved.roots);
-        setMidLengths(saved.mid_lengths);
-        setEnds(saved.ends);
         setHistory(saved.history);
-        const fields = ["observed_level", "observed_undertone", "grey_percentage", "porosity",
-          "condition", "existing_artificial_colour", "is_bleached"] as const;
-        setZonesCustomized([saved.mid_lengths, saved.ends].some(zone =>
-          fields.some(field => zone[field] !== saved.roots[field])));
       } catch {
         // ignore
       }
@@ -125,17 +90,11 @@ export default function StartingHairPage() {
     hasScalpBlock;
 
   const executeProceed = () => {
-    const resolvedMid: HairRegionInput = zonesCustomized
-      ? { ...midLengths, region: "MID_LENGTHS", is_on_scalp: false }
-      : { ...hair, region: "MID_LENGTHS", is_on_scalp: false };
-    const resolvedEnds: HairRegionInput = zonesCustomized
-      ? { ...ends, region: "ENDS", is_on_scalp: false }
-      : { ...hair, region: "ENDS", is_on_scalp: false };
     const assessment: HairAssessmentInput = {
       market: "IN",
       roots: { ...hair, region: "ROOTS", is_on_scalp: true },
-      mid_lengths: resolvedMid,
-      ends: resolvedEnds,
+      mid_lengths: { ...hair, region: "MID_LENGTHS", is_on_scalp: false },
+      ends: { ...hair, region: "ENDS", is_on_scalp: false },
       history,
       colourist_confirmation_status: true,
     };
@@ -156,20 +115,8 @@ export default function StartingHairPage() {
     executeProceed();
   };
 
-  const handleApplyPhotoPredictions = (
-    rootsPred: Partial<HairRegionInput>,
-    midPred?: Partial<HairRegionInput>,
-    endsPred?: Partial<HairRegionInput>,
-  ) => {
-    setHair((prev) => ({ ...prev, ...rootsPred, region: "ROOTS", is_on_scalp: true }));
-    if (midPred) {
-      setMidLengths((prev) => ({ ...prev, ...midPred, region: "MID_LENGTHS", is_on_scalp: false }));
-    }
-    if (endsPred) {
-      setEnds((prev) => ({ ...prev, ...endsPred, region: "ENDS", is_on_scalp: false }));
-    }
-    setEditingZone("ROOTS");
-    setZonesCustomized(Boolean(midPred || endsPred));
+  const handleApplyPhotoPredictions = (pred: Partial<HairRegionInput>) => {
+    setHair((prev) => ({ ...prev, ...pred, region: "ROOTS", is_on_scalp: true }));
   };
 
   const handleClearSession = () => {
@@ -186,11 +133,7 @@ export default function StartingHairPage() {
       is_on_scalp: true,
       colourist_confirmed: true,
     };
-    setEditingZone("ROOTS");
     setHair(baseHair);
-    setMidLengths({ ...baseHair, region: "MID_LENGTHS", is_on_scalp: false });
-    setEnds({ ...baseHair, region: "ENDS", is_on_scalp: false });
-    setZonesCustomized(false);
     setHistory({
       has_allergy_history: false,
       allergy_details: null,
@@ -204,17 +147,8 @@ export default function StartingHairPage() {
     });
   };
 
-  const currentRegion = editingZone === "ROOTS" ? hair : editingZone === "MID_LENGTHS" ? midLengths : ends;
-  const setCurrentRegion = editingZone === "ROOTS" ? setHair : editingZone === "MID_LENGTHS" ? setMidLengths : setEnds;
-
-  function selectZone(zone: HairRegionInput["region"]) {
-    if (!zonesCustomized && zone !== "ROOTS") {
-      setMidLengths({ ...hair, region: "MID_LENGTHS", is_on_scalp: false });
-      setEnds({ ...hair, region: "ENDS", is_on_scalp: false });
-      setZonesCustomized(true);
-    }
-    setEditingZone(zone);
-  }
+  const currentRegion = hair;
+  const setCurrentRegion = setHair;
 
   const handleHairLevelChange = (level: UniversalLevel) => {
     setCurrentRegion({
@@ -252,22 +186,6 @@ export default function StartingHairPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {zonesCustomized && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingZone("ROOTS");
-                setZonesCustomized(false);
-                setMidLengths({ ...hair, region: "MID_LENGTHS", is_on_scalp: false });
-                setEnds({ ...hair, region: "ENDS", is_on_scalp: false });
-              }}
-              title={`Multi-Zone active: Roots L${hair.observed_level}, Mids L${midLengths.observed_level}, Ends L${ends.observed_level}`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[11px] font-bold text-amber-300 hover:bg-amber-500/20 transition-all"
-            >
-              <span>R:{hair.observed_level} • M:{midLengths.observed_level} • E:{ends.observed_level}</span>
-              <span className="text-neutral-400">↺ Sync</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={handleClearSession}
@@ -301,22 +219,6 @@ export default function StartingHairPage() {
         )}
 
 
-
-        <section aria-label="Hair regions" className="space-y-2">
-          <div className="flex flex-wrap gap-2">
-            {([["ROOTS", zonesCustomized ? "Roots" : "All hair"], ["MID_LENGTHS", "Mid-lengths"], ["ENDS", "Ends"]] as const).map(([zone, label]) => (
-              <button key={zone} type="button" aria-pressed={editingZone === zone}
-                onClick={() => selectZone(zone)}
-                className="rounded-xl bg-neutral-800 px-4 py-2 text-sm font-bold aria-pressed:bg-amber-400 aria-pressed:text-black">
-                {label}
-              </button>
-            ))}
-          </div>
-          <p className="text-xs text-neutral-400">
-            {zonesCustomized ? "Edit each region separately. Sync copies the roots to all regions." :
-              "Choose mid-lengths or ends to record a different colour or condition."}
-          </p>
-        </section>
 
         <StrandColourView
           shade={{
@@ -440,177 +342,6 @@ export default function StartingHairPage() {
                 setCurrentRegion({ ...currentRegion, grey_percentage: pct })
               }
             />
-
-            {/* Artificial Dye Check */}
-            <div className="rounded-2xl border border-neutral-800 bg-neutral-950/70 p-4 flex items-center justify-between gap-4">
-              <div>
-                <span className="text-sm font-bold text-white block">
-                  Has this hair been coloured before?
-                </span>
-                <span className="text-xs text-neutral-400 block mt-0.5">
-                  Is there existing artificial hair colour on the hair?
-                </span>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCurrentRegion({
-                      ...currentRegion,
-                      existing_artificial_colour: true,
-                    });
-                  }}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all ${
-                    currentRegion.existing_artificial_colour
-                      ? "bg-amber-500 text-neutral-950 shadow-md ring-2 ring-amber-400"
-                      : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
-                  }`}
-                >
-                  YES (Coloured)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCurrentRegion({
-                      ...currentRegion,
-                      existing_artificial_colour: false,
-                    });
-                  }}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all ${
-                    !currentRegion.existing_artificial_colour
-                      ? "bg-neutral-700 text-white shadow-md ring-1 ring-neutral-400"
-                      : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
-                  }`}
-                >
-                  NO (Virgin Hair)
-                </button>
-              </div>
-            </div>
-
-            {/* Chlorine / Green Cast Check */}
-            <div className="rounded-2xl border border-neutral-800 bg-neutral-950/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <span className="text-sm font-bold text-white block">
-                  Visible Chlorine / Green Cast?
-                </span>
-                <span className="text-xs text-neutral-400 block mt-0.5">
-                  Pool chlorine or copper buildup causing greenish tint on {editingZone === "ROOTS" ? "roots" : editingZone === "MID_LENGTHS" ? "mid-lengths" : "ends"}?
-                </span>
-              </div>
-              <div className="flex gap-2 shrink-0">
-                <button
-                  type="button"
-                  aria-pressed={currentRegion.observed_undertone === "GREEN"}
-                  onClick={() =>
-                    setCurrentRegion({
-                      ...currentRegion,
-                      observed_undertone: "GREEN",
-                    })
-                  }
-                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                    currentRegion.observed_undertone === "GREEN"
-                      ? "bg-emerald-500 text-neutral-950 shadow-md ring-2 ring-emerald-300"
-                      : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
-                  }`}
-                >
-                  🏊 YES (Green Cast)
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={currentRegion.observed_undertone !== "GREEN"}
-                  onClick={() =>
-                    setCurrentRegion({
-                      ...currentRegion,
-                      observed_undertone:
-                        currentRegion.observed_undertone === "GREEN"
-                          ? getUndertoneColor(currentRegion.observed_level).toneFamily
-                          : currentRegion.observed_undertone,
-                    })
-                  }
-                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                    currentRegion.observed_undertone !== "GREEN"
-                      ? "bg-neutral-700 text-white shadow-md ring-1 ring-neutral-400"
-                      : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
-                  }`}
-                >
-                  ✓ NO
-                </button>
-              </div>
-            </div>
-
-            {/* Porosity & Fiber Condition (Per Zone) */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <fieldset className="rounded-2xl border border-neutral-800 bg-neutral-950/70 p-4 space-y-2.5">
-                <legend className="text-xs font-bold text-white flex items-center gap-2">
-                  <span>🧽 Cuticle Porosity (Intake Speed)</span>
-                </legend>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(
-                    [
-                      { value: "LOW", label: "Low", desc: "Glass / Resistant" },
-                      { value: "NORMAL", label: "Normal", desc: "Balanced" },
-                      { value: "HIGH", label: "High", desc: "Porous / Bleached" },
-                      { value: "EXTREME", label: "Extreme", desc: "Rapid grab risk" },
-                    ] as const
-                  ).map((opt) => {
-                    const selected = currentRegion.porosity === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => setCurrentRegion({ ...currentRegion, porosity: opt.value })}
-                        className={`rounded-xl px-2.5 py-2 text-left border transition-all cursor-pointer ${
-                          selected
-                            ? "border-amber-400 bg-amber-500/20 text-amber-200 ring-1 ring-amber-400"
-                            : "border-neutral-800 bg-neutral-900 text-neutral-300 hover:bg-neutral-800"
-                        }`}
-                      >
-                        <span className="block text-xs font-black">{opt.label}</span>
-                        <span className="block text-[10px] text-neutral-400">{opt.desc}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
-
-              <fieldset className="rounded-2xl border border-neutral-800 bg-neutral-950/70 p-4 space-y-2.5">
-                <legend className="text-xs font-bold text-white flex items-center gap-2">
-                  <span>🧬 Fiber Condition &amp; Elasticity</span>
-                </legend>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(
-                    [
-                      { value: "VIRGIN", label: "Virgin", desc: "Untreated" },
-                      { value: "HEALTHY", label: "Healthy", desc: "Normal bounce" },
-                      { value: "MODERATELY_DAMAGED", label: "Moderate", desc: "Dry / Heat stressed" },
-                      { value: "SEVERELY_DAMAGED", label: "Severe", desc: "Blocks bleach lift" },
-                    ] as const
-                  ).map((opt) => {
-                    const selected = currentRegion.condition === opt.value;
-                    const isDanger = opt.value === "SEVERELY_DAMAGED";
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => setCurrentRegion({ ...currentRegion, condition: opt.value })}
-                        className={`rounded-xl px-2.5 py-2 text-left border transition-all cursor-pointer ${
-                          selected
-                            ? isDanger
-                              ? "border-rose-400 bg-rose-500/25 text-rose-200 ring-1 ring-rose-400"
-                              : "border-emerald-400 bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400"
-                            : "border-neutral-800 bg-neutral-900 text-neutral-300 hover:bg-neutral-800"
-                        }`}
-                      >
-                        <span className="block text-xs font-black">{opt.label}</span>
-                        <span className="block text-[10px] text-neutral-400">{opt.desc}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
-            </div>
           </div>
         </div>
 
@@ -628,7 +359,7 @@ export default function StartingHairPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm sm:text-base font-black text-white">
-                    Safety Check (Allergies, Henna &amp; Relaxer)
+                    Safety &amp; Hair Condition Checkpoints
                   </h3>
                   {history.has_metallic_salts_or_henna && (
                     <span className="text-[10px] font-black bg-rose-500 text-white px-2 py-0.5 rounded-full">
@@ -640,8 +371,21 @@ export default function StartingHairPage() {
                       🛑 Allergy Active
                     </span>
                   )}
+                  {currentRegion.observed_undertone === "GREEN" && (
+                    <span className="text-[10px] font-black bg-emerald-500 text-neutral-950 px-2 py-0.5 rounded-full">
+                      🏊 Green Cast
+                    </span>
+                  )}
+                  {currentRegion.condition === "SEVERELY_DAMAGED" && (
+                    <span className="text-[10px] font-black bg-rose-500 text-white px-2 py-0.5 rounded-full">
+                      ⚠️ Severe Damage
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-neutral-400 mt-0.5">
+                  {currentRegion.existing_artificial_colour ? "Coloured Before" : "Virgin Hair"} •
+                  Porosity: {currentRegion.porosity} •
+                  Condition: {currentRegion.condition.replace(/_/g, " ")} •
                   Henna: {history.has_metallic_salts_or_henna ? "⚠️ Yes" : "✓ None"} •
                   Allergy: {history.has_allergy_history ? "🛑 Yes" : "✓ None"} •
                   Scalp: {normalizedScalp === "normal" ? "✓ Healthy" : `⚠️ ${history.scalp_condition}`} •
@@ -662,22 +406,195 @@ export default function StartingHairPage() {
           </button>
 
           {safetyExpanded && (
-            <div className="p-4 sm:p-6 border-t border-neutral-800 bg-neutral-950/60">
+            <div className="p-4 sm:p-6 border-t border-neutral-800 bg-neutral-950/60 space-y-6">
+              {/* Hair History, Chlorine, Porosity & Condition (moved into Review Checkpoints) */}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between border-b border-neutral-800 pb-2.5">
+                  <div>
+                    <h4 className="text-sm sm:text-base font-black text-white">
+                      Hair History &amp; Condition
+                    </h4>
+                    <p className="text-xs text-neutral-400 mt-0.5">
+                      Review dye history, chlorine cast, porosity, and elasticity before proceeding.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Artificial Dye Check */}
+                <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <span className="text-sm font-bold text-white block">
+                      Has this hair been coloured before?
+                    </span>
+                    <span className="text-xs text-neutral-400 block mt-0.5">
+                      Is there existing artificial hair colour on the hair?
+                    </span>
+                  </div>
+                  <div className="flex gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentRegion({
+                          ...currentRegion,
+                          existing_artificial_colour: true,
+                        });
+                      }}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                        currentRegion.existing_artificial_colour
+                          ? "bg-amber-500 text-neutral-950 shadow-md ring-2 ring-amber-400"
+                          : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                      }`}
+                    >
+                      YES (Coloured)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentRegion({
+                          ...currentRegion,
+                          existing_artificial_colour: false,
+                        });
+                      }}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                        !currentRegion.existing_artificial_colour
+                          ? "bg-neutral-700 text-white shadow-md ring-1 ring-neutral-400"
+                          : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                      }`}
+                    >
+                      NO (Virgin Hair)
+                    </button>
+                  </div>
+                </div>
+
+                {/* Chlorine / Green Cast Check */}
+                <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="text-sm font-bold text-white block">
+                      Visible Chlorine / Green Cast?
+                    </span>
+                    <span className="text-xs text-neutral-400 block mt-0.5">
+                      Pool chlorine or copper buildup causing greenish tint on the hair?
+                    </span>
+                  </div>
+                  <div className="flex gap-2 shrink-0">
+                    <button
+                      type="button"
+                      aria-pressed={currentRegion.observed_undertone === "GREEN"}
+                      onClick={() =>
+                        setCurrentRegion({
+                          ...currentRegion,
+                          observed_undertone: "GREEN",
+                        })
+                      }
+                      className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                        currentRegion.observed_undertone === "GREEN"
+                          ? "bg-emerald-500 text-neutral-950 shadow-md ring-2 ring-emerald-300"
+                          : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                      }`}
+                    >
+                      🏊 YES (Green Cast)
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={currentRegion.observed_undertone !== "GREEN"}
+                      onClick={() =>
+                        setCurrentRegion({
+                          ...currentRegion,
+                          observed_undertone:
+                            currentRegion.observed_undertone === "GREEN"
+                              ? getUndertoneColor(currentRegion.observed_level).toneFamily
+                              : currentRegion.observed_undertone,
+                        })
+                      }
+                      className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                        currentRegion.observed_undertone !== "GREEN"
+                          ? "bg-neutral-700 text-white shadow-md ring-1 ring-neutral-400"
+                          : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                      }`}
+                    >
+                      ✓ NO
+                    </button>
+                  </div>
+                </div>
+
+                {/* Porosity & Fiber Condition (Per Zone) */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <fieldset className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 space-y-2.5">
+                    <legend className="text-xs font-bold text-white flex items-center gap-2">
+                      <span>🧽 Cuticle Porosity (Intake Speed)</span>
+                    </legend>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {(
+                        [
+                          { value: "LOW", label: "Low", desc: "Glass / Resistant" },
+                          { value: "NORMAL", label: "Normal", desc: "Balanced" },
+                          { value: "HIGH", label: "High", desc: "Porous / Bleached" },
+                          { value: "EXTREME", label: "Extreme", desc: "Rapid grab risk" },
+                        ] as const
+                      ).map((opt) => {
+                        const selected = currentRegion.porosity === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setCurrentRegion({ ...currentRegion, porosity: opt.value })}
+                            className={`rounded-xl px-2.5 py-2 text-left border transition-all cursor-pointer ${
+                              selected
+                                ? "border-amber-400 bg-amber-500/20 text-amber-200 ring-1 ring-amber-400"
+                                : "border-neutral-800 bg-neutral-950 text-neutral-300 hover:bg-neutral-800"
+                            }`}
+                          >
+                            <span className="block text-xs font-black">{opt.label}</span>
+                            <span className="block text-[10px] text-neutral-400">{opt.desc}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+
+                  <fieldset className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4 space-y-2.5">
+                    <legend className="text-xs font-bold text-white flex items-center gap-2">
+                      <span>🧬 Fiber Condition &amp; Elasticity</span>
+                    </legend>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {(
+                        [
+                          { value: "VIRGIN", label: "Virgin", desc: "Untreated" },
+                          { value: "HEALTHY", label: "Healthy", desc: "Normal bounce" },
+                          { value: "MODERATELY_DAMAGED", label: "Moderate", desc: "Dry / Heat stressed" },
+                          { value: "SEVERELY_DAMAGED", label: "Severe", desc: "Blocks bleach lift" },
+                        ] as const
+                      ).map((opt) => {
+                        const selected = currentRegion.condition === opt.value;
+                        const isDanger = opt.value === "SEVERELY_DAMAGED";
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setCurrentRegion({ ...currentRegion, condition: opt.value })}
+                            className={`rounded-xl px-2.5 py-2 text-left border transition-all cursor-pointer ${
+                              selected
+                                ? isDanger
+                                  ? "border-rose-400 bg-rose-500/25 text-rose-200 ring-1 ring-rose-400"
+                                  : "border-emerald-400 bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400"
+                                : "border-neutral-800 bg-neutral-950 text-neutral-300 hover:bg-neutral-800"
+                            }`}
+                          >
+                            <span className="block text-xs font-black">{opt.label}</span>
+                            <span className="block text-[10px] text-neutral-400">{opt.desc}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                </div>
+              </div>
+
               <VisualSafetyChecklist history={history} onChange={setHistory} />
             </div>
           )}
-        </div>
-
-        {/* Primary Action Button to Proceed (Inline) */}
-        <div className="pt-2 border-t border-neutral-800 flex justify-end">
-          <button
-            type="button"
-            onClick={handleSaveAndProceed}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-3 rounded-2xl bg-amber-500 hover:bg-amber-400 px-8 py-3.5 text-sm font-black text-neutral-950 shadow-xl shadow-amber-500/25 transition-all hover:scale-[1.02] active:scale-95"
-          >
-            <span>NEXT: CHOOSE TARGET LOOK</span>
-            <span className="text-lg">➔</span>
-          </button>
         </div>
 
         {/* Sticky Bottom Action Dock: Always visible on screen, zero scrolling required! */}

@@ -32,15 +32,11 @@ export function ColourAchievementSteps({
       <section className={`rounded-3xl border border-neutral-800 bg-neutral-900 p-5 space-y-4 ${className}`}>
         <h3 className="text-xl font-bold">Review your colour selection</h3>
         {assessment && (
-          <ul className="grid gap-2 sm:grid-cols-3">
-            {[assessment.roots, assessment.mid_lengths, assessment.ends].map(zone => (
-              <li key={zone.region} className="rounded-xl bg-neutral-950 p-3 text-sm">
-                <strong>{zone.region.replace("_", " ")}</strong>
-                <p>Level {zone.observed_level} · {zone.grey_percentage}% grey</p>
-                <p className="text-neutral-400">{zone.condition.replaceAll("_", " ")}</p>
-              </li>
-            ))}
-          </ul>
+          <div className="rounded-xl bg-neutral-950 p-3 text-sm">
+            <strong>Starting Hair</strong>
+            <p>Level {assessment.roots.observed_level} · {assessment.roots.grey_percentage}% grey</p>
+            <p className="text-neutral-400">{assessment.roots.condition.replaceAll("_", " ")}</p>
+          </div>
         )}
         <p>Target level {targetColour.universal_level} · {targetColour.primary_tone}</p>
         <p className="text-sm text-neutral-300">

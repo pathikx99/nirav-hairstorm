@@ -253,3 +253,73 @@ test('multi-level wheel blending supports same tone at different levels and inde
   assert.equal(summary.level, 5); // weighted round(5*0.34 + 8*0.33 + 3*0.33) = round(5.33) = 5
   assert.match(summary.notes, /L5 COPPER.*L8 COPPER.*L3 GOLD/);
 });
+
+test('replaceWheelBlendSlot updates any slot safely and areWheelBlendsEqual detects draft changes', () => {
+  const {
+    makeBlendSelectionId,
+    replaceWheelBlendSlot,
+    areWheelBlendsEqual,
+    setWheelBlendSlotPercentage,
+  } = wheelBlend;
+
+  const initial = [
+    {
+      id: makeBlendSelectionId('sector-copper', 7),
+      sectorId: 'sector-copper',
+      level: 7,
+      tone: 'COPPER',
+      secondaryTone: null,
+      percentage: 50,
+    },
+    {
+      id: makeBlendSelectionId('sector-gold', 8),
+      sectorId: 'sector-gold',
+      level: 8,
+      tone: 'GOLD',
+      secondaryTone: null,
+      percentage: 30,
+    },
+    {
+      id: makeBlendSelectionId('sector-violet', 9),
+      sectorId: 'sector-violet',
+      level: 9,
+      tone: 'VIOLET',
+      secondaryTone: null,
+      percentage: 20,
+    },
+  ];
+
+  // Replace slot #1 (middle slot) preserving its 30% share and keeping total 100%
+  const replacedMiddle = replaceWheelBlendSlot(initial, 1, {
+    id: makeBlendSelectionId('sector-blue', 6),
+    sectorId: 'sector-blue',
+    level: 6,
+    tone: 'BLUE',
+    secondaryTone: null,
+  });
+  assert.equal(replacedMiddle.length, 3);
+  assert.equal(replacedMiddle[1].tone, 'BLUE');
+  assert.equal(replacedMiddle[1].level, 6);
+  assert.equal(replacedMiddle[1].percentage, 30);
+  assert.equal(replacedMiddle[0].tone, 'COPPER');
+  assert.equal(replacedMiddle[2].tone, 'VIOLET');
+  assert.equal(replacedMiddle.reduce((s, item) => s + item.percentage, 0), 100);
+  assert.equal(areWheelBlendsEqual(initial, replacedMiddle), false);
+
+  // Replacing slot #2 with an existing sector+level produces a collision-safe id
+  const collisionSafe = replaceWheelBlendSlot(initial, 2, {
+    id: makeBlendSelectionId('sector-copper', 7),
+    sectorId: 'sector-copper',
+    level: 7,
+    tone: 'COPPER',
+    secondaryTone: null,
+  });
+  assert.notEqual(collisionSafe[0].id, collisionSafe[2].id);
+  assert.equal(new Set(collisionSafe.map((i) => i.id)).size, 3);
+
+  // Percentage change marks blend as unequal; matching clone is equal
+  const cloned = initial.map((item) => ({ ...item }));
+  assert.equal(areWheelBlendsEqual(initial, cloned), true);
+  const adjustedPct = setWheelBlendSlotPercentage(initial, 0, 60);
+  assert.equal(areWheelBlendsEqual(initial, adjustedPct), false);
+});

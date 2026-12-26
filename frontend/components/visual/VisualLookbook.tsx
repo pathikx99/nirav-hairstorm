@@ -17,6 +17,7 @@ import { useApp } from "../../context/AppContext";
 interface VisualLookbookProps {
   selectedLevel: UniversalLevel;
   selectedPrimaryTone: ToneFamily;
+  selectedSecondaryTone?: ToneFamily | null;
   onSelectLook: (level: UniversalLevel, primary: ToneFamily, secondary: ToneFamily | null) => void;
   startingLevel: number;
 }
@@ -24,6 +25,7 @@ interface VisualLookbookProps {
 export function VisualLookbook({
   selectedLevel,
   selectedPrimaryTone,
+  selectedSecondaryTone,
   onSelectLook,
   startingLevel,
 }: VisualLookbookProps) {
@@ -89,7 +91,7 @@ export function VisualLookbook({
             }`}
           >
             <span>📚</span>
-            <span>Full Catalog (36+)</span>
+            <span>Full Catalog ({EXPANDED_LOOKBOOK_ITEMS.length})</span>
           </button>
         </div>
       </div>
@@ -141,10 +143,12 @@ export function VisualLookbook({
       </div>
 
       {/* Grid of Lookbook Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {filteredItems.map((item) => {
           const isSelected =
-            selectedLevel === item.level && selectedPrimaryTone === item.primaryTone;
+            selectedLevel === item.level &&
+            selectedPrimaryTone === item.primaryTone &&
+            (selectedSecondaryTone === undefined || (selectedSecondaryTone ?? null) === (item.secondaryTone ?? null));
           const levelDelta = item.level - startingLevel;
 
           const getTechniqueBadge = (tech?: string) => {

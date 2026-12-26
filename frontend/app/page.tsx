@@ -86,8 +86,8 @@ export default function HomePage() {
     },
     {
       num: "08",
-      title: "Independent Region Assessment",
-      desc: "Roots, mid-lengths, and ends are independently assessable and formulate distinct regional chemical requirements.",
+      title: "Unified Hair Assessment",
+      desc: "Assesses starting level, grey percentage, undertone, porosity, and condition in one streamlined step.",
     },
   ];
 
@@ -316,10 +316,10 @@ export default function HomePage() {
                 1️⃣
               </span>
               <h3 className="text-base font-black text-white">
-                1. Select Hair Zones
+                1. Check Client&apos;s Hair
               </h3>
               <p className="text-xs text-neutral-400 leading-relaxed">
-                Choose the hair zones: roots, mid-lengths, and ends. Flag any henna or previous color.
+                Pick the client&apos;s current hair level, grey %, and check any safety items like henna or previous colour.
               </p>
             </div>
 
@@ -331,7 +331,7 @@ export default function HomePage() {
                 2. Tap Your Favorite Look
               </h3>
               <p className="text-xs text-neutral-400 leading-relaxed">
-                Select the client target look from 40+ salon catalog shades or the color wheel.
+                Select the client target look from 160+ salon catalog shades or the 24-tone colour wheel.
               </p>
             </div>
 

@@ -409,44 +409,20 @@ export function VisualCameraScanModal({
               </p>
             )}
 
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-2">
-                <span className="block text-[9px] text-neutral-400 uppercase font-black">Zone 1 Roots</span>
-                <span className="text-sm font-black text-amber-400">Level {analysisResult.roots.level}</span>
-                <span className="block text-[10px] text-neutral-300 font-bold">{analysisResult.roots.tone}</span>
-                {analysisResult.roots.cielab && (
-                  <span className="block text-[9px] text-neutral-500 font-mono">
-                    L*{analysisResult.roots.cielab[0]} a*{analysisResult.roots.cielab[1]} b*{analysisResult.roots.cielab[2]}
-                  </span>
-                )}
-                {analysisResult.roots.greyPercentage !== undefined && analysisResult.roots.greyPercentage > 0 && (
-                  <span className="block text-[9px] text-slate-300 font-mono">
-                    {analysisResult.roots.greyPercentage}% Grey
-                  </span>
-                )}
-              </div>
-
-              <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-2">
-                <span className="block text-[9px] text-neutral-400 uppercase font-black">Zone 2 Mid</span>
-                <span className="text-sm font-black text-amber-400">Level {analysisResult.midLengths.level}</span>
-                <span className="block text-[10px] text-neutral-300 font-bold">{analysisResult.midLengths.tone}</span>
-                {analysisResult.midLengths.cielab && (
-                  <span className="block text-[9px] text-neutral-500 font-mono">
-                    L*{analysisResult.midLengths.cielab[0]} a*{analysisResult.midLengths.cielab[1]} b*{analysisResult.midLengths.cielab[2]}
-                  </span>
-                )}
-              </div>
-
-              <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-2">
-                <span className="block text-[9px] text-neutral-400 uppercase font-black">Zone 3 Ends</span>
-                <span className="text-sm font-black text-amber-400">Level {analysisResult.ends.level}</span>
-                <span className="block text-[10px] text-neutral-300 font-bold">{analysisResult.ends.tone}</span>
-                {analysisResult.ends.cielab && (
-                  <span className="block text-[9px] text-neutral-500 font-mono">
-                    L*{analysisResult.ends.cielab[0]} a*{analysisResult.ends.cielab[1]} b*{analysisResult.ends.cielab[2]}
-                  </span>
-                )}
-              </div>
+            <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-3 text-center space-y-1">
+              <span className="block text-[10px] text-neutral-400 uppercase font-black">Detected Hair Colour</span>
+              <span className="text-lg font-black text-amber-400">Level {analysisResult.roots.level}</span>
+              <span className="block text-xs text-neutral-200 font-bold">{analysisResult.roots.tone}</span>
+              {analysisResult.roots.cielab && (
+                <span className="block text-[10px] text-neutral-500 font-mono">
+                  L*{analysisResult.roots.cielab[0]} a*{analysisResult.roots.cielab[1]} b*{analysisResult.roots.cielab[2]}
+                </span>
+              )}
+              {analysisResult.roots.greyPercentage !== undefined && analysisResult.roots.greyPercentage > 0 && (
+                <span className="block text-[10px] text-slate-300 font-mono">
+                  {analysisResult.roots.greyPercentage}% Grey
+                </span>
+              )}
             </div>
           </div>
         )}

@@ -20,15 +20,9 @@ interface EasyStylistRecipeViewProps {
   onActiveStageChange: (stageIdx: number) => void;
 }
 
-const REGION_LABELS: Record<string, string> = {
-  ROOTS: "Roots",
-  MID_LENGTHS: "Mid-Lengths",
-  ENDS: "Ends",
-};
-
-function formatRegions(regions?: string[]): string {
-  if (!regions || regions.length === 0 || regions.length >= 3) return "All Hair";
-  return regions.map((r) => REGION_LABELS[r] || r).join(" + ");
+function formatRegions(_regions?: string[]): string {
+  void _regions;
+  return "All Hair";
 }
 
 function getIngredientKind(p: ProductComponentFormula, multiProduct: boolean, sharePct: number) {

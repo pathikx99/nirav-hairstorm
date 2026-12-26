@@ -106,6 +106,54 @@ export function toggleWheelBlendSelection(
   );
 }
 
+export function replaceWheelBlendSlot(
+  items: WheelBlendSelection[],
+  targetIndex: number,
+  candidate: Omit<WheelBlendSelection, "percentage">
+): WheelBlendSelection[] {
+  if (targetIndex < 0 || targetIndex >= items.length) {
+    return items;
+  }
+  const secId = getSelectionSectorId(candidate);
+  const baseId = candidate.id || makeBlendSelectionId(secId, candidate.level);
+  const collision = items.some((item, idx) => idx !== targetIndex && item.id === baseId);
+  const nextId = collision ? `${baseId}#${targetIndex + 1}` : baseId;
+
+  return items.map((item, idx) =>
+    idx === targetIndex
+      ? {
+          id: nextId,
+          sectorId: secId,
+          level: candidate.level,
+          tone: candidate.tone,
+          secondaryTone: candidate.secondaryTone,
+          percentage: item.percentage,
+        }
+      : item
+  );
+}
+
+export function areWheelBlendsEqual(
+  a: WheelBlendSelection[],
+  b: WheelBlendSelection[]
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      getSelectionSectorId(x) !== getSelectionSectorId(y) ||
+      x.level !== y.level ||
+      x.tone !== y.tone ||
+      (x.secondaryTone ?? null) !== (y.secondaryTone ?? null) ||
+      x.percentage !== y.percentage
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function setWheelBlendSlotPercentage(
   items: WheelBlendSelection[],
   targetIndex: number,

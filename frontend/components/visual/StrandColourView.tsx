@@ -29,6 +29,7 @@ interface StrandColourViewProps {
   technique?: ApplicationTechnique;
   showLightingComparison?: boolean;
   showPaletteReference?: boolean;
+  isLivePreview?: boolean;
   onLevelChange?: (level: UniversalLevel) => void;
   onShadeChange?: (level: UniversalLevel, primary: ToneFamily, secondary: ToneFamily | null) => void;
 }
@@ -69,6 +70,7 @@ export function StrandColourView({
   technique = "ALL_OVER",
   showLightingComparison = false,
   showPaletteReference = false,
+  isLivePreview = false,
   onLevelChange,
   onShadeChange,
 }: StrandColourViewProps) {
@@ -129,6 +131,7 @@ export function StrandColourView({
           greyPercentage={activeSpec.greyPercentage || 0}
           previewShade={previewShade}
           isBleached={activeSpec.isBleached}
+          blendCount={isMultiBlend ? activeSpec.blendShades!.length : 0}
           showLightingComparison={showLightingComparison}
           className="h-full"
         />
@@ -136,12 +139,17 @@ export function StrandColourView({
 
       <div className="lg:col-span-4 rounded-3xl border border-neutral-800 bg-neutral-950/90 p-4 sm:p-5 shadow-2xl self-start space-y-3">
         <div className="flex items-center justify-between gap-2 border-b border-neutral-800/80 pb-2.5">
-          <div>
+          <div className="flex items-center gap-1.5 min-w-0">
             <h3 className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
               <span>🎨</span> Colour Palette
             </h3>
+            {isLivePreview && (
+              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-amber-400 text-neutral-950 shrink-0">
+                Live
+              </span>
+            )}
           </div>
-          <span className="text-[10px] font-mono font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30">
+          <span className="text-[10px] font-mono font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full border border-amber-500/30 shrink-0">
             L{activeSpec.level} • {exposedPigment ? "Bleached base" : isMultiBlend ? `${activeSpec.blendShades!.length}-Colour Mix` : activeShadeInfo.code}
           </span>
         </div>
@@ -181,7 +189,11 @@ export function StrandColourView({
               {exposedPigment?.name ?? (isMultiBlend ? `Custom ${activeSpec.blendShades!.length}-Colour Blend` : activeShadeInfo.name)}
             </span>
             <span className="block text-[10px] text-neutral-400">
-              {exposedPigment ? "Exposed pigment" : activeColorimetry.undertoneSummaryEn}
+              {exposedPigment
+                ? "Exposed pigment"
+                : isMultiBlend
+                  ? "Blended Kubelka-Munk shade"
+                  : activeColorimetry.undertoneSummaryEn}
             </span>
             <span className="mt-0.5 block font-mono text-[10px] text-amber-300/90">
               {activeDisplayHex.toUpperCase()} • ΔE₀₀ shift{" "}
