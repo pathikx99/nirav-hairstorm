@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: nirav-hairstorm-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile.backend
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: USE_JSON_CATALOGUE
+        value: "true"
+      - key: DEBUG
+        value: "false"
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "300"
+      # Set this to a JSON array of your deployed frontend origin(s), e.g.:
+      # ["https://your-app.vercel.app"]
+      - key: CORS_ORIGINS
+        sync: false
