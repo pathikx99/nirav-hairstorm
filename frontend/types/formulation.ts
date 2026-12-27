@@ -58,6 +58,7 @@ export interface FormulationEvaluateRequest {
   manufacturer_ids?: string[];
   market: string;
   technique?: ApplicationTechnique | string;
+  excluded_shade_codes?: string[];
 }
 
 export interface SafetyCheckResult {
@@ -139,7 +140,28 @@ export interface PredictedResult {
   metamerism_d65_to_led?: number | null;
   metamerism_risk?: "LOW" | "MODERATE" | "HIGH" | null;
   confidence: "HIGH" | "MEDIUM" | "LOW" | "INSUFFICIENT";
+  swatch_lab_calibrated?: boolean;
   guarantee_disclaimer: string;
+}
+
+export interface FallbackBlendComponent {
+  shade_code: string;
+  shade_name: string;
+  percentage: number;
+  weight_grams: number | string;
+}
+
+export interface BrandFallbackRecommendation {
+  tier: "EXACT" | "SAME_BRAND_BLEND" | "SINGLE_CLOSEST" | "BRAND_SWITCH_RECOMMENDED";
+  exact_match_available: boolean;
+  same_brand_delta_e00?: number | null;
+  single_closest_delta_e00?: number | null;
+  blend_components: FallbackBlendComponent[];
+  recommended_manufacturer_id?: string | null;
+  recommended_manufacturer_name?: string | null;
+  recommended_shades: string[];
+  recommended_delta_e00?: number | null;
+  reason: string;
 }
 
 export interface CrossBrandPlanSummary {
@@ -175,6 +197,7 @@ export interface FormulationResultResponse {
   source_references: string[];
   chemical_equivalence: "NOT_ESTABLISHED";
   cross_brand_alternatives?: CrossBrandPlanSummary[];
+  fallback_recommendation?: BrandFallbackRecommendation | null;
   evaluated_at: string;
   technique?: string;
   exposed_underlying_pigment?: string | null;

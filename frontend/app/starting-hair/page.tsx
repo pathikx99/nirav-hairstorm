@@ -28,6 +28,7 @@ export default function StartingHairPage() {
   } = useApp();
   const [photoModalOpen, setPhotoModalOpen] = useState(false);
   const [safetyExpanded, setSafetyExpanded] = useState(false);
+  const [isHydrated, setIsHydrated] = useState(false);
 
   const [hair, setHair] = useState<HairRegionInput>({
     region: "ROOTS",
@@ -61,11 +62,14 @@ export default function StartingHairPage() {
       if (cancelled) return;
       try {
         const saved = readAssessment(localStorage.getItem("nh_hair_assessment"));
-        if (!saved) return;
-        setHair(saved.roots);
-        setHistory(saved.history);
+        if (saved) {
+          setHair(saved.roots);
+          setHistory(saved.history);
+        }
       } catch {
         // ignore
+      } finally {
+        if (!cancelled) setIsHydrated(true);
       }
     });
     return () => { cancelled = true; };
@@ -220,17 +224,25 @@ export default function StartingHairPage() {
 
 
 
-        <StrandColourView
-          shade={{
-            level: (currentRegion.observed_level || 1) as UniversalLevel,
-            primaryTone: (currentRegion.observed_undertone as ToneFamily) || "NATURAL",
-            greyPercentage: currentRegion.grey_percentage || 0,
-            isBleached: currentRegion.is_bleached,
-          }}
-          lightingMode={lightingMode}
-          onLightingModeChange={setLightingMode}
-          onLevelChange={handleHairLevelChange}
-        />
+        {isHydrated ? (
+          <StrandColourView
+            shade={{
+              level: (currentRegion.observed_level || 1) as UniversalLevel,
+              primaryTone: (currentRegion.observed_undertone as ToneFamily) || "NATURAL",
+              greyPercentage: currentRegion.grey_percentage || 0,
+              isBleached: currentRegion.is_bleached,
+            }}
+            lightingMode={lightingMode}
+            onLightingModeChange={setLightingMode}
+            onLevelChange={handleHairLevelChange}
+          />
+        ) : (
+          <div
+            aria-busy="true"
+            aria-label="Loading saved hair shade"
+            className="h-[340px] w-full rounded-3xl border border-neutral-800 bg-neutral-900/60 animate-pulse"
+          />
+        )}
 
         {/* Zone Level, Grey & Condition Picker */}
         <div className="space-y-6">
@@ -630,6 +642,7 @@ export default function StartingHairPage() {
             label: "CHOOSE TARGET LOOK",
             onClick: handleSaveAndProceed,
             icon: "➔",
+            disabled: !isHydrated,
           }}
         />
 

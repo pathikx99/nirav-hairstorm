@@ -286,6 +286,11 @@ class FormulationEvaluateRequest(BaseModel):
         default=None,
         description="Application technique: 'ALL_OVER', 'ROOT_TOUCH_UP', 'SHADOW_ROOT', 'COLOR_MELT', 'GLOSS_TONING', 'BALAYAGE'.",
     )
+    excluded_shade_codes: list[str] = Field(
+        default_factory=list,
+        max_length=64,
+        description="Shade codes currently out of stock in the preferred manufacturer (excluded before Tier 1/Tier 2).",
+    )
 
     @model_validator(mode="after")
     def _validate_inputs_present(self) -> FormulationEvaluateRequest:
@@ -530,12 +535,72 @@ class PredictedResult(BaseModel):
         default="INSUFFICIENT",
         description="Confidence in theoretical outcome.",
     )
+    swatch_lab_calibrated: bool = Field(
+        default=False,
+        description="True when the poured primary shade matches a Konica Minolta measured entry in physical_swatches.json.",
+    )
     guarantee_disclaimer: str = Field(
         default=(
             "Predicted results are theoretical estimations based on verified manufacturer guidelines "
             "and do not constitute a chemical guarantee of final colour. Strand tests remain mandatory."
         ),
         description="Architectural Principle 10 disclaimer.",
+    )
+
+
+class FallbackBlendComponent(BaseModel):
+    """Single tube contribution inside a Tier 1 same-brand auto-blend."""
+
+    model_config = ConfigDict(frozen=True)
+
+    shade_code: str = Field(description="Manufacturer shade code (e.g. '7/4').")
+    shade_name: str = Field(description="Manufacturer shade name.")
+    percentage: int = Field(ge=1, le=100, description="Weight percentage in the dye base.")
+    weight_grams: Decimal = Field(ge=Decimal("0.0"), description="Grams in the formulation bowl.")
+
+
+class BrandFallbackRecommendation(BaseModel):
+    """Tier 1 (same-brand 2–3 tube blend) and Tier 2 (whole-bowl Brand 2 switch) guidance."""
+
+    model_config = ConfigDict(frozen=True)
+
+    tier: Literal["EXACT", "SAME_BRAND_BLEND", "SINGLE_CLOSEST", "BRAND_SWITCH_RECOMMENDED"] = Field(
+        description="Resolved fallback strategy; never mixes two brands in the same bowl."
+    )
+    exact_match_available: bool = Field(
+        default=True,
+        description="Whether an exact standalone shade existed in the preferred manufacturer.",
+    )
+    same_brand_delta_e00: float | None = Field(
+        default=None,
+        description="Predicted CIEDE2000 colour error for the preferred brand formula.",
+    )
+    single_closest_delta_e00: float | None = Field(
+        default=None,
+        description="Predicted CIEDE2000 error of the single closest shade before blending.",
+    )
+    blend_components: list[FallbackBlendComponent] = Field(
+        default_factory=list,
+        description="Same-brand 2–3 tube mix breakdown when Tier 1 auto-blend is active.",
+    )
+    recommended_manufacturer_id: UUID | None = Field(
+        default=None,
+        description="Tier 2 alternative manufacturer UUID for a whole-bowl switch.",
+    )
+    recommended_manufacturer_name: str | None = Field(
+        default=None,
+        description="Tier 2 alternative manufacturer name for a whole-bowl switch.",
+    )
+    recommended_shades: list[str] = Field(
+        default_factory=list,
+        description="Primary shade codes in the Tier 2 whole-bowl alternative.",
+    )
+    recommended_delta_e00: float | None = Field(
+        default=None,
+        description="Predicted CIEDE2000 error of the Tier 2 whole-bowl alternative.",
+    )
+    reason: str = Field(
+        description="Human-readable explanation of the fallback choice."
     )
 
 
@@ -660,6 +725,10 @@ class FormulationResultResponse(BaseModel):
     cross_brand_alternatives: list[CrossBrandPlanSummary] = Field(
         default_factory=list,
         description="Structured per-manufacturer formulation summaries when mode is CROSS_BRAND_COMPARISON.",
+    )
+    fallback_recommendation: BrandFallbackRecommendation | None = Field(
+        default=None,
+        description="Tier 1 same-brand blend or Tier 2 whole-bowl Brand 2 switch when exact shade is absent.",
     )
     evaluated_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC),

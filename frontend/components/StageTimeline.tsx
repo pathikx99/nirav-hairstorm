@@ -46,19 +46,12 @@ export function StageTimeline({ stages }: StageTimelineProps) {
             </div>
           </div>
 
-          {/* Target Regions */}
+          {/* Scope */}
           <div className="mt-3 flex items-center gap-2">
-            <span className="text-xs text-neutral-400">Target Zones:</span>
-            <div className="flex gap-1.5">
-              {stage.target_regions.map((region) => (
-                <span
-                  key={region}
-                  className="rounded bg-neutral-800/70 border border-neutral-700/50 px-2 py-0.5 text-[10px] font-medium tracking-wide text-neutral-300"
-                >
-                  {region}
-                </span>
-              ))}
-            </div>
+            <span className="text-xs text-neutral-400">Scope:</span>
+            <span className="rounded bg-neutral-800/70 border border-neutral-700/50 px-2 py-0.5 text-[10px] font-medium tracking-wide text-neutral-300">
+              All Hair
+            </span>
           </div>
 
           {/* Mixture Composition */}

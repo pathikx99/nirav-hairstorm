@@ -947,7 +947,7 @@ function getBrandCodesForShade(
   if (!sec) {
     return {
       name: colorMode === "HAIR_SHADE" ? getHairLevelShadeName(level, NATURAL_SECTOR_ID, "Natural Base") : "Natural Base",
-      icc: `${level}.0`,
+      icc: `${level}/0`,
       wella: `${level}/0`,
       loreal: `${level}.0`,
       schwarzkopf: `${level}-0`,
@@ -957,7 +957,7 @@ function getBrandCodesForShade(
   const pigmentName = sec.nameEn.split(" / ")[0];
   return {
     name: colorMode === "HAIR_SHADE" ? getHairLevelShadeName(level, sec.id, pigmentName) : pigmentName,
-    icc: `${level}.${sec.iccCode}`,
+    icc: `${level}/${sec.iccCode}`,
     wella: `${level}/${sec.wellaCode}`,
     loreal: `${level}.${sec.lorealCode}`,
     schwarzkopf: `${level}-${sec.schwarzkopfCode}`,
@@ -1051,6 +1051,7 @@ export function HairColourWheel({
   const [editingSlotIdx, setEditingSlotIdx] = useState<number | null>(null);
   const [replaceTargetIdx, setReplaceTargetIdx] = useState<number>(2);
   const [browserFilter, setBrowserFilter] = useState<BrowserFilter>("ALL");
+  const [browserOpen, setBrowserOpen] = useState(false);
   const [wheelColorMode, setWheelColorMode] = useState<WheelColorMode>("BRAND_PIGMENT");
   const [justApplied, setJustApplied] = useState(false);
 
@@ -2455,17 +2456,26 @@ export function HairColourWheel({
             )}
           </div>
 
-          {/* Filterable Tone Name Browser */}
-          <details className="w-full max-w-[460px] rounded-2xl border border-neutral-800/80 bg-neutral-950/60 px-3.5 py-2.5">
-            <summary className="text-xs font-bold text-neutral-200 cursor-pointer select-none flex items-center justify-between">
+          {/* Filterable Tone Name Browser (ARIA button + panel for reliable accessibility tree) */}
+          <div className="w-full max-w-[460px] rounded-2xl border border-neutral-800/80 bg-neutral-950/60 px-3.5 py-2.5">
+            <button
+              type="button"
+              aria-expanded={browserOpen}
+              aria-controls="wheel-tone-browser-panel"
+              onClick={() => setBrowserOpen((prev) => !prev)}
+              className="w-full text-xs font-bold text-neutral-200 cursor-pointer select-none flex items-center justify-between"
+            >
               <span>
                 {wheelColorMode === "HAIR_SHADE"
                   ? `Browse Level ${previewLevel} hair shade names (25)`
                   : "Browse all 25 brand wheel pigments"}
               </span>
-              <span className="text-[10px] text-neutral-400 font-normal">Expand</span>
-            </summary>
-            <div className="space-y-2.5 pt-3">
+              <span className="text-[10px] text-neutral-400 font-normal">
+                {browserOpen ? "Collapse ▲" : "Expand ▼"}
+              </span>
+            </button>
+            {browserOpen && (
+            <div id="wheel-tone-browser-panel" className="space-y-2.5 pt-3">
               <div className="flex items-center gap-1 flex-wrap" role="group" aria-label="Filter tones by warmth">
                 {(["ALL", "WARM", "COOL", "NEUTRAL"] as BrowserFilter[]).map((f) => (
                   <button
@@ -2541,7 +2551,8 @@ export function HairColourWheel({
                 })}
               </div>
             </div>
-          </details>
+            )}
+          </div>
         </div>
 
         {/* RIGHT COLUMN: Cleanly Arranged Control Stack */}

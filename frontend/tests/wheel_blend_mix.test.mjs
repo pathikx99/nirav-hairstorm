@@ -323,3 +323,22 @@ test('replaceWheelBlendSlot updates any slot safely and areWheelBlendsEqual dete
   const adjustedPct = setWheelBlendSlotPercentage(initial, 0, 60);
   assert.equal(areWheelBlendsEqual(initial, adjustedPct), false);
 });
+
+test('getSalonShadeCode differentiates standalone BLUE (7/11) from ASH (7/1)', () => {
+  const { getSalonShadeCode } = hairColorimetry;
+  assert.equal(getSalonShadeCode(7, 'BLUE', null).code, '7/11');
+  assert.equal(getSalonShadeCode(7, 'ASH', null).code, '7/1');
+  assert.equal(getSalonShadeCode(7, 'ASH', 'BLUE').code, '7/1');
+  assert.equal(getSalonShadeCode(7, 'BLUE', 'GREEN').code, '7/17');
+});
+
+test('HairColourWheel universal badge uses slash notation matching getSalonShadeCode', () => {
+  const src = fs.readFileSync(
+    path.join(frontendDir, 'components', 'visual', 'HairColourWheel.tsx'),
+    'utf8'
+  );
+  assert.match(src, /icc:\s*`\$\{level\}\/0`/);
+  assert.match(src, /icc:\s*`\$\{level\}\/\$\{sec\.iccCode\}`/);
+  // Brand-specific L'Oréal dot format stays preserved
+  assert.match(src, /loreal:\s*`\$\{level\}\.\$\{sec\.lorealCode\}`/);
+});

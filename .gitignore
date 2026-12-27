@@ -71,6 +71,7 @@ database/migrations/versions/*.pyc
 # Data files (large datasets)
 data/**/*.csv
 data/**/*.xlsx
+data/runtime/
 # data/**/*.json
 !data/**/.gitkeep
 

@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     USE_JSON_CATALOGUE: bool = True
     DATABASE_URL: str = "sqlite+aiosqlite:///./data/hairstorm.db"
 
+    # ── Formulation Fallback Tuning ──────────────────────────────────
+    ENABLE_TIER2_FALLBACK: bool = True
+
+    # ── Optional Lightweight Write Guard for Shared Stock API ────────
+    INVENTORY_API_KEY: str | None = None
+
     # ── CORS ─────────────────────────────────────────────────────────
     CORS_ORIGINS: list[str] = [
         "http://localhost:3000",

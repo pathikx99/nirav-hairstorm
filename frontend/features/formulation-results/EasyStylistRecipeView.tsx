@@ -18,6 +18,7 @@ interface EasyStylistRecipeViewProps {
   onTimerChange: (stage: number, timer: BowlTimer) => void;
   notices: string[];
   onActiveStageChange: (stageIdx: number) => void;
+  onMarkOutOfStock?: (shadeCode: string) => void;
 }
 
 function formatRegions(_regions?: string[]): string {
@@ -116,7 +117,7 @@ export function EasyStylistRecipeView({
   targetData,
   crossBrandCandidates,
   onSelectCandidate,
-  activeStageIdx, timers, onTimerChange, notices, onActiveStageChange,
+  activeStageIdx, timers, onTimerChange, notices, onActiveStageChange, onMarkOutOfStock,
 }: EasyStylistRecipeViewProps) {
   const [batchSize, setBatchSize] = useState<30 | 60 | 120>(60);
   const [speaking, setSpeaking] = useState(false);
@@ -365,9 +366,9 @@ export function EasyStylistRecipeView({
       </div>
 
       {/* 2. Side-by-Side Mixing Ingredients + Timer (Visible immediately above the fold) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* CARD A: WHAT TO MIX IN THIS BOWL */}
-        <div className="lg:col-span-7 rounded-3xl border border-neutral-800 bg-neutral-900/90 p-4 sm:p-5 flex flex-col justify-between shadow-xl space-y-4">
+        <div className="lg:col-span-7 rounded-3xl border border-neutral-800 bg-neutral-900/90 p-4 sm:p-5 flex flex-col gap-4 shadow-xl">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-2.5">
             <div className="flex items-center gap-2">
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-neutral-950 text-xs font-black">
@@ -399,13 +400,27 @@ export function EasyStylistRecipeView({
                     className={`rounded-2xl border p-3 space-y-2 ${p.kind.cardClass}`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className={`text-[10px] font-black uppercase tracking-wider ${p.kind.badgeClass}`}>
-                        {p.kind.categoryBadge}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <span className={`text-[10px] font-black uppercase tracking-wider ${p.kind.badgeClass}`}>
+                          {p.kind.categoryBadge}
+                        </span>
+                        {(p.product_type === "SPECIAL_MIX" || p.product_type === "CORRECTOR") && (
+                          <span className="rounded-md border border-rose-400/50 bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-black text-rose-200 uppercase">
+                            Precision Weigh ±0.5g
+                          </span>
+                        )}
+                      </div>
                       <span className="rounded-lg bg-amber-500 text-neutral-950 px-2.5 py-0.5 font-mono font-black text-sm shrink-0">
                         {p.scaledWeight}g
+                        {p.length_cm != null ? ` (${p.length_cm} cm)` : ""}
                       </span>
                     </div>
+
+                    {(p.product_type === "SPECIAL_MIX" || p.product_type === "CORRECTOR") && p.length_cm == null && (
+                      <p className="text-[10px] font-semibold text-rose-200/90 -mt-1">
+                        Weigh only — do not eyeball cm ribbon.
+                      </p>
+                    )}
 
                     <div className="flex items-center gap-2.5">
                       <span
@@ -434,6 +449,15 @@ export function EasyStylistRecipeView({
                           <span className="text-[11px] text-amber-300/90 block mt-0.5">
                             {p.notes}
                           </span>
+                        )}
+                        {onMarkOutOfStock && p.shade_code && p.product_type === "SHADE" && (
+                          <button
+                            type="button"
+                            onClick={() => onMarkOutOfStock(p.shade_code!)}
+                            className="mt-1.5 inline-flex items-center gap-1 rounded-lg border border-neutral-700 bg-neutral-900 hover:bg-rose-950/60 hover:border-rose-500/40 px-2 py-0.5 text-[10px] font-bold text-neutral-300 hover:text-rose-200 transition-colors cursor-pointer"
+                          >
+                            <span>Out of stock? Substitute</span>
+                          </button>
                         )}
                       </div>
                     </div>
