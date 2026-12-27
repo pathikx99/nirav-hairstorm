@@ -677,7 +677,7 @@ export function getSalonShadeCode(
   primary: ToneFamily,
   secondary?: ToneFamily | null
 ): { code: string; name: string } {
-  const pDigit = TONE_DIGIT_MAP[primary] || "0";
+  const pDigit = primary === "BLUE" && !secondary ? "11" : (TONE_DIGIT_MAP[primary] || "0");
   const sDigit = secondary ? (TONE_DIGIT_MAP[secondary] || "") : "";
   const code = sDigit && sDigit !== pDigit ? `${level}/${pDigit}${sDigit}` : `${level}/${pDigit}`;
 

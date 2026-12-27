@@ -25,8 +25,11 @@ from backend.app.formulation.repigmentation import (
     find_filler_shade,
 )
 from backend.app.formulation.safety import SafetyValidationService
+from backend.app.formulation.fallback_solver import solve_same_brand_blend
 from backend.app.formulation.schemas import (
+    BrandFallbackRecommendation,
     DeveloperComponentFormula,
+    FallbackBlendComponent,
     FormulationResultResponse,
     FormulationStage,
     HairAssessmentInput,
@@ -52,7 +55,10 @@ from backend.app.universal_colour.enums import (
     ToneFamilyEnum,
     ToneIntensityEnum,
 )
-from backend.app.universal_colour.kubelka_munk import predict_formulation_spectral_outcome
+from backend.app.universal_colour.kubelka_munk import (
+    lookup_physical_swatch_lab,
+    predict_formulation_spectral_outcome,
+)
 from backend.app.universal_colour.schemas import CIELABMeasurement, UHCRRecord
 
 
@@ -286,12 +292,24 @@ class FormulationEngine:
             special_mix_shade=special_mix_shade,
             is_closest_target_match=is_closest_target_match,
         )
+        fallback_rec: BrandFallbackRecommendation | None = None
         if target_shade is None and overall_classification not in (
             ServiceClassificationEnum.LIGHTENING,
         ):
             warnings.append(
                 f"No verified shade found in {manufacturer.name} catalogue matching "
                 f"Level {target.universal_level.value} {target.primary_tone.value}."
+            )
+            fallback_rec = BrandFallbackRecommendation(
+                tier="SINGLE_CLOSEST",
+                exact_match_available=False,
+                same_brand_delta_e00=999.0,
+                single_closest_delta_e00=999.0,
+                reason=(
+                    f"No in-stock {manufacturer.name} shade is available for "
+                    f"Level {int(target.universal_level)} {target.primary_tone.value} "
+                    f"— switch the entire bowl to an alternative brand."
+                ),
             )
         elif is_closest_target_match and target_shade is not None and not uses_booster_intermix:
             warnings.append(
@@ -359,6 +377,192 @@ class FormulationEngine:
             source_refs=source_refs,
             technique=technique,
         )
+
+        # -------------------------------------------------------------------
+        # Step 6a: Tier 1 Same-Brand 2–3 Tube Auto-Blend (when exact shade is absent)
+        # -------------------------------------------------------------------
+        # Preserve brand's own verified "Beige" shade (e.g. Goldwell 7BG) rather than replacing it
+        has_named_beige = (
+            target.primary_tone == ToneFamilyEnum.BEIGE
+            and target_shade is not None
+            and "beige" in (target_shade.shade_name or "").lower()
+        )
+        if (
+            is_closest_target_match
+            and target_shade is not None
+            and not uses_booster_intermix
+            and not has_named_beige
+            and overall_classification != ServiceClassificationEnum.LIGHTENING
+        ):
+            blend_plan = solve_same_brand_blend(
+                shades=shades,
+                target=target,
+                prefer_highlift=prefer_highlift,
+                manufacturer_name=manufacturer.name,
+            )
+            if blend_plan is not None and blend_plan.is_multi_tube and len(blend_plan.components) >= 2:
+                original_stages_snapshot = list(stages)
+                blend_comp_records: list[FallbackBlendComponent] = []
+                primary_stage_found = False
+
+                for stg_idx, stg in enumerate(stages):
+                    if stg.service_type == ServiceClassificationEnum.LIGHTENING:
+                        continue
+                    new_products: list[ProductComponentFormula] = []
+                    replaced_in_stage = False
+                    for prod in stg.products:
+                        is_target_slot = (
+                            not prod.is_pure_natural
+                            and prod.product_type == "SHADE"
+                            and (
+                                (prod.shade_id is not None and prod.shade_id == target_shade.id)
+                                or prod.shade_code == target_shade.shade_code
+                            )
+                        )
+                        if not is_target_slot or replaced_in_stage:
+                            new_products.append(prod)
+                            continue
+                        replaced_in_stage = True
+                        base_parts = prod.parts
+                        base_grams = prod.weight_grams or Decimal("60.0")
+                        used_grams = Decimal("0.0")
+                        used_parts = Decimal("0.0")
+                        used_pct = 0
+                        stage_blend_records: list[FallbackBlendComponent] = []
+
+                        for c_idx, (c_shade, frac) in enumerate(blend_plan.components):
+                            is_last = c_idx == len(blend_plan.components) - 1
+                            if is_last:
+                                c_grams = max(Decimal("0.0"), (base_grams - used_grams).quantize(Decimal("0.1")))
+                                c_parts = max(Decimal("0.01"), (base_parts - used_parts).quantize(Decimal("0.01")))
+                                c_pct = max(1, 100 - used_pct)
+                            else:
+                                frac_d = Decimal(str(round(frac, 4)))
+                                c_grams = (base_grams * frac_d).quantize(Decimal("0.1"))
+                                c_parts = max(Decimal("0.01"), (base_parts * frac_d).quantize(Decimal("0.01")))
+                                c_pct = int(round(frac * 100))
+                                used_grams += c_grams
+                                used_parts += c_parts
+                                used_pct += c_pct
+
+                            note_txt = (
+                                f"Same-brand Tier 1 auto-blend ({c_pct}% share, ΔE₀₀ {blend_plan.blend_delta_e00:.1f} vs target; "
+                                f"single closest {target_shade.shade_code} was ΔE₀₀ {blend_plan.single_closest_delta_e00:.1f})."
+                            )
+                            new_products.append(
+                                ProductComponentFormula(
+                                    product_type="SHADE",
+                                    product_id=c_shade.product_id,
+                                    product_name=f"{c_shade.shade_name} (Auto-Blend {c_pct}%)",
+                                    shade_id=c_shade.id,
+                                    shade_code=c_shade.shade_code,
+                                    shade_name=c_shade.shade_name,
+                                    parts=c_parts,
+                                    weight_grams=c_grams,
+                                    notes=note_txt,
+                                )
+                            )
+                            stage_blend_records.append(
+                                FallbackBlendComponent(
+                                    shade_code=c_shade.shade_code,
+                                    shade_name=c_shade.shade_name,
+                                    percentage=c_pct,
+                                    weight_grams=c_grams,
+                                )
+                            )
+                        if not primary_stage_found:
+                            blend_comp_records = stage_blend_records
+                            primary_stage_found = True
+
+                    if replaced_in_stage:
+                        updated_rules = list(stg.rules_applied)
+                        if "TIER1_SAME_BRAND_BLEND" not in updated_rules:
+                            updated_rules.append("TIER1_SAME_BRAND_BLEND")
+                        stages[stg_idx] = stg.model_copy(
+                            update={"products": new_products, "rules_applied": updated_rules}
+                        )
+
+                if primary_stage_found and blend_comp_records:
+                    # Verify on the REAL client substrate using _compute_spectral_prediction
+                    # so we never apply a blend whose actual substrate ΔE₀₀ is worse than single closest.
+                    real_blend_pred = cls._compute_spectral_prediction(
+                        assessment=assessment,
+                        target=target,
+                        stages=stages,
+                        shades=shades,
+                        target_shade=target_shade,
+                        warnings=[],
+                    )
+                    real_single_pred = cls._compute_spectral_prediction(
+                        assessment=assessment,
+                        target=target,
+                        stages=original_stages_snapshot,
+                        shades=shades,
+                        target_shade=target_shade,
+                        warnings=[],
+                    )
+                    rb_de = float(real_blend_pred.predicted_delta_e00 or 999.0)
+                    rs_de = float(real_single_pred.predicted_delta_e00 or 999.0)
+                    if rb_de + 0.3 < rs_de:
+                        parts_txt = " + ".join(
+                            f"{c.percentage}% {c.shade_code}" for c in blend_comp_records
+                        )
+                        exact_reason = (
+                            f"Exact L{int(target.universal_level)} {target.primary_tone.value}"
+                            f"{f'/{target.secondary_tone.value}' if target.secondary_tone else ''} "
+                            f"tube unavailable — same-brand blend ({parts_txt}) reduces error from "
+                            f"ΔE₀₀ {rs_de:.1f} → {rb_de:.1f}."
+                        )
+                        fallback_rec = BrandFallbackRecommendation(
+                            tier="SAME_BRAND_BLEND",
+                            exact_match_available=False,
+                            same_brand_delta_e00=round(rb_de, 2),
+                            single_closest_delta_e00=round(rs_de, 2),
+                            blend_components=blend_comp_records,
+                            reason=exact_reason,
+                        )
+                        warnings.append(f"Tier 1 Same-Brand Auto-Blend: {exact_reason}")
+                    else:
+                        # Revert to single closest stage cleanly — honest & simpler to pour
+                        stages = original_stages_snapshot
+                        fallback_rec = BrandFallbackRecommendation(
+                            tier="SINGLE_CLOSEST",
+                            exact_match_available=False,
+                            same_brand_delta_e00=round(rs_de, 2),
+                            single_closest_delta_e00=round(rs_de, 2),
+                            reason=(
+                                f"Exact L{int(target.universal_level)} {target.primary_tone.value}"
+                                f"{f'/{target.secondary_tone.value}' if target.secondary_tone else ''} "
+                                f"tube unavailable — using closest single shade {target_shade.shade_code} "
+                                f"(ΔE₀₀ {rs_de:.1f})."
+                            ),
+                        )
+            elif blend_plan is not None:
+                single_actual_pred = cls._compute_spectral_prediction(
+                    assessment=assessment,
+                    target=target,
+                    stages=stages,
+                    shades=shades,
+                    target_shade=target_shade,
+                    warnings=[],
+                )
+                actual_de = float(
+                    single_actual_pred.predicted_delta_e00
+                    if single_actual_pred.predicted_delta_e00 is not None
+                    else blend_plan.single_closest_delta_e00
+                )
+                fallback_rec = BrandFallbackRecommendation(
+                    tier="SINGLE_CLOSEST",
+                    exact_match_available=False,
+                    same_brand_delta_e00=round(actual_de, 2),
+                    single_closest_delta_e00=round(actual_de, 2),
+                    reason=(
+                        f"Exact L{int(target.universal_level)} {target.primary_tone.value}"
+                        f"{f'/{target.secondary_tone.value}' if target.secondary_tone else ''} "
+                        f"tube unavailable — using closest single shade {target_shade.shade_code} "
+                        f"(ΔE₀₀ {actual_de:.1f})."
+                    ),
+                )
 
         # -------------------------------------------------------------------
         # Step 6b: Product & Developer Safety Rule Verification on Stages
@@ -430,6 +634,21 @@ class FormulationEngine:
             warnings=warnings,
         )
 
+        if (
+            target_shade is not None
+            and not is_closest_target_match
+            and not any("TIER1_SAME_BRAND_BLEND" in stg.rules_applied for stg in stages)
+            and lookup_physical_swatch_lab(manufacturer.name, target_shade.shade_code) is not None
+        ):
+            predicted_result = predicted_result.model_copy(
+                update={"swatch_lab_calibrated": True}
+            )
+
+        if fallback_rec is not None and target_shade is not None and predicted_result.predicted_delta_e00 is not None:
+            fallback_rec = fallback_rec.model_copy(
+                update={"same_brand_delta_e00": predicted_result.predicted_delta_e00}
+            )
+
         return FormulationResultResponse(
             status=final_status,
             market=assessment.market,
@@ -450,6 +669,7 @@ class FormulationEngine:
             technique=technique or "ALL_OVER",
             exposed_underlying_pigment=exposed_nrp,
             counter_toner_recommendation=counter_toner_rec,
+            fallback_recommendation=fallback_rec,
         )
 
     # -----------------------------------------------------------------------

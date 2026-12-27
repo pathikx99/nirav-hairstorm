@@ -33,6 +33,7 @@ interface HairStrandMacroStudioProps {
   customColor?: string;
   previewShade?: ReturnType<typeof getHairPreviewShade>;
   isBleached?: boolean;
+  blendCount?: number;
   className?: string;
   showLightingComparison?: boolean;
 }
@@ -49,6 +50,7 @@ export function HairStrandMacroStudio({
   customColor,
   previewShade,
   isBleached = false,
+  blendCount = 0,
   className = "",
   showLightingComparison = true,
 }: HairStrandMacroStudioProps) {
@@ -283,7 +285,9 @@ export function HairStrandMacroStudio({
 
   const shadeInfo = isBleached
     ? { code: `L${level}`, name: getUndertoneColor(level).name }
-    : getSalonShadeCode(level, primaryTone, secondaryTone);
+    : blendCount >= 2
+      ? { code: `~L${level} MIX`, name: `${blendCount}-Colour Blend` }
+      : getSalonShadeCode(level, primaryTone, secondaryTone);
 
   // Environmental metamerism versions
   const shade = previewShade ?? getHairPreviewShade({

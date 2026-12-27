@@ -13,8 +13,7 @@ import { ToneSelector } from "../../features/colour-selection/ToneSelector";
 import { ModeSelector } from "../../features/colour-selection/ModeSelector";
 import { lightPhotoShade } from "../../services/hairPhotoPreview";
 import { VisualLookbook } from "../../components/visual/VisualLookbook";
-import { HairColourWheel } from "../../components/visual/HairColourWheel";
-import { ColourAchievementSteps } from "../../components/visual/ColourAchievementSteps";
+import { HairColourWheel, type WheelLivePreview } from "../../components/visual/HairColourWheel";
 import { StrandColourView } from "../../components/visual/StrandColourView";
 import {
   getSalonShadeCode,
@@ -29,7 +28,7 @@ import {
 import { getManufacturers } from "../../services/formulationService";
 import { StickyBottomBar } from "../../components/StickyBottomBar";
 
-type SelectionTab = "WHEEL" | "LOOKBOOK" | "SLIDERS" | "STEPS";
+type SelectionTab = "WHEEL" | "LOOKBOOK" | "SLIDERS";
 
 export default function TargetColourPage() {
   const router = useRouter();
@@ -59,6 +58,7 @@ export default function TargetColourPage() {
   const [selectedManufacturerId, setSelectedManufacturerId] = useState<string>("");
   const [assessmentData, setAssessmentData] = useState<HairAssessmentInput | null>(null);
   const [wheelBlend, setWheelBlend] = useState<WheelBlendSelection[]>([]);
+  const [liveWheelPreview, setLiveWheelPreview] = useState<WheelLivePreview | null>(null);
 
   // Load client-stored assessment and target preferences safely after hydration
   useEffect(() => {
@@ -159,11 +159,13 @@ export default function TargetColourPage() {
 
   const handleLevelChange = (newLvl: UniversalLevel) => {
     setWheelBlend([]);
+    setLiveWheelPreview(null);
     setLevel(newLvl);
   };
 
   const handleToneChange = (newTone: ToneFamily) => {
     setWheelBlend([]);
+    setLiveWheelPreview(null);
     setPrimaryTone(newTone);
   };
 
@@ -173,6 +175,7 @@ export default function TargetColourPage() {
     secondary: ToneFamily | null
   ) => {
     setWheelBlend([]);
+    setLiveWheelPreview(null);
     setLevel(lvl);
     setPrimaryTone(primary);
     setSecondaryTone(secondary);
@@ -185,6 +188,7 @@ export default function TargetColourPage() {
     intensity: ToneIntensity
   ) => {
     setWheelBlend([]);
+    setLiveWheelPreview(null);
     setLevel(lvl);
     setPrimaryTone(primary);
     setSecondaryTone(secondary);
@@ -196,6 +200,7 @@ export default function TargetColourPage() {
     summary: WheelBlendSummary
   ) => {
     setWheelBlend(selections.length >= 2 ? selections : []);
+    setLiveWheelPreview(null);
     setLevel(summary.level);
     setPrimaryTone(summary.primaryTone);
     setSecondaryTone(summary.secondaryTone);
@@ -203,14 +208,6 @@ export default function TargetColourPage() {
   };
 
   const blendShades = isMultiBlend ? toBlendShadeSpecs(wheelBlend, toneIntensity) : undefined;
-
-  const targetColourObj: TargetColourInput = {
-    universal_level: level,
-    primary_tone: primaryTone,
-    secondary_tone: secondaryTone,
-    tone_intensity: toneIntensity,
-    notes: blendSummary?.notes || undefined,
-  };
 
   const targetShade = getSalonShadeCode(level, primaryTone, secondaryTone);
   const targetPreviewShade = getHairPreviewShade({
@@ -220,49 +217,6 @@ export default function TargetColourPage() {
     intensity: toneIntensity,
     blendShades,
   });
-
-  const TOP_TRENDING_LOOKS = [
-    {
-      id: "quick-choco",
-      level: 5 as UniversalLevel,
-      primaryTone: "NATURAL" as ToneFamily,
-      secondaryTone: "GOLD" as ToneFamily,
-      name: "Chocolate 5/7",
-      color: "#4a2818",
-    },
-    {
-      id: "quick-honey",
-      level: 8 as UniversalLevel,
-      primaryTone: "GOLD" as ToneFamily,
-      secondaryTone: "NATURAL" as ToneFamily,
-      name: "Honey Blonde 8/3",
-      color: "#d4a46a",
-    },
-    {
-      id: "quick-copper",
-      level: 7 as UniversalLevel,
-      primaryTone: "COPPER" as ToneFamily,
-      secondaryTone: "GOLD" as ToneFamily,
-      name: "Fiery Copper 7/43",
-      color: "#aa4320",
-    },
-    {
-      id: "quick-ash",
-      level: 7 as UniversalLevel,
-      primaryTone: "ASH" as ToneFamily,
-      secondaryTone: "PEARL" as ToneFamily,
-      name: "Smoky Ash 7/1",
-      color: "#5e5e63",
-    },
-    {
-      id: "quick-wine",
-      level: 5 as UniversalLevel,
-      primaryTone: "RED" as ToneFamily,
-      secondaryTone: "VIOLET" as ToneFamily,
-      name: "Deep Burgundy 5/46",
-      color: "#691733",
-    },
-  ];
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8 space-y-4 pb-28 sm:pb-24">
@@ -312,8 +266,8 @@ export default function TargetColourPage() {
         </div>
       </div>
 
-      {/* 2. View Tabs + Quick Picks Strip */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-800 pb-2">
+      {/* 2. Clean View Tabs */}
+      <div className="border-b border-neutral-800 pb-3">
         <div
           role="tablist"
           aria-label="Colour Selection Views"
@@ -321,9 +275,8 @@ export default function TargetColourPage() {
         >
           {[
             { id: "WHEEL" as const, icon: "🎡", label: "Colour Wheel" },
-            { id: "LOOKBOOK" as const, icon: "🎨", label: "40+ Swatches" },
+            { id: "LOOKBOOK" as const, icon: "🎨", label: "160+ Swatches" },
             { id: "SLIDERS" as const, icon: "🎚️", label: "Custom Sliders" },
-            { id: "STEPS" as const, icon: "📋", label: "Steps" },
           ].map((tab) => {
             const isSelected = activeTab === tab.id;
             return (
@@ -332,51 +285,21 @@ export default function TargetColourPage() {
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
-                onClick={() => setActiveTab(tab.id)}
-                className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition-colors cursor-pointer ${
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  if (tab.id !== "WHEEL") setLiveWheelPreview(null);
+                }}
+                className={`shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black transition-colors cursor-pointer ${
                   isSelected
                     ? "bg-amber-400 text-neutral-950 shadow-xs"
-                    : "bg-neutral-900/70 text-neutral-300 hover:bg-neutral-800 hover:text-white"
+                    : "bg-neutral-900/70 text-neutral-300 border border-neutral-800 hover:bg-neutral-800 hover:text-white"
                 }`}
               >
-                <span>{tab.icon}</span>
+                <span aria-hidden="true">{tab.icon}</span>
                 <span>{tab.label}</span>
               </button>
             );
           })}
-        </div>
-
-        {/* Slim Quick Picks */}
-        <div className="flex items-center gap-1.5 flex-wrap scrollbar-none">
-          <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider shrink-0">
-            Quick:
-          </span>
-          {TOP_TRENDING_LOOKS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setWheelBlend([]);
-                setLevel(item.level);
-                setPrimaryTone(item.primaryTone);
-                setSecondaryTone(item.secondaryTone);
-              }}
-              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-bold bg-neutral-900 hover:bg-neutral-800 text-neutral-300 border border-neutral-800 transition-colors shrink-0 cursor-pointer"
-            >
-              <span
-                className="h-2 w-2 rounded-full shrink-0"
-                style={{
-                  backgroundColor: lightPhotoShade(getHairPreviewShade({
-                    level: item.level,
-                    primaryTone: item.primaryTone,
-                    secondaryTone: item.secondaryTone,
-                    intensity: toneIntensity,
-                  }), lightingMode).base,
-                }}
-              />
-              <span>{item.name}</span>
-            </button>
-          ))}
         </div>
       </div>
 
@@ -391,6 +314,7 @@ export default function TargetColourPage() {
             onSelect={handleSelectFromWheel}
             blendSelections={wheelBlend.length > 0 ? wheelBlend : undefined}
             onBlendChange={handleWheelBlendChange}
+            onPreviewChange={setLiveWheelPreview}
           />
         )}
 
@@ -398,6 +322,7 @@ export default function TargetColourPage() {
           <VisualLookbook
             selectedLevel={level}
             selectedPrimaryTone={primaryTone}
+            selectedSecondaryTone={secondaryTone}
             onSelectLook={handleSelectFromLookbook}
             startingLevel={startingLevel}
           />
@@ -426,64 +351,58 @@ export default function TargetColourPage() {
             />
           </div>
         )}
-
-        {activeTab === "STEPS" && (
-          <ColourAchievementSteps
-            assessment={assessmentData}
-            targetColour={targetColourObj}
-            onProceedToFormulation={handleProceedToFormulation}
-          />
-        )}
       </div>
 
-      {/* 4. Compact Service Options (Technique + Brand) */}
-      <div className="rounded-2xl border border-neutral-800 bg-neutral-900/70 p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Application Technique">
-          <span className="text-[11px] font-black text-neutral-400 uppercase tracking-wider mr-1">
-            Technique:
+      {/* 4. Organized Service Options (Technique + Brand) */}
+      <div className="rounded-3xl border border-neutral-800 bg-neutral-900/80 p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto] gap-4 items-center">
+        <div className="space-y-2" role="radiogroup" aria-label="Application Technique">
+          <span className="text-[11px] font-black text-neutral-400 uppercase tracking-wider block">
+            Application Technique
           </span>
-          {[
-            { id: "ALL_OVER" as ApplicationTechnique, icon: "✨", label: "Full Head" },
-            { id: "ROOT_TOUCH_UP" as ApplicationTechnique, icon: "🌱", label: "Roots" },
-            { id: "DUAL_APPLICATION" as ApplicationTechnique, icon: "⚖️", label: "Dual Zone" },
-            { id: "SHADOW_ROOT" as ApplicationTechnique, icon: "🌑", label: "Shadow Root" },
-            { id: "COLOR_MELT" as ApplicationTechnique, icon: "🌊", label: "Melt" },
-            { id: "GLOSS_TONING" as ApplicationTechnique, icon: "💎", label: "Gloss" },
-            { id: "BALAYAGE" as ApplicationTechnique, icon: "☀️", label: "Balayage" },
-          ].map((t) => {
-            const active = selectedTechnique === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => {
-                  setSelectedTechnique(t.id);
-                  setActiveTechnique(t.id);
-                }}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer border ${
-                  active
-                    ? "bg-amber-400 text-neutral-950 border-amber-300"
-                    : "bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600 hover:text-white"
-                }`}
-              >
-                <span>{t.icon}</span>
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: "ALL_OVER" as ApplicationTechnique, icon: "✨", label: "Full Head" },
+              { id: "ROOT_TOUCH_UP" as ApplicationTechnique, icon: "🌱", label: "Roots" },
+              { id: "DUAL_APPLICATION" as ApplicationTechnique, icon: "⚖️", label: "Dual Zone" },
+              { id: "SHADOW_ROOT" as ApplicationTechnique, icon: "🌑", label: "Shadow Root" },
+              { id: "COLOR_MELT" as ApplicationTechnique, icon: "🌊", label: "Melt" },
+              { id: "GLOSS_TONING" as ApplicationTechnique, icon: "💎", label: "Gloss" },
+              { id: "BALAYAGE" as ApplicationTechnique, icon: "☀️", label: "Balayage" },
+            ].map((t) => {
+              const active = selectedTechnique === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setSelectedTechnique(t.id);
+                    setActiveTechnique(t.id);
+                  }}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer border ${
+                    active
+                      ? "bg-amber-400 text-neutral-950 border-amber-300"
+                      : "bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600 hover:text-white"
+                  }`}
+                >
+                  <span aria-hidden="true">{t.icon}</span>
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <label className="flex items-center gap-2 shrink-0">
+        <label className="flex flex-col gap-1.5 shrink-0 lg:min-w-[220px]">
           <span className="text-[11px] font-black text-neutral-400 uppercase tracking-wider">
-            Brand:
+            Salon Brand
           </span>
           <select
             aria-label="Salon Brand"
             value={selectedManufacturerId}
             onChange={(e) => setSelectedManufacturerId(e.target.value)}
-            className="rounded-xl border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-xs font-bold text-white focus:border-amber-400 focus:outline-none cursor-pointer"
+            className="rounded-xl border border-neutral-700 bg-neutral-950 px-3.5 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none cursor-pointer"
           >
             {manufacturers.map((m) => (
               <option key={m.id} value={m.id}>
@@ -496,12 +415,24 @@ export default function TargetColourPage() {
 
       {/* 5. Live Hair Strand & Lighting Preview */}
       <StrandColourView
-        shade={{ level, primaryTone, secondaryTone, intensity: toneIntensity, blendShades }}
+        isLivePreview={activeTab === "WHEEL" && liveWheelPreview !== null}
+        shade={
+          activeTab === "WHEEL" && liveWheelPreview
+            ? {
+                level: liveWheelPreview.level,
+                primaryTone: liveWheelPreview.primaryTone,
+                secondaryTone: liveWheelPreview.secondaryTone,
+                intensity: liveWheelPreview.intensity,
+                blendShades: liveWheelPreview.blendShades,
+              }
+            : { level, primaryTone, secondaryTone, intensity: toneIntensity, blendShades }
+        }
         lightingMode={lightingMode}
         onLightingModeChange={setLightingMode}
         technique={selectedTechnique}
         onShadeChange={(depth, primary, secondary) => {
           setWheelBlend([]);
+          setLiveWheelPreview(null);
           setLevel(depth);
           setPrimaryTone(primary);
           setSecondaryTone(secondary);

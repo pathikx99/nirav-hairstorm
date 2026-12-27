@@ -139,8 +139,7 @@ export function VisualGreySelector({ value, hair, onChange }: VisualGreySelector
       </div>
 
       <p className="mt-3 rounded-xl bg-neutral-900 px-3 py-2 text-xs text-neutral-300">
-        {value}% grey in this region. Record any differences between roots, mid-lengths and ends.
-        The coverage plan depends on the full assessment and target colour.
+        {value}% grey selected. The coverage plan depends on the full assessment and target colour.
       </p>
     </div>
   );
