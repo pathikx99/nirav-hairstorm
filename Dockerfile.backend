@@ -8,13 +8,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install python dependencies from pyproject.toml
-COPY pyproject.toml .
+# Install python dependencies from pyproject.toml (hatchling requires README.md and backend/)
+COPY pyproject.toml README.md ./
+COPY backend /app/backend
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir .
 
-# Copy application, migration config, and seed data
-COPY backend /app/backend
+# Copy migration config and seed data
 COPY data /app/data
 COPY database /app/database
 COPY alembic.ini /app/alembic.ini
