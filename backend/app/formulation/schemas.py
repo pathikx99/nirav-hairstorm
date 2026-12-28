@@ -101,6 +101,16 @@ class ClientHistoryInput(BaseModel):
         max_length=500,
         description="Optional water quality details (e.g. borewell water, copper pipes, municipal hardness).",
     )
+    client_age: int | None = Field(
+        default=None,
+        ge=0,
+        le=120,
+        description="Optional client age in years; permanent oxidative hair dyes are prohibited under age 16.",
+    )
+    eye_area_application: bool = Field(
+        default=False,
+        description="Set True if the user attempts to apply scalp hair dye to eyebrows or eyelashes (strictly prohibited).",
+    )
 
 
 class HairRegionInput(BaseModel):
@@ -286,11 +296,71 @@ class FormulationEvaluateRequest(BaseModel):
         default=None,
         description="Application technique: 'ALL_OVER', 'ROOT_TOUCH_UP', 'SHADOW_ROOT', 'COLOR_MELT', 'GLOSS_TONING', 'BALAYAGE'.",
     )
-    excluded_shade_codes: list[str] = Field(
+    excluded_shade_codes: list[Annotated[str, Field(max_length=32)]] = Field(
         default_factory=list,
-        max_length=64,
+        max_length=500,
         description="Shade codes currently out of stock in the preferred manufacturer (excluded before Tier 1/Tier 2).",
     )
+    excluded_shade_codes_by_brand: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description=(
+            "Optional per-manufacturer out-of-stock shade codes keyed by manufacturer UUID string. "
+            "Respected across Tier 1, Tier 2 whole-bowl brand fallback, and cross-brand comparison."
+        ),
+    )
+
+    @field_validator("excluded_shade_codes_by_brand")
+    @classmethod
+    def _validate_excluded_by_brand(
+        cls, value: dict[str, list[str]]
+    ) -> dict[str, list[str]]:
+        if len(value) > 64:
+            raise ValueError("Too many manufacturers in excluded_shade_codes_by_brand (max 64).")
+        cleaned: dict[str, list[str]] = {}
+        for brand_id, codes in value.items():
+            clean_brand_id = brand_id.strip()
+            if not clean_brand_id or len(clean_brand_id) > 64:
+                raise ValueError("Manufacturer key in excluded_shade_codes_by_brand must be 1–64 characters.")
+            if len(codes) > 500:
+                raise ValueError(
+                    f"Too many excluded shade codes for manufacturer '{clean_brand_id}' (max 500)."
+                )
+            dedup: list[str] = []
+            seen: set[str] = set()
+            for code in codes:
+                c = (code or "").strip()
+                if not c or len(c) > 32:
+                    continue
+                cu = c.upper()
+                if cu not in seen:
+                    seen.add(cu)
+                    dedup.append(c)
+            if dedup:
+                cleaned[clean_brand_id] = dedup
+        return cleaned
+
+    stage_manufacturer_ids: dict[int, UUID] = Field(
+        default_factory=dict,
+        description=(
+            "Optional separate-bowl cross-brand override mapping 1-based stage_number "
+            "to a manufacturer UUID. Each bowl uses strictly ONE manufacturer's products "
+            "and developer (Principle 4); two brands are never mixed in the same bowl."
+        ),
+    )
+
+    @field_validator("stage_manufacturer_ids")
+    @classmethod
+    def _validate_stage_manufacturer_ids(
+        cls, value: dict[int, UUID]
+    ) -> dict[int, UUID]:
+        if len(value) > 10:
+            raise ValueError("Too many stage manufacturer overrides (max 10).")
+        for stage_num in value:
+            if stage_num < 1 or stage_num > 10:
+                raise ValueError(
+                    f"Invalid stage_number {stage_num} in stage_manufacturer_ids (must be 1–10)."
+                )
+        return value
 
     @model_validator(mode="after")
     def _validate_inputs_present(self) -> FormulationEvaluateRequest:
@@ -418,6 +488,14 @@ class FormulationStage(BaseModel):
 
     stage_number: int = Field(
         description="Execution order: 1, 2, ...",
+    )
+    manufacturer_id: UUID | None = Field(
+        default=None,
+        description="Manufacturer UUID supplying this bowl's products and developer.",
+    )
+    manufacturer_name: str | None = Field(
+        default=None,
+        description="Manufacturer trade name supplying this bowl's products and developer.",
     )
     service_type: ServiceClassificationEnum = Field(
         description="Service type for this stage (e.g. LIGHTENING, TONING, DEPOSIT, LIFTING).",
@@ -725,6 +803,10 @@ class FormulationResultResponse(BaseModel):
     cross_brand_alternatives: list[CrossBrandPlanSummary] = Field(
         default_factory=list,
         description="Structured per-manufacturer formulation summaries when mode is CROSS_BRAND_COMPARISON.",
+    )
+    is_cross_brand_multi_bowl: bool = Field(
+        default=False,
+        description="True when separate bowls/stages intentionally use different manufacturers (never mixed in the same bowl).",
     )
     fallback_recommendation: BrandFallbackRecommendation | None = Field(
         default=None,

@@ -33,6 +33,18 @@
       "document_version": "1.0",
       "permission_status": "GRANTED",
       "verification_status": "VERIFIED"
+    },
+    {
+      "key": "skp_igora_conversion_guide_2021",
+      "title": "Schwarzkopf Professional IGORA ROYAL Conversion Guide (06/2021)",
+      "publisher": "Henkel Schwarzkopf Professional",
+      "document_type": "CONVERSION_GUIDE",
+      "market": "GLOBAL",
+      "language": "en",
+      "document_version": "2021-06",
+      "source_url": "https://skp.media/qr/igora/assets/pdfs/IGORAROYALConversionGuide.pdf",
+      "permission_status": "GRANTED",
+      "verification_status": "VERIFIED"
     }
   ]
 }

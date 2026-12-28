@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import json
 import math
 import time
 from collections import OrderedDict, deque
@@ -14,74 +15,98 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from backend.app.api.v1.router import router as v1_router
-from backend.app.config import get_settings
-from backend.app.database.session import engine
+from backend.app.catalogue.store import JsonCatalogueStore
+from backend.app.config import APP_NAME, VERSION, get_settings
 
 
 # pyrefly: ignore[deprecated]
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Manage application startup and shutdown.
-
-    On startup:
-      - Ensures database schema is created.
-      - Auto-seeds catalogues from local data if unpopulated.
-    On shutdown:
-      - Disposes of connection engine gracefully.
-    """
-    settings = get_settings()
-    if settings.USE_JSON_CATALOGUE:
-        from backend.app.catalogue.store import JsonCatalogueStore
-
-        JsonCatalogueStore.get().ensure_loaded()
-        yield
-        return
-
-    from pathlib import Path
-
-    from sqlalchemy import select
-
-    from backend.app.database.base import Base
-    from backend.app.database.session import async_session_factory
-    from backend.app.manufacturers.importer import CatalogueImporter
-    from backend.app.manufacturers.loreal_seeder import seed_loreal_india
-    from backend.app.manufacturers.wella_seeder import seed_wella_india
-    from backend.app.models.manufacturers import Manufacturer
-
-    # Startup — ensure tables exist
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-    # Auto-seed if empty
-    async with async_session_factory() as session:
-        res = await session.execute(select(Manufacturer).limit(1))
-        if res.scalars().first() is None:
-            await seed_wella_india(session)
-            await seed_loreal_india(session)
-            for brand_dir in (
-                "schwarzkopf",
-                "alfaparf",
-                "proads",
-                "keune",
-                "goldwell",
-                "matrix",
-                "wella_illumina",
-                "wella_pure_perfection",
-            ):
-                bpath = Path(f"data/manufacturers/{brand_dir}")
-                if bpath.exists():
-                    await CatalogueImporter.import_from_directory(
-                        session=session,
-                        directory=bpath,
-                        market="IN",
-                    )
-
+    """Load the in-memory JSON manufacturer catalogue on application startup."""
+    JsonCatalogueStore.get().ensure_loaded()
     yield
 
-    # Shutdown — release all pooled connections
-    await engine.dispose()
+
+class RequestBodyLimitMiddleware:
+    """Pure ASGI body-size limiter that rejects oversized chunked/streamed bodies without buffering past the cap."""
+
+    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        headers = dict(scope.get("headers") or [])
+        raw_cl = headers.get(b"content-length")
+        if raw_cl is not None:
+            try:
+                if int(raw_cl) > self.max_bytes:
+                    await self._send_json(
+                        send,
+                        413,
+                        {"error": {"code": "PAYLOAD_TOO_LARGE", "detail": "Request body exceeds 1 MiB limit."}},
+                    )
+                    return
+            except ValueError:
+                await self._send_json(
+                    send,
+                    400,
+                    {"error": {"code": "INVALID_CONTENT_LENGTH", "detail": "Invalid Content-Length header."}},
+                )
+                return
+
+        total = 0
+        chunks: list[bytes] = []
+        more_body = True
+        while more_body:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body_part = message.get("body", b"")
+            total += len(body_part)
+            if total > self.max_bytes:
+                await self._send_json(
+                    send,
+                    413,
+                    {"error": {"code": "PAYLOAD_TOO_LARGE", "detail": "Request body exceeds 1 MiB limit."}},
+                )
+                return
+            if body_part:
+                chunks.append(body_part)
+            more_body = bool(message.get("more_body", False))
+
+        buffered = b"".join(chunks)
+        sent = False
+
+        async def replay_receive() -> Message:
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": buffered, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
+
+    @staticmethod
+    async def _send_json(send: Send, status_code: int, payload: dict[str, Any]) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        await send(
+            {
+                "type": "http.response.start",
+                "status": status_code,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode("ascii")),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
 
 
 def create_app() -> FastAPI:
@@ -89,8 +114,8 @@ def create_app() -> FastAPI:
     settings = get_settings()
 
     app = FastAPI(
-        title=settings.APP_NAME,
-        version=settings.VERSION,
+        title=APP_NAME,
+        version=VERSION,
         description="Universal Hair Colour Intelligence Platform",
         docs_url="/docs" if settings.DEBUG else None,
         redoc_url="/redoc" if settings.DEBUG else None,
@@ -98,10 +123,13 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    # ── Middleware ────────────────────────────────────────────────────
+    # ── Middleware (registered inner -> outer; Starlette executes LIFO) ──
+    # Execution order: CORS -> SecurityHeaders -> RateLimit -> BodyLimit -> Router
     MAX_BODY_BYTES = 1_048_576  # 1 MiB cap for JSON API requests
     rate_buckets: OrderedDict[str, deque[float]] = OrderedDict()
     MAX_TRACKED_IPS = 10_000
+
+    app.add_middleware(RequestBodyLimitMiddleware, max_bytes=MAX_BODY_BYTES)
 
     def _is_trusted_proxy(ip_str: str, trusted_entries: list[str]) -> bool:
         if "*" in trusted_entries:
@@ -177,9 +205,13 @@ def create_app() -> FastAPI:
         bucket = rate_buckets.get(client_ip)
         if bucket is None:
             if len(rate_buckets) >= MAX_TRACKED_IPS:
-                stale_ips = [ip for ip, b in rate_buckets.items() if not b or b[-1] < cutoff]
-                for ip in stale_ips:
-                    del rate_buckets[ip]
+                # OrderedDict is sorted by recency via move_to_end; evict oldest entries in O(1) amortized
+                for _ in range(min(64, len(rate_buckets))):
+                    oldest_ip, oldest_bucket = next(iter(rate_buckets.items()))
+                    if not oldest_bucket or oldest_bucket[-1] < cutoff:
+                        rate_buckets.popitem(last=False)
+                    else:
+                        break
                 while len(rate_buckets) >= MAX_TRACKED_IPS:
                     rate_buckets.popitem(last=False)
             bucket = deque()
@@ -219,32 +251,6 @@ def create_app() -> FastAPI:
         return response
 
     @app.middleware("http")
-    async def limit_request_body_size(
-        request: Request,
-        call_next: Callable[[Request], Awaitable[Response]],
-    ) -> Response:
-        content_length = request.headers.get("content-length")
-        if content_length:
-            try:
-                if int(content_length) > MAX_BODY_BYTES:
-                    return JSONResponse(
-                        status_code=413,
-                        content={"error": {"code": "PAYLOAD_TOO_LARGE", "detail": "Request body exceeds 1 MiB limit."}},
-                    )
-            except ValueError:
-                return JSONResponse(
-                    status_code=400,
-                    content={"error": {"code": "INVALID_CONTENT_LENGTH", "detail": "Invalid Content-Length header."}},
-                )
-        body = await request.body()
-        if len(body) > MAX_BODY_BYTES:
-            return JSONResponse(
-                status_code=413,
-                content={"error": {"code": "PAYLOAD_TOO_LARGE", "detail": "Request body exceeds 1 MiB limit."}},
-            )
-        return await call_next(request)
-
-    @app.middleware("http")
     async def add_security_headers(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
@@ -263,9 +269,9 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.CORS_ORIGINS,
-        allow_credentials=True,
+        allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization", "X-Inventory-Key"],
+        allow_headers=["Content-Type", "Authorization"],
     )
 
     # ── Exception handlers ───────────────────────────────────────────
@@ -279,8 +285,8 @@ def create_app() -> FastAPI:
     async def health_check() -> dict[str, str]:
         return {
             "status": "healthy",
-            "app": settings.APP_NAME,
-            "version": settings.VERSION,
+            "app": APP_NAME,
+            "version": VERSION,
         }
 
     return app

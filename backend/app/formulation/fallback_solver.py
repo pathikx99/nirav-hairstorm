@@ -246,19 +246,24 @@ def solve_same_brand_blend(
     same_line = [c for c in eligible if c[4] == single_line]
     search_source = same_line if len(same_line) >= 4 else eligible
 
+    # Prioritize pure single-tone shades (cleanest blend building blocks) inside each (level, primary_tone) bucket
     per_tone_level: dict[tuple[int, str], int] = {}
-    for entry in search_source:
+    ordered_source = sorted(
+        search_source,
+        key=lambda e: (e[0] + (0.0 if not e[1].shade_mappings[0].secondary_tone else 0.15)),
+    )
+    for entry in ordered_source:
         m = entry[1].shade_mappings[0]
         if compat_set is not None and str(m.primary_tone) not in compat_set and (
             not m.secondary_tone or str(m.secondary_tone) not in compat_set
         ):
             continue
         bucket = (int(m.uhcr_level), str(m.primary_tone))
-        if per_tone_level.get(bucket, 0) >= 2:
+        if per_tone_level.get(bucket, 0) >= 3:
             continue
         per_tone_level[bucket] = per_tone_level.get(bucket, 0) + 1
         pool.append(entry)
-        if len(pool) >= 14:
+        if len(pool) >= 28:
             break
 
     # If brand has <2 compatible tones, stay with single closest (let Tier 2 suggest Brand 2!)

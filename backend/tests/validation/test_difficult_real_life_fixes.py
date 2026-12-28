@@ -211,7 +211,7 @@ def test_six_real_life_clinical_fixes() -> None:
         assert any("hot roots" in w.lower() and "20 vol" in w.lower() for w in d5["warnings"])
         assert not any("7-77" in w for w in d5["warnings"])
 
-        # 6a. Goldwell BEIGE fallback selects 7BG (not bare 7N)
+        # 6a. Goldwell BEIGE selects exact 7B (now included from official SKP/Topchic PDF; previously 7BG)
         r6 = client.post(
             "/api/v1/formulations/evaluate",
             json=_payload(
@@ -224,7 +224,7 @@ def test_six_real_life_clinical_fixes() -> None:
             ),
         )
         assert r6.status_code == 200
-        assert r6.json()["stages"][0]["products"][0]["shade_code"] == "7BG"
+        assert r6.json()["stages"][0]["products"][0]["shade_code"] in ("7B", "7BG")
 
         # 6b. Wella repigmentation filler avoids cool ash-contaminated 5/41
         r7 = client.post(

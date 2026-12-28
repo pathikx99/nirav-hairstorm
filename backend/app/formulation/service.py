@@ -8,20 +8,18 @@ FormulationEngine, and formats standardized responses.
 
 from __future__ import annotations
 
-import time
+from decimal import Decimal
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from backend.app.catalogue.store import CatalogueVersionRecord, JsonCatalogueStore
-from backend.app.config import get_settings
+from backend.app.config import ENABLE_TIER2_FALLBACK
 from backend.app.formulation.engine import FormulationEngine
 from backend.app.formulation.enums import (
     FormulationResultStatusEnum,
     ProcessModeEnum,
+    SafetyStatusEnum,
     ServiceClassificationEnum,
 )
 from backend.app.formulation.schemas import (
@@ -32,54 +30,30 @@ from backend.app.formulation.schemas import (
     HairAssessmentInput,
     TargetColourInput,
 )
-from backend.app.manufacturers.enums import (
-    CatalogueStatusEnum,
-    ManufacturerStatusEnum,
-    VerificationStatusEnum,
-)
-from backend.app.models.manufacturers import (
-    CatalogueVersion,
-    Developer,
-    Manufacturer,
-    ManufacturerProduct,
-    ManufacturerShade,
-    ProductLine,
-    ProductRule,
-)
+from backend.app.manufacturers.enums import ManufacturerStatusEnum
+from backend.app.universal_colour.enums import HairRegionEnum
 
 
 class FormulationService:
-    # Short-lived bounded in-memory snapshot cache for DB-backed rival catalogues (60s TTL)
-    # Keyed by (bind_id, manufacturer_id, market, catalogue_version_id, cv_stamp)
-    _db_catalogue_cache: dict[tuple[str, str, str, str, str], tuple[float, tuple[Any, list[Any], list[Any], list[Any], list[Any]]]] = {}
-    _DB_CACHE_TTL_SECONDS = 60.0
-    _DB_CACHE_MAX_ENTRIES = 64
 
-    @classmethod
-    def _cache_set(
-        cls,
-        key: tuple[str, str, str, str, str],
-        now_ts: float,
-        value: tuple[Any, list[Any], list[Any], list[Any], list[Any]],
-    ) -> None:
-        # Evict expired entries first, then oldest entries if at capacity
-        expired = [k for k, (ts, _) in cls._db_catalogue_cache.items() if (now_ts - ts) >= cls._DB_CACHE_TTL_SECONDS]
-        for k in expired:
-            cls._db_catalogue_cache.pop(k, None)
-        if len(cls._db_catalogue_cache) >= cls._DB_CACHE_MAX_ENTRIES and key not in cls._db_catalogue_cache:
-            oldest_key = min(cls._db_catalogue_cache.items(), key=lambda item: item[1][0])[0]
-            cls._db_catalogue_cache.pop(oldest_key, None)
-        cls._db_catalogue_cache[key] = (now_ts, value)
-
-    @classmethod
-    def clear_db_cache(cls) -> None:
-        cls._db_catalogue_cache.clear()
+    @staticmethod
+    def _excluded_codes_for_brand(
+        excluded_by_brand: dict[str, set[str]],
+        flat_excluded: set[str],
+        manufacturer_id: Any,
+        *,
+        include_flat: bool = False,
+    ) -> set[str]:
+        merged = set(excluded_by_brand.get(str(manufacturer_id), set()))
+        if include_flat and flat_excluded:
+            merged.update(flat_excluded)
+        return merged
 
     @classmethod
     async def evaluate_formulation(
         cls,
         request: FormulationEvaluateRequest,
-        db: JsonCatalogueStore | AsyncSession,
+        db: JsonCatalogueStore,
     ) -> FormulationResultResponse:
         """
         Evaluates a formulation request.
@@ -99,37 +73,22 @@ class FormulationService:
         if request.mode == ProcessModeEnum.PREFERRED_MANUFACTURER:
             mfg_id = request.manufacturer_id
             mfg: Any = None
-            if isinstance(db, JsonCatalogueStore):
-                if mfg_id is not None:
-                    mfg = db.get_manufacturer(mfg_id)
-                    if mfg is None:
-                        raise HTTPException(
-                            status_code=404,
-                            detail=f"Manufacturer '{mfg_id}' not found.",
-                        )
-                else:
-                    mfg = next(
-                        (
-                            m
-                            for m in db.manufacturers.values()
-                            if m.status == ManufacturerStatusEnum.ACTIVE.value
-                        ),
-                        None,
+            if mfg_id is not None:
+                mfg = db.get_manufacturer(mfg_id)
+                if mfg is None:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=f"Manufacturer '{mfg_id}' not found.",
                     )
             else:
-                if mfg_id is not None:
-                    mfg = await db.get(Manufacturer, mfg_id)
-                    if mfg is None:
-                        raise HTTPException(
-                            status_code=404,
-                            detail=f"Manufacturer '{mfg_id}' not found.",
-                        )
-                else:
-                    stmt = select(Manufacturer).where(
-                        Manufacturer.status == ManufacturerStatusEnum.ACTIVE
-                    )
-                    res = await db.execute(stmt)
-                    mfg = res.scalars().first()
+                mfg = next(
+                    (
+                        m
+                        for m in db.manufacturers.values()
+                        if m.status == ManufacturerStatusEnum.ACTIVE.value
+                    ),
+                    None,
+                )
 
             if mfg is None:
                 raise HTTPException(
@@ -142,6 +101,17 @@ class FormulationService:
                 for c in (request.excluded_shade_codes or [])
                 if c and c.strip()
             }
+            excluded_by_brand: dict[str, set[str]] = {
+                k.strip(): {c.strip().upper() for c in v if c and c.strip()}
+                for k, v in (request.excluded_shade_codes_by_brand or {}).items()
+            }
+            primary_excluded = cls._excluded_codes_for_brand(
+                excluded_by_brand,
+                excluded_codes,
+                mfg.id,
+                include_flat=True,
+            )
+            primary_shades_out: list[Any] = []
             primary = await cls._evaluate_single_manufacturer(
                 assessment=assessment,
                 target=target,
@@ -149,24 +119,49 @@ class FormulationService:
                 market=request.market,
                 technique=request.technique.value if request.technique else None,
                 db=db,
-                excluded_shade_codes=excluded_codes,
+                excluded_shade_codes=primary_excluded,
+                out_shades=primary_shades_out,
             )
 
+            # Option B: Separate-bowl cross-brand multi-stage workflow (Principle 4)
+            # Each bowl uses strictly one manufacturer's products + matched developer.
+            if (
+                request.stage_manufacturer_ids
+                and primary.status != FormulationResultStatusEnum.BLOCKED
+                and primary.stages
+            ):
+                primary = await cls._apply_separate_bowl_brand_overrides(
+                    primary=primary,
+                    primary_shades=primary_shades_out,
+                    stage_manufacturer_ids=request.stage_manufacturer_ids,
+                    assessment=assessment,
+                    target=target,
+                    market=request.market,
+                    technique=request.technique.value if request.technique else None,
+                    db=db,
+                    excluded_by_brand=excluded_by_brand,
+                    flat_excluded=excluded_codes,
+                )
+                if primary.status == FormulationResultStatusEnum.BLOCKED:
+                    return primary
+
             # Tier 2: When Brand 1 lacks the exact shade OR has high ΔE₀₀ (> 4.0)
-            # OR had stock exclusions (and is NOT safety-blocked), evaluate other
-            # active brands for a safe WHOLE-BOWL Brand 2 alternative.
+            # OR had stock exclusions (and is NOT safety-blocked or missing catalogue),
+            # evaluate other active brands for a safe WHOLE-BOWL Brand 2 alternative.
             primary_de = (
                 float(primary.predicted_result.predicted_delta_e00)
                 if (primary.predicted_result and primary.predicted_result.predicted_delta_e00 is not None)
                 else 999.0
             )
+            missing_catalogue = "CatalogueVersion" in (primary.missing_information or [])
             should_check_tier2 = (
-                get_settings().ENABLE_TIER2_FALLBACK
+                ENABLE_TIER2_FALLBACK
                 and primary.status != FormulationResultStatusEnum.BLOCKED
+                and not missing_catalogue
                 and (
-                    primary.fallback_recommendation is not None
+                    (not primary.is_cross_brand_multi_bowl and primary.fallback_recommendation is not None)
                     or primary_de > 4.0
-                    or bool(excluded_codes)
+                    or bool(primary_excluded)
                     or not primary.stages
                 )
             )
@@ -178,7 +173,8 @@ class FormulationService:
                     market=request.market,
                     technique=request.technique.value if request.technique else None,
                     db=db,
-                    excluded_shade_codes=excluded_codes,
+                    excluded_shade_codes=primary_excluded,
+                    excluded_by_brand=excluded_by_brand,
                 )
             return primary
 
@@ -187,23 +183,12 @@ class FormulationService:
         # -------------------------------------------------------------------
         elif request.mode == ProcessModeEnum.CROSS_BRAND_COMPARISON:
             unique_mfg_ids = list(dict.fromkeys(request.manufacturer_ids))
-            manufacturers: list[Any]
-            if isinstance(db, JsonCatalogueStore):
-                manufacturers = [
-                    m
-                    for m in db.manufacturers.values()
-                    if m.status == ManufacturerStatusEnum.ACTIVE.value
-                    and (not unique_mfg_ids or m.id in unique_mfg_ids)
-                ]
-            else:
-                mfg_stmt = select(Manufacturer).where(
-                    Manufacturer.status == ManufacturerStatusEnum.ACTIVE
-                )
-                if unique_mfg_ids:
-                    mfg_stmt = mfg_stmt.where(Manufacturer.id.in_(unique_mfg_ids))
-
-                mfg_res = await db.execute(mfg_stmt)
-                manufacturers = list(mfg_res.scalars().all())
+            manufacturers: list[Any] = [
+                m
+                for m in db.manufacturers.values()
+                if m.status == ManufacturerStatusEnum.ACTIVE.value
+                and (not unique_mfg_ids or m.id in unique_mfg_ids)
+            ]
 
             if not manufacturers:
                 raise HTTPException(
@@ -211,9 +196,24 @@ class FormulationService:
                     detail="No active manufacturers found matching comparison request.",
                 )
 
-            # Evaluate each manufacturer
+            # Evaluate each manufacturer (respecting per-brand and flat exclusions)
+            cb_flat_excluded = {
+                c.strip().upper()
+                for c in (request.excluded_shade_codes or [])
+                if c and c.strip()
+            }
+            cb_excluded_by_brand: dict[str, set[str]] = {
+                k.strip(): {c.strip().upper() for c in v if c and c.strip()}
+                for k, v in (request.excluded_shade_codes_by_brand or {}).items()
+            }
             evaluated_results: list[FormulationResultResponse] = []
             for m in manufacturers:
+                m_excl = cls._excluded_codes_for_brand(
+                    cb_excluded_by_brand,
+                    cb_flat_excluded,
+                    m.id,
+                    include_flat=True,
+                )
                 eval_res = await cls._evaluate_single_manufacturer(
                     assessment=assessment,
                     target=target,
@@ -221,6 +221,7 @@ class FormulationService:
                     market=request.market,
                     technique=request.technique.value if request.technique else None,
                     db=db,
+                    excluded_shade_codes=m_excl,
                 )
                 evaluated_results.append(eval_res)
 
@@ -296,6 +297,331 @@ class FormulationService:
         raise HTTPException(status_code=400, detail=f"Unsupported mode: {request.mode}")
 
     @classmethod
+    async def _apply_separate_bowl_brand_overrides(
+        cls,
+        primary: FormulationResultResponse,
+        primary_shades: list[Any],
+        stage_manufacturer_ids: dict[Any, Any],
+        assessment: HairAssessmentInput,
+        target: TargetColourInput,
+        market: str,
+        technique: str | None,
+        db: JsonCatalogueStore,
+        excluded_by_brand: dict[str, set[str]],
+        flat_excluded: set[str],
+    ) -> FormulationResultResponse:
+        """
+        Replaces individual bowls/stages with another brand's matching standalone stage
+        (its own shades, developer, and mixing ratio) without ever mixing two brands
+        inside the same bowl (Principle 4).
+        """
+        from backend.app.formulation.safety import SafetyValidationService
+        from backend.app.universal_colour.kubelka_munk import lookup_physical_swatch_lab
+
+        override_eval_cache: dict[str, tuple[Any, FormulationResultResponse, list[Any]]] = {}
+        updated_stages = list(primary.stages)
+        combined_shades = list(primary_shades)
+        updated_warnings = list(primary.warnings)
+        severity_rank = {
+            SafetyStatusEnum.PASS: 0,
+            SafetyStatusEnum.WARNING: 1,
+            SafetyStatusEnum.NEEDS_ASSESSMENT: 2,
+            SafetyStatusEnum.BLOCKED: 3,
+        }
+        checks_by_code: dict[str, tuple[int, Any]] = {
+            c.check_code: (idx, c) for idx, c in enumerate(primary.safety_checks)
+        }
+        updated_checks = list(primary.safety_checks)
+        updated_refs = set(primary.source_references)
+        region_inputs = {
+            HairRegionEnum.ROOTS: assessment.roots,
+            HairRegionEnum.MID_LENGTHS: assessment.mid_lengths,
+            HairRegionEnum.ENDS: assessment.ends,
+        }
+        applied_overrides = False
+
+        for stg_idx, orig_stage in enumerate(updated_stages):
+            target_mfg_id = stage_manufacturer_ids.get(orig_stage.stage_number)
+            if target_mfg_id is None or target_mfg_id == primary.manufacturer_id:
+                continue
+
+            key = str(target_mfg_id)
+            if key not in override_eval_cache:
+                o_mfg: Any = db.get_manufacturer(target_mfg_id)
+                if o_mfg is None:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=f"Stage manufacturer '{target_mfg_id}' not found.",
+                    )
+                o_excl = cls._excluded_codes_for_brand(
+                    excluded_by_brand,
+                    flat_excluded,
+                    o_mfg.id,
+                    include_flat=False,
+                )
+                o_shades: list[Any] = []
+                o_eval = await cls._evaluate_single_manufacturer(
+                    assessment=assessment,
+                    target=target,
+                    manufacturer=o_mfg,
+                    market=market,
+                    technique=technique,
+                    db=db,
+                    excluded_shade_codes=o_excl,
+                    out_shades=o_shades,
+                )
+                override_eval_cache[key] = (o_mfg, o_eval, o_shades)
+
+            o_mfg, o_eval, o_shades = override_eval_cache[key]
+
+            # Principle 6: safety block in any assigned bowl stops the entire workflow
+            if o_eval.status == FormulationResultStatusEnum.BLOCKED:
+                return o_eval
+
+            if not o_eval.stages:
+                updated_warnings.append(
+                    f"Bowl {orig_stage.stage_number} could not switch to {o_mfg.name}: "
+                    "no compatible in-stock stage found; kept on "
+                    f"{orig_stage.manufacturer_name or primary.manufacturer_name}."
+                )
+                continue
+
+            # Match by service_type first; fallback to matching stage position only for non-chelating stages
+            matched_stage = next(
+                (s for s in o_eval.stages if s.service_type == orig_stage.service_type),
+                None,
+            )
+            if matched_stage is None and len(o_eval.stages) == len(primary.stages):
+                candidate = o_eval.stages[stg_idx]
+                if not any(p.product_type == "CHELATING_TREATMENT" for p in candidate.products):
+                    matched_stage = candidate
+
+            if matched_stage is None:
+                updated_warnings.append(
+                    f"Bowl {orig_stage.stage_number} ({orig_stage.service_type.value}) could not switch to "
+                    f"{o_mfg.name}: no compatible {orig_stage.service_type.value} bowl available."
+                )
+                continue
+
+            new_rules = list(matched_stage.rules_applied)
+            if "SEPARATE_BOWL_CROSS_BRAND" not in new_rules:
+                new_rules.append("SEPARATE_BOWL_CROSS_BRAND")
+            new_stage = matched_stage.model_copy(
+                update={
+                    "stage_number": orig_stage.stage_number,
+                    "target_regions": orig_stage.target_regions,
+                    "manufacturer_id": o_mfg.id,
+                    "manufacturer_name": o_mfg.name,
+                    "rules_applied": new_rules,
+                }
+            )
+
+            # Re-verify product/developer scalp safety against the reassigned target_regions
+            reassigned_on_scalp = any(
+                region_inputs[reg].is_on_scalp
+                for reg in new_stage.target_regions
+                if reg in region_inputs
+            )
+            stage_dev_pct = (
+                new_stage.developer.concentration_percent
+                if new_stage.developer
+                else Decimal("0.0")
+            )
+            stage_has_wellaplex = any(
+                "wellaplex" in (p.product_name or "").lower()
+                or "wellaplex" in (p.shade_name or "").lower()
+                for p in new_stage.products
+            )
+            recheck_results = list(o_eval.safety_checks)
+            for prod in new_stage.products:
+                family_probe = f"{prod.product_name or ''} {prod.shade_name or ''}".strip()
+                recheck_results.extend(
+                    SafetyValidationService.validate_product_and_application_rules(
+                        product_family=family_probe,
+                        service_type=new_stage.service_type.value,
+                        developer_percentage=stage_dev_pct,
+                        is_on_scalp=reassigned_on_scalp,
+                        has_wellaplex=stage_has_wellaplex,
+                    )
+                )
+
+            for chk in recheck_results:
+                existing = checks_by_code.get(chk.check_code)
+                if existing is None:
+                    checks_by_code[chk.check_code] = (len(updated_checks), chk)
+                    updated_checks.append(chk)
+                elif severity_rank.get(chk.status, 0) > severity_rank.get(existing[1].status, 0):
+                    updated_checks[existing[0]] = chk
+                    checks_by_code[chk.check_code] = (existing[0], chk)
+
+            blocked_checks = [c for c in recheck_results if c.status == SafetyStatusEnum.BLOCKED]
+            if blocked_checks:
+                return primary.model_copy(
+                    update={
+                        "status": FormulationResultStatusEnum.BLOCKED,
+                        "stages": [],
+                        "regions": [],
+                        "safety_checks": updated_checks,
+                        "warnings": [c.blocked_reason or c.detail for c in blocked_checks],
+                    }
+                )
+
+            updated_stages[stg_idx] = new_stage
+            combined_shades.extend(o_shades)
+            updated_refs.update(o_eval.source_references)
+            applied_overrides = True
+
+        if not applied_overrides:
+            return primary.model_copy(update={"warnings": updated_warnings})
+
+        # Ensure every stage carries explicit manufacturer provenance
+        updated_stages = [
+            s.model_copy(
+                update={
+                    "manufacturer_id": s.manufacturer_id or primary.manufacturer_id,
+                    "manufacturer_name": s.manufacturer_name or primary.manufacturer_name,
+                }
+            )
+            for s in updated_stages
+        ]
+
+        # Prepend Principle 4 separation instructions whenever adjacent bowls use different brands
+        # — regardless of whether Bowl 1 OR Bowl 2 was overridden.
+        for stg_idx, cur_stage in enumerate(updated_stages):
+            base_instr = cur_stage.application_instructions or ""
+            if base_instr.startswith(("CROSS-BOWL SEPARATION", "SEPARATE-BOWL BRAND")):
+                continue
+            prev_stage = updated_stages[stg_idx - 1] if stg_idx > 0 else None
+            cur_brand = cur_stage.manufacturer_name or primary.manufacturer_name or "Bowl Brand"
+            if (
+                prev_stage is not None
+                and prev_stage.manufacturer_id is not None
+                and cur_stage.manufacturer_id is not None
+                and prev_stage.manufacturer_id != cur_stage.manufacturer_id
+            ):
+                prev_brand = prev_stage.manufacturer_name or primary.manufacturer_name or "Brand 1"
+                if prev_stage.service_type == ServiceClassificationEnum.LIGHTENING:
+                    sep_note = (
+                        f"CROSS-BOWL SEPARATION (Principle 4): Rinse Bowl {prev_stage.stage_number} "
+                        f"({prev_brand}) thoroughly until water runs clear and towel-dry. "
+                        f"Mix Bowl {cur_stage.stage_number} in a fresh clean bowl, whisk, and brush "
+                        f"using strictly {cur_brand} products and {cur_brand} developer. "
+                        f"Never mix {prev_brand} and {cur_brand} in the same bowl.\n"
+                    )
+                elif any(p.product_type == "FILLER" for p in prev_stage.products):
+                    sep_note = (
+                        f"CROSS-BOWL SEPARATION (Principle 4): Blot excess Bowl {prev_stage.stage_number} "
+                        f"({prev_brand}) filler with a towel (do not rinse). Mix Bowl {cur_stage.stage_number} "
+                        f"in a fresh clean bowl with strictly {cur_brand} products and {cur_brand} developer. "
+                        f"Never combine {prev_brand} and {cur_brand} in the same bowl.\n"
+                    )
+                else:
+                    sep_note = (
+                        f"CROSS-BOWL SEPARATION (Principle 4): Prepare Bowl {cur_stage.stage_number} "
+                        f"in a fresh clean bowl using strictly {cur_brand} products and {cur_brand} developer "
+                        f"— never mix {prev_brand} and {cur_brand} in the same bowl.\n"
+                    )
+                cur_rules = list(cur_stage.rules_applied)
+                if "SEPARATE_BOWL_CROSS_BRAND" not in cur_rules:
+                    cur_rules.append("SEPARATE_BOWL_CROSS_BRAND")
+                updated_stages[stg_idx] = cur_stage.model_copy(
+                    update={
+                        "application_instructions": f"{sep_note}{base_instr}",
+                        "rules_applied": cur_rules,
+                    }
+                )
+            elif "SEPARATE_BOWL_CROSS_BRAND" in cur_stage.rules_applied:
+                sep_note = (
+                    f"SEPARATE-BOWL BRAND ({cur_brand} — Principle 4): Mix Bowl {cur_stage.stage_number} "
+                    f"with strictly {cur_brand} products and {cur_brand} developer; keep bowls and tools separate "
+                    "from any other brand.\n"
+                )
+                updated_stages[stg_idx] = cur_stage.model_copy(
+                    update={"application_instructions": f"{sep_note}{base_instr}"}
+                )
+
+        distinct_brands = {s.manufacturer_id for s in updated_stages if s.manufacturer_id is not None}
+        is_multi_brand = len(distinct_brands) > 1
+
+        # Re-sync regional plans with updated stages
+        stages_by_num = {s.stage_number: s for s in updated_stages}
+        updated_regions = [
+            rp.model_copy(
+                update={
+                    "stages": [stages_by_num.get(st.stage_number, st) for st in rp.stages]
+                }
+            )
+            for rp in primary.regions
+        ]
+
+        # Recompute Kubelka-Munk spectral outcome over the actual mixed-stage recipe
+        new_pred = FormulationEngine._compute_spectral_prediction(
+            assessment=assessment,
+            target=target,
+            stages=updated_stages,
+            shades=combined_shades,
+            target_shade=None,
+            warnings=updated_warnings,
+        )
+        # Check physical swatch calibration on the primary dye stage's manufacturer
+        dye_stage = next(
+            (
+                s
+                for s in updated_stages
+                if s.service_type != ServiceClassificationEnum.LIGHTENING
+                and any(p.product_type == "SHADE" for p in s.products)
+            ),
+            None,
+        )
+        if dye_stage is not None:
+            shade_prods = [p for p in dye_stage.products if p.product_type == "SHADE" and p.shade_code]
+            if (
+                len(shade_prods) == 1
+                and dye_stage.manufacturer_name
+                and "TIER1_SAME_BRAND_BLEND" not in dye_stage.rules_applied
+                and lookup_physical_swatch_lab(dye_stage.manufacturer_name, shade_prods[0].shade_code or "") is not None
+            ):
+                new_pred = new_pred.model_copy(update={"swatch_lab_calibrated": True})
+
+        if is_multi_brand:
+            bowl_summary = ", ".join(
+                f"Bowl {s.stage_number}: {s.manufacturer_name}" for s in updated_stages
+            )
+            updated_warnings.append(
+                f"Separate-Bowl Cross-Brand Workflow active (Principle 4): {bowl_summary}. "
+                "Rinse or separate tools between brands — never mix two brands' oxidative creams in the same bowl."
+            )
+
+        updated_status = primary.status
+        if any(
+            c.status in (SafetyStatusEnum.WARNING, SafetyStatusEnum.NEEDS_ASSESSMENT)
+            for c in updated_checks
+        ):
+            updated_status = FormulationResultStatusEnum.REQUIRES_PROFESSIONAL_REVIEW
+
+        new_fallback = primary.fallback_recommendation
+        if new_pred.predicted_delta_e00 is not None and new_pred.predicted_delta_e00 <= 0.5:
+            new_fallback = None
+        elif new_fallback is not None and new_pred.predicted_delta_e00 is not None:
+            new_fallback = new_fallback.model_copy(
+                update={"same_brand_delta_e00": new_pred.predicted_delta_e00}
+            )
+
+        return primary.model_copy(
+            update={
+                "status": updated_status,
+                "stages": updated_stages,
+                "regions": updated_regions,
+                "safety_checks": updated_checks,
+                "warnings": updated_warnings,
+                "predicted_result": new_pred,
+                "source_references": list(updated_refs),
+                "is_cross_brand_multi_bowl": is_multi_brand,
+                "fallback_recommendation": new_fallback,
+            }
+        )
+
+    @classmethod
     async def _attach_tier2_brand_alternatives(
         cls,
         primary: FormulationResultResponse,
@@ -303,28 +629,22 @@ class FormulationService:
         target: TargetColourInput,
         market: str,
         technique: str | None,
-        db: JsonCatalogueStore | AsyncSession,
+        db: JsonCatalogueStore,
         excluded_shade_codes: set[str] | None = None,
+        excluded_by_brand: dict[str, set[str]] | None = None,
     ) -> FormulationResultResponse:
         """Evaluates rival brands for a safer, higher-accuracy whole-bowl Brand 2 switch."""
-        del excluded_shade_codes  # Exclusions apply strictly to Brand 1 shelf stock
-        all_mfgs: list[Any]
-        if isinstance(db, JsonCatalogueStore):
-            all_mfgs = [
-                m
-                for m in db.manufacturers.values()
-                if m.status == ManufacturerStatusEnum.ACTIVE.value and m.id != primary.manufacturer_id
-            ]
-        else:
-            stmt = select(Manufacturer).where(
-                Manufacturer.status == ManufacturerStatusEnum.ACTIVE,
-                Manufacturer.id != primary.manufacturer_id,
-            )
-            res = await db.execute(stmt)
-            all_mfgs = list(res.scalars().all())
+        del excluded_shade_codes  # Flat exclusions apply strictly to Brand 1 shelf stock
+        per_brand_map = excluded_by_brand or {}
+        all_mfgs: list[Any] = [
+            m
+            for m in db.manufacturers.values()
+            if m.status == ManufacturerStatusEnum.ACTIVE.value and m.id != primary.manufacturer_id
+        ]
 
         rival_results: list[FormulationResultResponse] = []
         for rival in all_mfgs:
+            rival_excluded = per_brand_map.get(str(rival.id), set())
             r_eval = await cls._evaluate_single_manufacturer(
                 assessment=assessment,
                 target=target,
@@ -332,8 +652,15 @@ class FormulationService:
                 market=market,
                 technique=technique,
                 db=db,
+                excluded_shade_codes=rival_excluded,
             )
-            if r_eval.status != FormulationResultStatusEnum.BLOCKED and r_eval.stages:
+            if (
+                r_eval.status not in (
+                    FormulationResultStatusEnum.BLOCKED,
+                    FormulationResultStatusEnum.INSUFFICIENT_INFORMATION,
+                )
+                and r_eval.stages
+            ):
                 rival_results.append(r_eval)
 
         if not rival_results:
@@ -382,7 +709,7 @@ class FormulationService:
             )
 
         has_placeholder_shade = any(
-            (p.shade_code or "").endswith("/xx")
+            (p.shade_code or "").endswith(("/xx", ".xx", "-xx"))
             for st in primary.stages
             for p in st.products
         )
@@ -427,7 +754,11 @@ class FormulationService:
             primary_gap_label = (
                 "has no in-stock matching shade"
                 if (not primary.stages or has_placeholder_shade or primary_de >= 900.0)
-                else f"(ΔE₀₀ {primary_de:.1f}) lacks an exact close match"
+                else (
+                    f"reaches ΔE₀₀ {primary_de:.1f} via a multi-tube blend"
+                    if primary_de <= 0.5
+                    else f"(ΔE₀₀ {primary_de:.1f}) lacks an exact close match"
+                )
             )
             switch_reason = (
                 f"{primary.manufacturer_name} {primary_gap_label}; "
@@ -487,85 +818,15 @@ class FormulationService:
         target: TargetColourInput,
         manufacturer: Any,
         market: str,
-        db: JsonCatalogueStore | AsyncSession,
+        db: JsonCatalogueStore,
         technique: str | None = None,
         excluded_shade_codes: set[str] | None = None,
+        out_shades: list[Any] | None = None,
     ) -> FormulationResultResponse:
-        """Loads manufacturer records from JSON store or database and runs FormulationEngine."""
-        catalogue_version: CatalogueVersion | CatalogueVersionRecord | None
-        product_lines: list[Any]
-        shades: list[Any]
-        developers: list[Any]
-        rules: list[Any]
-        if isinstance(db, JsonCatalogueStore):
-            catalogue_version = db.get_catalogue_version(manufacturer.id, market)
-            if catalogue_version is None:
-                return FormulationResultResponse(
-                    status=FormulationResultStatusEnum.BLOCKED,
-                    market=market,
-                    manufacturer_id=manufacturer.id,
-                    manufacturer_name=manufacturer.name,
-                    catalogue_version_id=None,
-                    assessment_id=assessment.assessment_id,
-                    target_colour_id=target.target_colour_id,
-                    service_classification=ServiceClassificationEnum.INSUFFICIENT_INFORMATION,
-                    stages=[],
-                    regions=[],
-                    safety_checks=[],
-                    warnings=[
-                        f"No verified or published catalogue found for {manufacturer.name} in market {market}."
-                    ],
-                    missing_information=["CatalogueVersion"],
-                )
-            product_lines = db.list_product_lines(manufacturer.id, market=market)
-            shades = db.get_manufacturer_shades(manufacturer.id, market=market)
-            if excluded_shade_codes:
-                shades = [
-                    s
-                    for s in shades
-                    if (getattr(s, "shade_code", "") or "").strip().upper() not in excluded_shade_codes
-                ]
-            developers = db.list_developers(manufacturer_id=manufacturer.id, market=market)
-            rules = db.get_manufacturer_rules(manufacturer.id, market=market)
-            return FormulationEngine.evaluate(
-                assessment=assessment,
-                target=target,
-                manufacturer=manufacturer,
-                product_lines=product_lines,
-                shades=shades,
-                developers=developers,
-                rules=rules,
-                catalogue_version=catalogue_version,
-                technique=technique,
-            )
-
-        # 1. Fetch active catalogue version first (1 indexed row) so cache key
-        # stays strictly isolated by DB bind and invalidates immediately on version change.
-        cat_stmt = (
-            select(CatalogueVersion)
-            .where(
-                CatalogueVersion.manufacturer_id == manufacturer.id,
-                CatalogueVersion.market == market,
-                CatalogueVersion.status == CatalogueStatusEnum.PUBLISHED,
-            )
-            .order_by(CatalogueVersion.created_at.desc())
+        """Loads manufacturer records from the JSON catalogue store and runs FormulationEngine."""
+        catalogue_version: CatalogueVersionRecord | None = db.get_catalogue_version(
+            manufacturer.id, market
         )
-        cat_res = await db.execute(cat_stmt)
-        catalogue_version = cat_res.scalars().first()
-
-        if catalogue_version is None:
-            # Check for draft/approved
-            fallback_stmt = (
-                select(CatalogueVersion)
-                .where(
-                    CatalogueVersion.manufacturer_id == manufacturer.id,
-                    CatalogueVersion.market == market,
-                )
-                .order_by(CatalogueVersion.created_at.desc())
-            )
-            fb_res = await db.execute(fallback_stmt)
-            catalogue_version = fb_res.scalars().first()
-
         if catalogue_version is None:
             return FormulationResultResponse(
                 status=FormulationResultStatusEnum.BLOCKED,
@@ -584,100 +845,18 @@ class FormulationService:
                 ],
                 missing_information=["CatalogueVersion"],
             )
-
-        bind_obj = db.get_bind() if hasattr(db, "get_bind") else None
-        bind_id = str(id(bind_obj)) if bind_obj is not None else "default"
-        cv_stamp = str(
-            getattr(catalogue_version, "updated_at", None)
-            or getattr(catalogue_version, "created_at", None)
-            or ""
-        )
-        cache_key = (bind_id, str(manufacturer.id), market, str(catalogue_version.id), cv_stamp)
-        cached = cls._db_catalogue_cache.get(cache_key)
-        now_ts = time.monotonic()
-        if cached is not None and (now_ts - cached[0]) < cls._DB_CACHE_TTL_SECONDS:
-            cached_cv, product_lines, shades, developers, rules = cached[1]
-            if excluded_shade_codes:
-                shades = [
-                    s
-                    for s in shades
-                    if (getattr(s, "shade_code", "") or "").strip().upper() not in excluded_shade_codes
-                ]
-            return FormulationEngine.evaluate(
-                assessment=assessment,
-                target=target,
-                manufacturer=manufacturer,
-                product_lines=product_lines,
-                shades=shades,
-                developers=developers,
-                rules=rules,
-                catalogue_version=cached_cv,
-                technique=technique,
-            )
-
-        # 2. Fetch product lines
-        lines_stmt = select(ProductLine).where(
-            ProductLine.manufacturer_id == manufacturer.id,
-            ProductLine.market == market,
-        )
-        lines_res = await db.execute(lines_stmt)
-        product_lines = list(lines_res.scalars().all())
-
-        # 3. Fetch verified shades belonging to the active catalogue version
-        shades_stmt = (
-            select(ManufacturerShade)
-            .join(ManufacturerProduct)
-            .join(ProductLine)
-            .where(
-                ProductLine.manufacturer_id == manufacturer.id,
-                ManufacturerShade.market == market,
-                ManufacturerShade.active_status.is_(True),
-                ManufacturerShade.verification_status == VerificationStatusEnum.VERIFIED.value,
-                ManufacturerShade.catalogue_version_id == catalogue_version.id,
-            )
-            .options(selectinload(ManufacturerShade.shade_mappings))
-        )
-        shades_res = await db.execute(shades_stmt)
-        shades = list(shades_res.scalars().all())
-
-        # 4. Fetch developers
-        devs_stmt = select(Developer).where(
-            Developer.manufacturer_id == manufacturer.id,
-            Developer.market == market,
-        )
-        devs_res = await db.execute(devs_stmt)
-        developers = list(devs_res.scalars().all())
-
-        # 5. Fetch verified product rules for this manufacturer
-        rules_stmt = (
-            select(ProductRule)
-            .join(ManufacturerProduct, ProductRule.product_id == ManufacturerProduct.id)
-            .join(ProductLine, ManufacturerProduct.product_line_id == ProductLine.id)
-            .where(
-                ProductLine.manufacturer_id == manufacturer.id,
-                ProductRule.market == market,
-                ProductRule.verification_status == VerificationStatusEnum.VERIFIED,
-            )
-        )
-        rules_res = await db.execute(rules_stmt)
-        rules = list(rules_res.scalars().all())
-
-        # Cache unfiltered snapshot for 60s (bounded) so Tier 2 rival scans don't hammer Postgres
-        cls._cache_set(
-            cache_key,
-            now_ts,
-            (catalogue_version, product_lines, shades, developers, rules),
-        )
-
-        # Apply optional shelf-stock exclusions strictly to this brand
+        product_lines = db.list_product_lines(manufacturer.id, market=market)
+        shades = db.get_manufacturer_shades(manufacturer.id, market=market)
         if excluded_shade_codes:
             shades = [
                 s
                 for s in shades
                 if (getattr(s, "shade_code", "") or "").strip().upper() not in excluded_shade_codes
             ]
-
-        # 6. Run FormulationEngine
+        if out_shades is not None:
+            out_shades.extend(shades)
+        developers = db.list_developers(manufacturer_id=manufacturer.id, market=market)
+        rules = db.get_manufacturer_rules(manufacturer.id, market=market)
         return FormulationEngine.evaluate(
             assessment=assessment,
             target=target,

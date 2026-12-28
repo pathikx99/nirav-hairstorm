@@ -258,7 +258,7 @@ def test_excluded_shade_codes_trigger_fallback_when_exact_shade_is_out_of_stock(
 
 
 def test_excluding_all_shades_in_brand_degrades_gracefully_to_tier2_brand_switch():
-    """When every tube in Brand 1 is out of stock, skip Tier 1 cleanly and suggest Brand 2."""
+    """When every tube in Brand 1 is out of stock, emit no fake '/xx' code and suggest Brand 2."""
     store = get_json_store()
     loreal = _find_mfg("loreal")
     all_codes = [
@@ -277,13 +277,383 @@ def test_excluding_all_shades_in_brand_degrades_gracefully_to_tier2_brand_switch
         mode=ProcessModeEnum.PREFERRED_MANUFACTURER,
         manufacturer_id=loreal.id,
         market="IN",
-        excluded_shade_codes=all_codes[:64],
+        excluded_shade_codes=all_codes,
     )
     result = asyncio.run(FormulationService.evaluate_formulation(req, store))
-    assert result.status != FormulationResultStatusEnum.BLOCKED
+    assert result.status == FormulationResultStatusEnum.INSUFFICIENT_INFORMATION
+    assert result.stages == []
+    assert "InStockTargetShade" in result.missing_information
     assert result.fallback_recommendation is not None
     assert result.fallback_recommendation.tier == "BRAND_SWITCH_RECOMMENDED"
     assert result.fallback_recommendation.recommended_manufacturer_id != loreal.id
+
+
+def test_tier1_secondary_tone_blend_and_instruction_sync():
+    """Excluding L'Oreal 7.43 triggers 7.4+7.3 Tier 1 blend; excluding 7.4 too keeps prose & notes synced."""
+    store = get_json_store()
+    loreal = _find_mfg("loreal")
+
+    # Step 1: Exclude 7.43 -> should blend 7.4 + 7.3 instead of pouring plain 7.4
+    r1 = asyncio.run(
+        FormulationService.evaluate_formulation(
+            FormulationEvaluateRequest(
+                assessment=_make_assessment(level=7),
+                target_colour=TargetColourInput(
+                    universal_level=UniversalLevel(7),
+                    primary_tone=ToneFamilyEnum.COPPER,
+                    secondary_tone=ToneFamilyEnum.GOLD,
+                    tone_intensity=ToneIntensityEnum.STANDARD,
+                ),
+                mode=ProcessModeEnum.PREFERRED_MANUFACTURER,
+                manufacturer_id=loreal.id,
+                market="IN",
+                excluded_shade_codes=["7.43"],
+            ),
+            store,
+        )
+    )
+    assert r1.status != FormulationResultStatusEnum.BLOCKED
+    codes_r1 = [p.shade_code for p in r1.stages[0].products]
+    assert "7.4" in codes_r1 and "7.3" in codes_r1
+    assert "7.4" in r1.stages[0].application_instructions
+    assert "7.3" in r1.stages[0].application_instructions
+    assert r1.fallback_recommendation is not None
+    assert r1.fallback_recommendation.blend_components
+    assert r1.predicted_result.predicted_delta_e00 is not None
+    assert r1.predicted_result.predicted_delta_e00 <= 0.5
+
+    # Step 2: Exclude 7.43 and 7.4 -> prose, notes, and regional plans must match actual poured codes
+    r2 = asyncio.run(
+        FormulationService.evaluate_formulation(
+            FormulationEvaluateRequest(
+                assessment=_make_assessment(level=7),
+                target_colour=TargetColourInput(
+                    universal_level=UniversalLevel(7),
+                    primary_tone=ToneFamilyEnum.COPPER,
+                    secondary_tone=ToneFamilyEnum.GOLD,
+                    tone_intensity=ToneIntensityEnum.STANDARD,
+                ),
+                mode=ProcessModeEnum.PREFERRED_MANUFACTURER,
+                manufacturer_id=loreal.id,
+                market="IN",
+                excluded_shade_codes=["7.43", "7.4", "7.40", "7.45"],
+            ),
+            store,
+        )
+    )
+    stage_r2 = r2.stages[0]
+    poured_r2 = [p.shade_code for p in stage_r2.products if p.shade_code]
+    assert len(poured_r2) >= 2
+    for code in poured_r2:
+        assert code in stage_r2.application_instructions
+    assert "Weigh 60.0g of 7.3" not in stage_r2.application_instructions
+    # Regional plan must carry the updated blended stage, not the pre-blend single tube
+    assert [p.shade_code for p in r2.regions[0].stages[0].products if p.shade_code] == poured_r2
+    # Tube notes must report the exact same substrate ΔE00 as the fallback banner
+    rec2 = r2.fallback_recommendation
+    assert rec2 is not None and rec2.same_brand_delta_e00 is not None
+    for prod in stage_r2.products:
+        if prod.notes and "Tier 1 auto-blend" in prod.notes:
+            assert f"ΔE₀₀ {rec2.same_brand_delta_e00:.1f}" in prod.notes
+
+
+def test_spectral_prediction_detects_level_mismatch_and_exclusions_across_brands():
+    """Level mismatches report nonzero ΔE00 and per-brand exclusions filter Tier 2 & compare."""
+    from backend.app.shade_mapping.schemas import CrossBrandCompareRequest
+    from backend.app.shade_mapping.schemas import TargetColourInput as MapTarget
+    from backend.app.shade_mapping.service import ShadeMappingEngine
+    from backend.app.universal_colour.kubelka_munk import predict_formulation_spectral_outcome
+
+    # Level-aware KM simulation must penalize L5/L9 dye poured for L7 target
+    exact = predict_formulation_spectral_outcome(
+        start_level=7, target_level=7,
+        target_primary_tone="NATURAL", target_secondary_tone=None, target_intensity="STANDARD",
+        dye_components=[("NATURAL", None, 1.0)],
+        dye_component_meta=[(7, "STANDARD")],
+    )
+    wrong_dark = predict_formulation_spectral_outcome(
+        start_level=7, target_level=7,
+        target_primary_tone="NATURAL", target_secondary_tone=None, target_intensity="STANDARD",
+        dye_components=[("NATURAL", None, 1.0)],
+        dye_component_meta=[(5, "STANDARD")],
+    )
+    wrong_light = predict_formulation_spectral_outcome(
+        start_level=7, target_level=7,
+        target_primary_tone="NATURAL", target_secondary_tone=None, target_intensity="STANDARD",
+        dye_components=[("NATURAL", None, 1.0)],
+        dye_component_meta=[(9, "STANDARD")],
+    )
+    assert exact["delta_e00_from_target"] < 1.0
+    assert wrong_dark["delta_e00_from_target"] > 5.0
+    assert wrong_light["delta_e00_from_target"] > 3.0
+
+    # Per-brand exclusions must propagate into Tier 2, CROSS_BRAND_COMPARISON, and compare
+    store = get_json_store()
+    loreal = _find_mfg("loreal")
+    alfaparf = _find_mfg("alfaparf")
+    wella = _find_mfg("wella")
+
+    excl_map = {
+        str(loreal.id): ["7.43"],
+        str(alfaparf.id): ["7.43"],
+    }
+    cb_res = asyncio.run(
+        FormulationService.evaluate_formulation(
+            FormulationEvaluateRequest(
+                assessment=_make_assessment(level=7),
+                target_colour=TargetColourInput(
+                    universal_level=UniversalLevel(7),
+                    primary_tone=ToneFamilyEnum.COPPER,
+                    secondary_tone=ToneFamilyEnum.GOLD,
+                    tone_intensity=ToneIntensityEnum.STANDARD,
+                ),
+                mode=ProcessModeEnum.CROSS_BRAND_COMPARISON,
+                manufacturer_ids=[loreal.id, alfaparf.id, wella.id],
+                market="IN",
+                excluded_shade_codes_by_brand=excl_map,
+            ),
+            store,
+        )
+    )
+    alfa_alt = next(a for a in cb_res.cross_brand_alternatives if a.manufacturer_id == alfaparf.id)
+    assert "7.43" not in alfa_alt.primary_shades
+
+    # Compare must omit excluded shades AND lower accuracy % for large ΔE00 (e.g. L7 BLUE vs 7/1 Ash)
+    cmp_excl = asyncio.run(
+        ShadeMappingEngine.compare_shades(
+            store,
+            CrossBrandCompareRequest(
+                market="IN",
+                target=MapTarget(level=UniversalLevel(7), primary_tone=ToneFamilyEnum.COPPER, secondary_tone=ToneFamilyEnum.GOLD),
+                manufacturer_ids=[loreal.id, alfaparf.id],
+                limit=10,
+                excluded_shade_codes_by_brand=excl_map,
+            ),
+        )
+    )
+    assert not any(c.shade_code == "7.43" for c in cmp_excl.results)
+
+    cmp_blue = asyncio.run(
+        ShadeMappingEngine.compare_shades(
+            store,
+            CrossBrandCompareRequest(
+                market="IN",
+                target=MapTarget(level=UniversalLevel(7), primary_tone=ToneFamilyEnum.BLUE),
+                limit=5,
+            ),
+        )
+    )
+    assert cmp_blue.results
+    assert cmp_blue.results[0].accuracy_percentage < 40
+
+    # 5:1 booster intermix must emit fallback_recommendation
+    alfa_blue = asyncio.run(
+        FormulationService.evaluate_formulation(
+            FormulationEvaluateRequest(
+                assessment=_make_assessment(level=7),
+                target_colour=TargetColourInput(
+                    universal_level=UniversalLevel(7),
+                    primary_tone=ToneFamilyEnum.BLUE,
+                    secondary_tone=None,
+                    tone_intensity=ToneIntensityEnum.STANDARD,
+                ),
+                mode=ProcessModeEnum.PREFERRED_MANUFACTURER,
+                manufacturer_id=alfaparf.id,
+                market="IN",
+            ),
+            store,
+        )
+    )
+    assert alfa_blue.fallback_recommendation is not None
+    assert alfa_blue.fallback_recommendation.exact_match_available is False
+    assert alfa_blue.fallback_recommendation.blend_components
+
+    # 100 exclusions (>64) accepted on FormulationEvaluateRequest
+    wella_codes = [s.shade_code for s in store.get_manufacturer_shades(wella.id, market="IN") if s.shade_code]
+    req_100 = FormulationEvaluateRequest(
+        assessment=_make_assessment(level=7),
+        target_colour=TargetColourInput(universal_level=UniversalLevel(7), primary_tone=ToneFamilyEnum.NATURAL),
+        mode=ProcessModeEnum.PREFERRED_MANUFACTURER,
+        manufacturer_id=wella.id,
+        market="IN",
+        excluded_shade_codes=wella_codes[:100],
+    )
+    assert len(req_100.excluded_shade_codes) == 100
+
+
+def test_separate_bowl_cross_brand_multi_stage_workflow():
+    """Option B: Brand 1 bleach bowl + rinse + Brand 2 toner bowl without mixing brands in one bowl."""
+    store = get_json_store()
+    loreal = _find_mfg("loreal")
+    keune = _find_mfg("keune")
+
+    # Baseline: L'Oreal alone on L3 -> L9 PEARL/VIOLET
+    base_res = asyncio.run(
+        FormulationService.evaluate_formulation(
+            FormulationEvaluateRequest(
+                assessment=_make_assessment(level=3),
+                target_colour=TargetColourInput(
+                    universal_level=UniversalLevel(9),
+                    primary_tone=ToneFamilyEnum.PEARL,
+                    secondary_tone=ToneFamilyEnum.VIOLET,
+                    tone_intensity=ToneIntensityEnum.STANDARD,
+                ),
+                mode=ProcessModeEnum.PREFERRED_MANUFACTURER,
+                manufacturer_id=loreal.id,
+                market="IN",
+            ),
+            store,
+        )
+    )
+    assert len(base_res.stages) == 2
+    assert base_res.is_cross_brand_multi_bowl is False
+    base_de = base_res.predicted_result.predicted_delta_e00
+    assert base_de is not None and base_de > 4.0
+
+    # Separate-bowl: Bowl 1 = L'Oreal Lightener, Bowl 2 = Keune Toner
+    cross_res = asyncio.run(
+        FormulationService.evaluate_formulation(
+            FormulationEvaluateRequest(
+                assessment=_make_assessment(level=3),
+                target_colour=TargetColourInput(
+                    universal_level=UniversalLevel(9),
+                    primary_tone=ToneFamilyEnum.PEARL,
+                    secondary_tone=ToneFamilyEnum.VIOLET,
+                    tone_intensity=ToneIntensityEnum.STANDARD,
+                ),
+                mode=ProcessModeEnum.PREFERRED_MANUFACTURER,
+                manufacturer_id=loreal.id,
+                market="IN",
+                stage_manufacturer_ids={2: keune.id},
+            ),
+            store,
+        )
+    )
+    assert cross_res.status != FormulationResultStatusEnum.BLOCKED
+    assert cross_res.chemical_equivalence == "NOT_ESTABLISHED"
+    assert cross_res.is_cross_brand_multi_bowl is True
+    assert len(cross_res.stages) == 2
+
+    bowl1, bowl2 = cross_res.stages
+    assert bowl1.manufacturer_id == loreal.id
+    assert bowl1.manufacturer_name == loreal.name
+    assert bowl2.manufacturer_id == keune.id
+    assert bowl2.manufacturer_name == keune.name
+    assert "CROSS-BOWL SEPARATION (Principle 4)" in bowl2.application_instructions
+    assert "Rinse" in bowl2.application_instructions
+    assert "SEPARATE_BOWL_CROSS_BRAND" in bowl2.rules_applied
+
+    # Bowl 2 must use strictly Keune products (zero L'Oreal product IDs)
+    keune_prod_ids = {
+        p.id
+        for p in store.products.values()
+        if p.product_line and p.product_line.manufacturer_id == keune.id
+    }
+    for prod in bowl2.products:
+        if prod.product_id is not None:
+            assert prod.product_id in keune_prod_ids
+
+    # Spectral outcome must reflect the Keune Bowl 2 toner (ΔE00 drops sharply)
+    assert cross_res.predicted_result.predicted_delta_e00 is not None
+    assert cross_res.predicted_result.predicted_delta_e00 <= 0.5
+    assert cross_res.fallback_recommendation is None
+    # Regional plan must hold the updated Bowl 2 stage
+    assert cross_res.regions[0].stages[1].manufacturer_id == keune.id
+
+    # Safety-blocked consultation must remain BLOCKED even with stage overrides
+    blocked = asyncio.run(
+        FormulationService.evaluate_formulation(
+            FormulationEvaluateRequest(
+                assessment=_make_assessment(level=3, has_allergy=True),
+                target_colour=TargetColourInput(
+                    universal_level=UniversalLevel(9),
+                    primary_tone=ToneFamilyEnum.PEARL,
+                    secondary_tone=ToneFamilyEnum.VIOLET,
+                ),
+                mode=ProcessModeEnum.PREFERRED_MANUFACTURER,
+                manufacturer_id=loreal.id,
+                market="IN",
+                stage_manufacturer_ids={2: keune.id},
+            ),
+            store,
+        )
+    )
+    assert blocked.status == FormulationResultStatusEnum.BLOCKED
+    assert blocked.stages == []
+
+    # Invalid stage_number rejected
+    with pytest.raises(ValueError):
+        FormulationEvaluateRequest(
+            assessment=_make_assessment(level=3),
+            target_colour=TargetColourInput(universal_level=UniversalLevel(9), primary_tone=ToneFamilyEnum.PEARL),
+            mode=ProcessModeEnum.PREFERRED_MANUFACTURER,
+            manufacturer_id=loreal.id,
+            market="IN",
+            stage_manufacturer_ids={11: keune.id},
+        )
+
+    # Overriding Bowl 1 (keeping Bowl 2 on primary) must STILL add Principle 4 separation to Bowl 2
+    wella = _find_mfg("wella")
+    rev_res = asyncio.run(
+        FormulationService.evaluate_formulation(
+            FormulationEvaluateRequest(
+                assessment=_make_assessment(level=3),
+                target_colour=TargetColourInput(
+                    universal_level=UniversalLevel(9),
+                    primary_tone=ToneFamilyEnum.PEARL,
+                    secondary_tone=ToneFamilyEnum.VIOLET,
+                ),
+                mode=ProcessModeEnum.PREFERRED_MANUFACTURER,
+                manufacturer_id=loreal.id,
+                market="IN",
+                stage_manufacturer_ids={1: wella.id},
+            ),
+            store,
+        )
+    )
+    assert rev_res.is_cross_brand_multi_bowl is True
+    assert rev_res.stages[0].manufacturer_id == wella.id
+    assert rev_res.stages[1].manufacturer_id == loreal.id
+    assert "CROSS-BOWL SEPARATION (Principle 4)" in rev_res.stages[1].application_instructions
+    assert "Wella Professionals" in rev_res.stages[1].application_instructions
+
+    # Pre-pigmentation natural deposit must merge identical target + pure-natural shade (no duplicate 5/0)
+    repig_res = asyncio.run(
+        FormulationService.evaluate_formulation(
+            FormulationEvaluateRequest(
+                assessment=_make_assessment(level=9),
+                target_colour=TargetColourInput(
+                    universal_level=UniversalLevel(5),
+                    primary_tone=ToneFamilyEnum.NATURAL,
+                ),
+                mode=ProcessModeEnum.PREFERRED_MANUFACTURER,
+                manufacturer_id=loreal.id,
+                market="IN",
+                stage_manufacturer_ids={2: wella.id},
+            ),
+            store,
+        )
+    )
+    bowl2_codes = [p.shade_code for p in repig_res.stages[1].products]
+    assert len(bowl2_codes) == len(set(bowl2_codes))
+
+    # Compare ranking when no close tone exists (L8 PINK) must rank lower ΔE00 ahead
+    from backend.app.shade_mapping.schemas import CrossBrandCompareRequest
+    from backend.app.shade_mapping.schemas import TargetColourInput as MapTarget
+    from backend.app.shade_mapping.service import ShadeMappingEngine
+
+    pink_cmp = asyncio.run(
+        ShadeMappingEngine.compare_shades(
+            store,
+            CrossBrandCompareRequest(
+                market="IN",
+                target=MapTarget(level=UniversalLevel(8), primary_tone=ToneFamilyEnum.PINK),
+                limit=5,
+            ),
+        )
+    )
+    assert pink_cmp.results
+    assert (pink_cmp.results[0].estimated_delta_e00 or 99.0) <= 7.0
 
 
 def test_single_closest_banner_matches_actual_poured_shade_and_warns_when_de_gt_4():
@@ -366,15 +736,10 @@ def test_physical_swatch_provenance_valid_vs_provisional():
     assert loreal_blue.predicted_result.lab_measurement.status == MeasurementStatusEnum.PROVISIONAL
 
 
-def test_db_catalogue_cache_clear_and_validator_script():
-    """clear_db_cache() busts cached snapshots and physical_swatches.json passes validation."""
+def test_physical_swatches_validator_script():
+    """physical_swatches.json passes validation."""
     import importlib.util
     from pathlib import Path
-
-    FormulationService._db_catalogue_cache[("b1", "m1", "IN", "cv1", "t1")] = (0.0, (None, [], [], [], []))
-    assert len(FormulationService._db_catalogue_cache) >= 1
-    FormulationService.clear_db_cache()
-    assert len(FormulationService._db_catalogue_cache) == 0
 
     script_path = Path(__file__).resolve().parents[3] / "scripts" / "validate_physical_swatches.py"
     spec = importlib.util.spec_from_file_location("validate_physical_swatches", script_path)

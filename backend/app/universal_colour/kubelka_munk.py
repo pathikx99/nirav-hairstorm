@@ -12,6 +12,7 @@ and predicts metamerism indices.
 from __future__ import annotations
 
 import json
+import logging
 import math
 from collections.abc import Sequence
 from pathlib import Path
@@ -20,6 +21,7 @@ from typing import Any
 # ---------------------------------------------------------------------------
 # Standard Visible Wavelengths: 380 nm to 750 nm (10 nm intervals, 38 steps)
 # ---------------------------------------------------------------------------
+logger = logging.getLogger(__name__)
 WAVELENGTHS: list[int] = [
     380, 390, 400, 410, 420, 430, 440, 450, 460, 470,
     480, 490, 500, 510, 520, 530, 540, 550, 560, 570,
@@ -683,8 +685,8 @@ def get_physical_swatch_lab_map() -> dict[str, Any]:
                 s_tone_raw = sw.get("secondary_tone")
                 s_tone = str(s_tone_raw).upper() if s_tone_raw else None
                 by_uhcr_key.setdefault((lvl, p_tone, s_tone), coords)
-        except Exception:
-            pass
+        except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+            logger.warning("Failed to load physical swatch calibration data from %s: %s", swatches_path, exc)
 
     _PHYSICAL_SWATCH_CACHE = {
         "by_brand_code": by_brand_code,
@@ -754,6 +756,7 @@ def predict_formulation_spectral_outcome(
     porosity: str = "NORMAL",
     has_artificial_colour: bool = False,
     is_bleached: bool = False,
+    dye_component_meta: Sequence[tuple[int | None, str | None]] | None = None,
 ) -> dict[str, Any]:
     """
     Simulates the physical optical outcome of a formulated dye mixture on the
@@ -763,6 +766,9 @@ def predict_formulation_spectral_outcome(
     Parameters:
         dye_components: Sequence of ``(primary_tone, secondary_tone, weight_fraction)``
                         derived from the formulation stage products.
+        dye_component_meta: Optional parallel sequence of ``(uhcr_level, tone_intensity)``
+                            so substituted or blended tubes contribute their actual depth
+                            and saturation instead of assuming ``target_level``.
     """
     from backend.app.universal_colour.colour_science import ciede2000, cielab_to_cielch
 
@@ -787,15 +793,57 @@ def predict_formulation_spectral_outcome(
 
     # Porous hair absorbs dye ~12% deeper; full-coverage grey formula loads ~14% denser dye polymer
     porosity_absorb = 1.12 if (porosity or "").upper() in ("HIGH", "EXTREME") else 1.0
-    grey_coverage_boost = (
-        1.14
-        if (has_natural_base and float(grey_percentage) >= 30.0 and developer_pct >= 5.0)
-        else 1.0
+    use_grey_partition = (
+        has_natural_base and float(grey_percentage) >= 30.0 and developer_pct >= 5.0
+    )
+    grey_coverage_boost = 1.14 if use_grey_partition else 1.0
+    grey_frac = max(0.0, min(1.0, float(grey_percentage) / 100.0))
+
+    # On >=30% grey hair with permanent Natural Base (/0), the Natural component primarily
+    # replaces missing eumelanin opacity inside unpigmented white fibers while fashion tones
+    # retain their intended reflect strength on the combined canvas instead of being diluted
+    # linearly by 50%. Only apply when Natural is mixed with a fashion shade (0.25 <= share < 0.99).
+    nat_share = sum(
+        frac
+        for p_tone, _, frac in dye_components
+        if frac > 0.0 and (p_tone or "").upper() == "NATURAL"
+    )
+    total_raw_frac = sum(frac for _, _, frac in dye_components if frac > 0.0) or 1.0
+    nat_ratio = nat_share / total_raw_frac
+    apply_nat_opacity_partition = (
+        use_grey_partition and 0.25 <= nat_ratio < 0.99
     )
 
-    for p_tone, s_tone, frac in dye_components:
+    if apply_nat_opacity_partition:
+        eff_raw: list[float] = []
+        for p_tone, _, frac in dye_components:
+            if frac <= 0.0:
+                eff_raw.append(0.0)
+            elif (p_tone or "").upper() == "NATURAL":
+                eff_raw.append(frac * (1.0 - grey_frac * 0.82))
+            else:
+                eff_raw.append(frac * (1.0 + grey_frac * 0.50))
+        eff_sum = sum(eff_raw) or 1.0
+        effective_fracs = [w / eff_sum for w in eff_raw]
+    else:
+        effective_fracs = [max(0.0, frac) for _, _, frac in dye_components]
+
+    for comp_idx, (p_tone, s_tone, _orig_frac) in enumerate(dye_components):
+        frac = effective_fracs[comp_idx]
         if frac <= 0.0:
             continue
+        comp_level = target_level
+        comp_intensity = target_intensity
+        if dye_component_meta is not None and comp_idx < len(dye_component_meta):
+            meta_lvl, meta_int = dye_component_meta[comp_idx]
+            if meta_lvl is not None:
+                comp_level = max(1, min(10, int(meta_lvl)))
+            if meta_int:
+                comp_intensity = meta_int
+        comp_load = _LEVEL_DYE_LOAD.get(max(1, min(10, int(comp_level))), base_load)
+        comp_int_scale = _INTENSITY_CONCENTRATION_SCALE.get(
+            (comp_intensity or "STANDARD").upper(), intensity_scale
+        )
         p_key = (p_tone or "NATURAL").upper()
         if p_key in ("UNKNOWN", "MIXED"):
             p_key = "NATURAL"
@@ -804,13 +852,13 @@ def predict_formulation_spectral_outcome(
             s_key = s_tone.upper()
             unit_p = DYE_UNIT_KS.get(p_key, DYE_UNIT_KS["NATURAL"])
             unit_s = DYE_UNIT_KS.get(s_key, DYE_UNIT_KS["NATURAL"])
-            weight_p = frac * base_load * intensity_scale * porosity_absorb * grey_coverage_boost * 0.70
-            weight_s = frac * base_load * intensity_scale * porosity_absorb * grey_coverage_boost * 0.30
+            weight_p = frac * comp_load * comp_int_scale * porosity_absorb * grey_coverage_boost * 0.70
+            weight_s = frac * comp_load * comp_int_scale * porosity_absorb * grey_coverage_boost * 0.30
             for idx in range(len(WAVELENGTHS)):
                 total_ks[idx] += weight_p * unit_p[idx] + weight_s * unit_s[idx]
         else:
             unit_p = DYE_UNIT_KS.get(p_key, DYE_UNIT_KS["NATURAL"])
-            weight_p = frac * base_load * intensity_scale * porosity_absorb * grey_coverage_boost
+            weight_p = frac * comp_load * comp_int_scale * porosity_absorb * grey_coverage_boost
             for idx in range(len(WAVELENGTHS)):
                 total_ks[idx] += weight_p * unit_p[idx]
 

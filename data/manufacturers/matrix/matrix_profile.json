@@ -26,11 +26,23 @@
     {
       "key": "matrix_socolor_guide",
       "title": "Matrix SoColor Pre-Bonded Shade Chart & Mixing Guide",
-      "publisher": "L'Or\u00e9al / Matrix Professional",
+      "publisher": "L'Oréal / Matrix Professional",
       "document_type": "SHADE_CHART",
       "market": "IN",
       "language": "en",
       "document_version": "1.0",
+      "permission_status": "GRANTED",
+      "verification_status": "VERIFIED"
+    },
+    {
+      "key": "matrix_socolor_prebonded_chart_pdf",
+      "title": "Matrix SoColor Pre-Bonded Shade Chart (Official PDF)",
+      "publisher": "L'Oréal / Matrix Professional",
+      "document_type": "SHADE_CHART",
+      "market": "GLOBAL",
+      "language": "en",
+      "document_version": "pre-bonded",
+      "source_url": "https://www.matrix.com/-/media/project/loreal/brand-sites/matrix/americas/us_usmx/matrix-professional/guides/socolor-pre-bonded-shade-chart.pdf",
       "permission_status": "GRANTED",
       "verification_status": "VERIFIED"
     }

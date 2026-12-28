@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from backend.app.shade_mapping.enums import (
     ChemicalEquivalenceEnum,
@@ -91,6 +91,40 @@ class CrossBrandCompareRequest(BaseModel):
         description="Maximum depth level difference allowed (|L_target - L_cand|)",
     )
     limit: int = Field(default=20, ge=1, le=100, description="Max candidates to return")
+    excluded_shade_codes_by_brand: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Optional per-manufacturer out-of-stock shade codes keyed by manufacturer UUID string.",
+    )
+
+    @field_validator("excluded_shade_codes_by_brand")
+    @classmethod
+    def _validate_excluded_by_brand(
+        cls, value: dict[str, list[str]]
+    ) -> dict[str, list[str]]:
+        if len(value) > 64:
+            raise ValueError("Too many manufacturers in excluded_shade_codes_by_brand (max 64).")
+        cleaned: dict[str, list[str]] = {}
+        for brand_id, codes in value.items():
+            clean_brand_id = brand_id.strip()
+            if not clean_brand_id or len(clean_brand_id) > 64:
+                raise ValueError("Manufacturer key in excluded_shade_codes_by_brand must be 1–64 characters.")
+            if len(codes) > 500:
+                raise ValueError(
+                    f"Too many excluded shade codes for manufacturer '{clean_brand_id}' (max 500)."
+                )
+            dedup: list[str] = []
+            seen: set[str] = set()
+            for code in codes:
+                c = (code or "").strip()
+                if not c or len(c) > 32:
+                    continue
+                cu = c.upper()
+                if cu not in seen:
+                    seen.add(cu)
+                    dedup.append(c)
+            if dedup:
+                cleaned[clean_brand_id] = dedup
+        return cleaned
 
 
 class CandidateShadeResult(BaseModel):

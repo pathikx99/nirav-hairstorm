@@ -22,7 +22,7 @@ from backend.app.formulation.schemas import (
     SafetyCheckResult,
     TargetColourInput,
 )
-from backend.app.universal_colour.enums import HairRegionEnum
+from backend.app.universal_colour.enums import AssessmentProvenanceEnum, HairRegionEnum
 
 
 def _normalize_clinical_text(value: str) -> str:
@@ -66,18 +66,63 @@ class SafetyValidationService:
         history = assessment.history
 
         # -------------------------------------------------------------------
-        # 1. Allergy Alert & Known Allergy History
+        # 1. Allergy Alert, Age Limit, Eye-Area Prohibition & Known Allergy History
         # -------------------------------------------------------------------
-        if history.has_allergy_history:
+        if history.eye_area_application:
             msg = (
-                "Client has a documented history of allergic reaction to hair colour. "
+                "Scalp hair dyes must never be applied to eyebrows or eyelashes. "
+                "Risk of severe chemical burns, corneal injury, and permanent vision loss."
+            )
+            checks.append(
+                SafetyCheckResult(
+                    check_code="SAFETY_EYE_AREA_PROHIBITED",
+                    status=SafetyStatusEnum.BLOCKED,
+                    title="Eye-Area Application Prohibited",
+                    detail=msg,
+                    blocked_reason=msg,
+                    recommendation="Use only licensed, eye-area-approved eyebrow/lash tinting products.",
+                )
+            )
+            blocking_reasons.append(msg)
+
+        if history.client_age is not None and history.client_age < 16:
+            msg = (
+                f"Client age ({history.client_age}) is under 16. Permanent oxidative hair dyes "
+                "are not intended for persons under 16 due to elevated lifelong PPD sensitization risk."
+            )
+            checks.append(
+                SafetyCheckResult(
+                    check_code="SAFETY_UNDER_16_AGE_LIMIT",
+                    status=SafetyStatusEnum.BLOCKED,
+                    title="Under-16 Age Restriction",
+                    detail=msg,
+                    blocked_reason=msg,
+                    recommendation="Avoid permanent oxidative hair colour for clients under 16 years of age.",
+                )
+            )
+            blocking_reasons.append(msg)
+
+        # Normalize previous chemical service strings (NFKC + strip accents/invisible chars)
+        normalized_services = [
+            _normalize_clinical_text(s)
+            for s in history.previous_chemical_services
+        ]
+
+        has_black_henna_ppd_reaction = any(
+            "black henna" in ns
+            and re.search(r"\b(?:allerg\w*|rash|react\w*|swell\w*|blister\w*|burn\w*|itch\w*)\b", ns)
+            for ns in normalized_services
+        )
+        if history.has_allergy_history or has_black_henna_ppd_reaction:
+            msg = (
+                "Client has a documented history of allergic reaction to hair colour or black henna tattoo (PPD sensitization). "
                 "Any oxidative colour service is strictly prohibited."
             )
             checks.append(
                 SafetyCheckResult(
                     check_code="SAFETY_ALLERGY_KNOWN_HISTORY",
                     status=SafetyStatusEnum.BLOCKED,
-                    title="Known Hair Colour Allergy",
+                    title="Known Hair Colour / PPD Allergy",
                     detail=msg,
                     blocked_reason=msg,
                     recommendation="Refer client for dermatological allergy testing. Do not apply oxidative colour.",
@@ -122,7 +167,11 @@ class SafetyValidationService:
         unconfirmed_zones = [
             r.region.value
             for r in (assessment.roots, assessment.mid_lengths, assessment.ends)
-            if "colourist_confirmed" in r.model_fields_set and not r.colourist_confirmed
+            if ("colourist_confirmed" in r.model_fields_set and not r.colourist_confirmed)
+            or (
+                "colourist_confirmed" not in r.model_fields_set
+                and assessment.assessment_provenance == AssessmentProvenanceEnum.PREDICTED
+            )
         ]
         if not assessment.colourist_confirmation_status or unconfirmed_zones:
             zones_str = ", ".join(unconfirmed_zones) if unconfirmed_zones else "assessment"
@@ -210,16 +259,12 @@ class SafetyValidationService:
                 for c in region_values
             )
         )
-        # Normalize previous chemical service strings (NFKC + strip accents/invisible chars)
-        normalized_services = [
-            _normalize_clinical_text(s)
-            for s in history.previous_chemical_services
-        ]
-
-        # Metallic Salts / Henna
+        # Metallic Salts / Henna / Progressive Metallic Dyes
         has_henna_or_metallic = history.has_metallic_salts_or_henna or any(
             re.search(
-                r"\b(?:henna|mehendi|mehndi|indigo|lawsonia|bigen|kali mehndi)\b|metallic salt|(?:herbal|ayurvedic) dye",
+                r"\b(?:henna|mehendi|mehndi|indigo|lawsonia|bigen|kali mehndi|bismuth)\b"
+                r"|metallic salt|compound henna|lead acetate|silver nitrate|copper salt"
+                r"|grecian formula|just for men|progressive (?:dye|colou?r)|(?:herbal|ayurvedic) dye",
                 ns,
             )
             for ns in normalized_services
@@ -441,8 +486,8 @@ class SafetyValidationService:
         # 5. Hard Water & Heavy Metal Deposition (Indian Salon Reality)
         # -------------------------------------------------------------------
         has_hard_water = history.has_hard_water or any(
-            "hard water" in s.lower() or "well water" in s.lower() or "borewell" in s.lower()
-            for s in history.previous_chemical_services
+            "hard water" in ns or "well water" in ns or "borewell" in ns
+            for ns in normalized_services
         )
         if has_hard_water:
             checks.append(
