@@ -67,6 +67,16 @@ function computeTrtPigment(base: RGB, highlight: RGB): RGB {
   return [sq[0] * 255, sq[1] * 255, sq[2] * 255];
 }
 
+function dimLinear(value: RGB, factor = 0.78): RGB {
+  return value.map((ch) => {
+    const s = Math.max(0, Math.min(1, ch / 255));
+    const lin = s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    const dimmed = Math.min(1, lin * factor);
+    const out = dimmed <= 0.0031308 ? 12.92 * dimmed : 1.055 * dimmed ** (1 / 2.4) - 0.055;
+    return out * 255;
+  }) as RGB;
+}
+
 function paintStrands(
   ctx: CanvasRenderingContext2D,
   texture: StrandTexture,
@@ -81,10 +91,10 @@ function paintStrands(
 ) {
   const profile = profiles[texture];
   const { bend, frequency, drift, coilDepth, steps: numSteps, spacing: lockSpacing } = profile;
-  const base = rgb(shade.base);
-  const shadow = rgb(shade.shadow);
+  const base = dimLinear(rgb(shade.base));
+  const shadow = dimLinear(rgb(shade.shadow));
   const rootDark: RGB = blend(shadow, [12, 10, 9], 0.56);
-  const rawHighlight = rgb(shade.highlight);
+  const rawHighlight = dimLinear(rgb(shade.highlight));
   const highlightLuma = rawHighlight[0] * 0.2126 + rawHighlight[1] * 0.7152 + rawHighlight[2] * 0.0722;
   const highlight = bleached
     ? blend(rawHighlight, [highlightLuma, highlightLuma, highlightLuma], 0.26)

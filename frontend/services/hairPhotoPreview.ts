@@ -243,6 +243,9 @@ export function paintHairPhoto(
         rootWeight = ty < startPaint ? 0.82 : Math.max(0, (1 - (ty - startPaint) / 0.28) * 0.55);
       }
 
+      // Tone down overall hair swatch luminance slightly in linear light so dark-UI L1-L10
+      // swatches match real hair depth while keeping white/grey strands clearly readable.
+      const displayExposure = mix(0.78, 0.94, grey);
       const specTarget = Math.min(0.76, 0.34 + material.baseLuma * 1.15);
       for (let channel = 0; channel < 3; channel++) {
         const targetPigment = material.diffuse[tone + channel];
@@ -253,7 +256,7 @@ export function paintHairPhoto(
         // Apply TRT colored subsurface bloom then subtle neutral R cuticle highlight
         const withTrt = mix(baseColor, material.trtColor[channel], secondaryTRT * (1 - grey * 0.75) * (1 - rootWeight * 0.6));
         const fibre = mix(withTrt, grey > 0.5 ? 0.88 : specTarget, primaryR + (grey > 0.5 ? primaryR * 0.35 : 0));
-        output[pixel + channel] = displayRgb[Math.round(Math.max(0, Math.min(1, fibre)) * SRGB_STEPS)];
+        output[pixel + channel] = displayRgb[Math.round(Math.max(0, Math.min(1, fibre * displayExposure)) * SRGB_STEPS)];
       }
       output[pixel + 3] = source[pixel + 3];
     }
