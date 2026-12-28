@@ -42,9 +42,13 @@ async def test_ten_difficult_salon_cases_benchmark(
     assert resp_1.status_code == 200
     d1 = resp_1.json()
     assert d1["status"] in ("ELIGIBLE_FOR_REVIEW", "REQUIRES_PROFESSIONAL_REVIEW")
-    assert len(d1["stages"]) == 2
+    # Staggered anti-hot-roots protocol: darker artificial mids/ends lift first, virgin roots last, then 6V toner
+    assert len(d1["stages"]) == 3
+    assert d1["stages"][0]["target_regions"] == ["MID_LENGTHS", "ENDS"]
     assert d1["stages"][0]["developer"]["volume_in_vol"] == 20
-    assert d1["stages"][1]["developer"]["volume_in_vol"] == 6
+    assert d1["stages"][1]["target_regions"] == ["ROOTS"]
+    assert d1["stages"][1]["developer"]["volume_in_vol"] == 20
+    assert d1["stages"][2]["developer"]["volume_in_vol"] == 6
 
     # -------------------------------------------------------------------------
     # CASE 2: 100% Resistant Coarse Grey Hair -> Developer MUST be capped at 20V

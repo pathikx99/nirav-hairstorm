@@ -6,7 +6,10 @@
 
 from __future__ import annotations
 
+from fastapi.testclient import TestClient
+
 from backend.app.catalogue.store import JsonCatalogueStore
+from backend.app.main import create_app
 
 
 def _find_shade(store: JsonCatalogueStore, slug: str, shade_code: str):
@@ -114,4 +117,64 @@ def test_wella_brand_expansions_loaded(catalogue_store: JsonCatalogueStore):
     assert "Illumina Color" in line_names
     assert "Pure Perfection" in line_names
     assert "Koleston Perfect ME+" in line_names
-    assert len(lines) == 5
+    assert "Color Touch" in line_names
+    assert len(lines) == 6
+
+    ct_line = next(line for line in lines if line.name == "Color Touch")
+    assert ct_line.service_type == "DEMI_PERMANENT_COLOUR"
+    ct_rules = [
+        r for r in catalogue_store.get_manufacturer_rules(wella.id, market="IN")
+        if r.service_type == "DEMI_PERMANENT_COLOUR"
+    ]
+    assert any(r.actions.get("mixing_ratio", {}).get("developer_parts") == 2.0 for r in ct_rules)
+    assert any(r.actions.get("standard_time_minutes") == 20 for r in ct_rules)
+
+
+def test_wella_color_touch_gloss_toning_uses_demi_rules(catalogue_store: JsonCatalogueStore):
+    """GLOSS_TONING on same-level Wella hair must select Color Touch 1:2 / 20 min / 1.9% Emulsion."""
+    wella = catalogue_store.manufacturers_by_slug["wella-india"]
+    zone = {
+        "observed_level": 7,
+        "observed_undertone": "YELLOW",
+        "existing_artificial_colour": False,
+        "is_bleached": True,
+        "grey_percentage": 0,
+        "porosity": "NORMAL",
+        "condition": "HEALTHY",
+    }
+    payload = {
+        "mode": "PREFERRED_MANUFACTURER",
+        "manufacturer_id": str(wella.id),
+        "market": "IN",
+        "technique": "GLOSS_TONING",
+        "assessment": {
+            "market": "IN",
+            "history": {
+                "has_allergy_history": False,
+                "patch_test_completed_48h": True,
+                "has_metallic_salts_or_henna": False,
+                "has_sodium_hydroxide_relaxer": False,
+                "scalp_condition": "normal",
+                "previous_chemical_services": ["bleach"],
+            },
+            "roots": {**zone, "region": "ROOTS", "is_on_scalp": True},
+            "mid_lengths": {**zone, "region": "MID_LENGTHS", "is_on_scalp": False},
+            "ends": {**zone, "region": "ENDS", "is_on_scalp": False},
+        },
+        "target_colour": {
+            "universal_level": 7,
+            "primary_tone": "ASH",
+            "secondary_tone": None,
+            "tone_intensity": "STANDARD",
+        },
+    }
+    with TestClient(create_app()) as client:
+        res = client.post("/api/v1/formulations/evaluate", json=payload)
+        assert res.status_code == 200
+        data = res.json()
+        assert data["stages"], data
+        stage = data["stages"][0]
+        assert stage["mixing_ratio_text"] == "1:2"
+        assert stage["development_time_minutes"] == 20
+        assert "color touch emulsion 1.9%" in stage["developer"]["developer_name"].lower()
+        assert "WELLA-CT-MIX" in stage["rules_applied"]

@@ -19,7 +19,7 @@ def test_wella_india_catalogue_loaded(catalogue_store: JsonCatalogueStore):
     assert cat.status == "PUBLISHED"
 
     lines = catalogue_store.list_product_lines(m.id, market="IN")
-    assert len(lines) == 5
+    assert len(lines) == 6
 
     shades = catalogue_store.get_manufacturer_shades(m.id, market="IN")
     assert len(shades) >= 140

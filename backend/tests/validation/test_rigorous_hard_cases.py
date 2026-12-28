@@ -899,13 +899,17 @@ def test_salon_placement_timing_and_numbering() -> None:
         for stage in lift["stages"]:
             assert stage["target_regions"] == ["ROOTS"]
             assert "roots only" in stage["application_instructions"].lower()
-        band = evaluate(
+        band_stages = evaluate(
             roots=_region("ROOTS", 5), mid=_region("MID_LENGTHS", 3, artificial=True),
             ends=_region("ENDS", 8, bleached=True, artificial=True), target_level=7,
-        )["stages"][0]
-        assert band["target_regions"] == ["ROOTS", "MID_LENGTHS"]
-        assert "roots and mid-lengths only" in band["application_instructions"].lower()
-        assert "ends" not in band["application_instructions"].lower()
+        )["stages"]
+        # Staggered anti-hot-roots lift: dark artificial mid-lengths first, virgin roots second; bleached ends excluded from lift
+        assert band_stages[0]["target_regions"] == ["MID_LENGTHS"]
+        assert "mid-lengths first" in band_stages[0]["application_instructions"].lower()
+        assert "ends" not in band_stages[0]["application_instructions"].lower()
+        assert band_stages[1]["target_regions"] == ["ROOTS"]
+        assert "roots only" in band_stages[1]["application_instructions"].lower()
+        assert "ends" not in band_stages[1]["application_instructions"].lower()
 
         for hard_water in (True, False):
             stages = evaluate(

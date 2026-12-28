@@ -288,13 +288,36 @@ class FormulationEngine:
             )
         ]
         roots_delta = int(target.universal_level) - int(assessment.roots.observed_level)
+        max_grey_pct = max(
+            float(assessment.roots.grey_percentage),
+            float(assessment.mid_lengths.grey_percentage),
+            float(assessment.ends.grey_percentage),
+        )
+        all_bleached_or_gloss = (
+            technique == "GLOSS_TONING"
+            or all(
+                getattr(z, "is_bleached", False)
+                for z in (assessment.roots, assessment.mid_lengths, assessment.ends)
+            )
+        )
+        prefer_demi = (
+            all_bleached_or_gloss
+            and roots_delta <= 0
+            and max_grey_pct < 50.0
+        )
         prefer_highlift = (
             4 <= roots_delta <= 5
             and not assessment.roots.existing_artificial_colour
             and float(assessment.roots.grey_percentage) < 50.0
         )
         target_shade, pure_natural_shade, special_mix_shade, lightener_prod, is_closest_target_match = (
-            cls._resolve_products(shades, rules, target, prefer_highlift=prefer_highlift)
+            cls._resolve_products(
+                shades,
+                rules,
+                target,
+                prefer_highlift=prefer_highlift,
+                prefer_demi=prefer_demi,
+            )
         )
 
         missing_secondary_tone = False
@@ -880,6 +903,18 @@ class FormulationEngine:
     # -----------------------------------------------------------------------
 
     @staticmethod
+    def _is_demi_shade(shade: ManufacturerShade | None) -> bool:
+        """Returns True when a shade belongs to a DEMI_PERMANENT_COLOUR product line."""
+        if shade is None:
+            return False
+        prod = getattr(shade, "product", None)
+        pline = getattr(prod, "product_line", None) if prod is not None else None
+        svc = getattr(pline, "service_type", None) if pline is not None else None
+        if svc is not None and hasattr(svc, "value"):
+            svc = svc.value
+        return str(svc or "").upper() == "DEMI_PERMANENT_COLOUR"
+
+    @staticmethod
     def _is_additive_or_lightener(shade: ManufacturerShade) -> bool:
         """Returns True for boosters, correctors, special mixes, and lighteners."""
         code_upper = (shade.shade_code or "").strip().upper()
@@ -920,6 +955,7 @@ class FormulationEngine:
         shades: list[ManufacturerShade],
         target: TargetColourInput,
         prefer_highlift: bool = False,
+        prefer_demi: bool = False,
     ) -> ManufacturerShade | None:
         """Finds the closest non-additive catalogue shade when an exact match is absent."""
         target_lvl = int(target.universal_level)
@@ -971,6 +1007,12 @@ class FormulationEngine:
             elif not prefer_highlift and (is_hl or m.colour_family == "PASTEL"):
                 score -= 15
 
+            is_demi = cls._is_demi_shade(s)
+            if prefer_demi and is_demi and not is_hl:
+                score += 20
+            elif not prefer_demi and is_demi:
+                score -= 20
+
             candidates.append((score, s))
 
         if not candidates:
@@ -991,6 +1033,11 @@ class FormulationEngine:
                     score += 40
                 if req_secondary and req_secondary in (m.primary_tone, m.secondary_tone):
                     score += 10
+                is_demi = cls._is_demi_shade(s)
+                if prefer_demi and is_demi:
+                    score += 20
+                elif not prefer_demi and is_demi:
+                    score -= 20
                 candidates.append((score, s))
         if not candidates:
             return None
@@ -1047,6 +1094,7 @@ class FormulationEngine:
         rules: list[ProductRule],
         target: TargetColourInput,
         prefer_highlift: bool = False,
+        prefer_demi: bool = False,
     ) -> tuple[
         ManufacturerShade | None,
         ManufacturerShade | None,
@@ -1090,6 +1138,10 @@ class FormulationEngine:
                         and m.secondary_tone == target.secondary_tone.value
                     ):
                         sm_score += 20
+                    if cls._is_demi_shade(s) and not prefer_demi:
+                        sm_score -= 15
+                    elif cls._is_demi_shade(s) and prefer_demi:
+                        sm_score += 5
                     special_mix_candidates.append((sm_score, s))
 
                 # Skip additive-only tubes (correctors, boosters, special mix, lighteners)
@@ -1106,6 +1158,8 @@ class FormulationEngine:
                     pn_score = 10
                     if s.shade_code in (f"{target_lvl}/0", f"{target_lvl}.0", f"{target_lvl}-0", f"{target_lvl}/", str(target_lvl)):
                         pn_score += 20
+                    if cls._is_demi_shade(s):
+                        pn_score -= 20
                     pure_natural_candidates.append((pn_score, s))
 
                 # Target shade candidate matching
@@ -1145,6 +1199,12 @@ class FormulationEngine:
                         if is_hl or m.colour_family == "PASTEL":
                             score -= 15
 
+                    is_demi = cls._is_demi_shade(s)
+                    if prefer_demi and is_demi and not is_hl:
+                        score += 20
+                    elif not prefer_demi and is_demi:
+                        score -= 25
+
                     target_candidates.append((score, s))
 
         if target_candidates:
@@ -1168,7 +1228,7 @@ class FormulationEngine:
 
         # Fallback for target shade: find any non-additive shade matching level and primary tone
         if target_shade is None:
-            for s in shades:
+            for s in sorted(shades, key=lambda sh: 0 if (cls._is_demi_shade(sh) == prefer_demi) else 1):
                 if cls._is_additive_or_lightener(s):
                     continue
                 if s.shade_mappings:
@@ -1179,14 +1239,16 @@ class FormulationEngine:
 
         # If still missing, resolve the closest available shade across tone affinity / adjacent level
         if target_shade is None:
-            closest = cls._find_closest_target_shade(shades, target, prefer_highlift=prefer_highlift)
+            closest = cls._find_closest_target_shade(
+                shades, target, prefer_highlift=prefer_highlift, prefer_demi=prefer_demi
+            )
             if closest is not None:
                 target_shade = closest
                 is_closest_match = True
 
         # Fallback for pure natural shade
         if pure_natural_shade is None:
-            for s in shades:
+            for s in sorted(shades, key=lambda sh: 1 if cls._is_demi_shade(sh) else 0):
                 if cls._is_additive_or_lightener(s):
                     continue
                 if s.shade_mappings:
@@ -1329,24 +1391,30 @@ class FormulationEngine:
         developers: list[Developer],
         required_pct: Decimal,
         is_freelights: bool = False,
+        prefer_demi: bool = False,
     ) -> Developer | None:
         """Finds developer matching target peroxide concentration."""
-        for d in developers:
+        def _is_demi_dev(dev: Developer) -> bool:
+            name_l = dev.product_name.lower()
+            return "emulsion" in name_l or "color touch" in name_l
+
+        candidates = [
+            d
+            for d in developers
+            if abs(d.concentration_percent - required_pct) < Decimal("0.2")
+        ]
+        for d in candidates:
+            name_l = d.product_name.lower()
             if is_freelights:
-                if "freelights" in d.product_name.lower() and abs(
-                    d.concentration_percent - required_pct
-                ) < Decimal("0.2"):
+                if "freelights" in name_l:
                     return d
-            else:
-                if "freelights" not in d.product_name.lower() and abs(
-                    d.concentration_percent - required_pct
-                ) < Decimal("0.2"):
-                    return d
-        # fallback to any developer close to required percentage
-        for d in developers:
-            if abs(d.concentration_percent - required_pct) < Decimal("0.2"):
+            elif "freelights" not in name_l and _is_demi_dev(d) == prefer_demi:
                 return d
-        return None
+        for d in candidates:
+            if not is_freelights and "freelights" not in d.product_name.lower():
+                return d
+        # fallback to any developer close to required percentage
+        return candidates[0] if candidates else None
 
     # -----------------------------------------------------------------------
     # Helper: Stage & Plan Generation
@@ -1653,8 +1721,8 @@ class FormulationEngine:
                 and roots.region in lightening_regions
                 and not roots.existing_artificial_colour
                 and len(dark_art_zones) > 0
-                and (roots_lvl - min(int(r.observed_level) for r in dark_art_zones)) >= 2
-                and (target_lvl - min(int(r.observed_level) for r in dark_art_zones)) >= 6
+                and (roots_lvl - min(int(r.observed_level) for r in dark_art_zones)) >= 1
+                and (target_lvl - min(int(r.observed_level) for r in dark_art_zones)) >= 4
             )
 
             if split_staggered_lift:
@@ -1775,10 +1843,11 @@ class FormulationEngine:
             )
 
             # Stage 2: Toning & Depositing on pre-lightened / non-repigmented zones
+            is_demi_stage2 = cls._is_demi_shade(target_shade)
             dev_toning = (
-                cls._resolve_developer(developers, Decimal("1.9"))
-                or cls._resolve_developer(developers, Decimal("3.0"))
-                or cls._resolve_developer(developers, Decimal("4.0"))
+                cls._resolve_developer(developers, Decimal("1.9"), prefer_demi=is_demi_stage2)
+                or cls._resolve_developer(developers, Decimal("3.0"), prefer_demi=is_demi_stage2)
+                or cls._resolve_developer(developers, Decimal("4.0"), prefer_demi=is_demi_stage2)
             )
             dev_pct_2 = dev_toning.concentration_percent if dev_toning else Decimal("1.9")
             dev_vol_2 = (
@@ -2405,9 +2474,10 @@ class FormulationEngine:
                         "Apply to mid-lengths/ends first and roots last (15–20 min) to prevent hot roots."
                     )
 
-        resolved_dev = cls._resolve_developer(developers, req_dev_pct)
+        is_target_demi = cls._is_demi_shade(target_shade)
+        resolved_dev = cls._resolve_developer(developers, req_dev_pct, prefer_demi=is_target_demi)
         if resolved_dev is None and req_dev_pct <= Decimal("2.5"):
-            resolved_dev = cls._resolve_developer(developers, Decimal("3.0"))
+            resolved_dev = cls._resolve_developer(developers, Decimal("3.0"), prefer_demi=is_target_demi)
         if resolved_dev is not None and req_dev_pct <= Decimal("3.5"):
             req_dev_pct = resolved_dev.concentration_percent
             dev_vol = 6 if req_dev_pct < Decimal("2.5") else 10
@@ -2860,6 +2930,10 @@ class FormulationEngine:
             mix_ratio = "1:2"
             dev_time = 15
             dev_time_range = "15–20 min visual timing without heat"
+        elif is_target_demi:
+            mix_ratio = "1:2"
+            dev_time = 20
+            dev_time_range = "20 min without heat, 15 min with Climazon"
         elif is_one_to_one_brand:
             mix_ratio = "1:1"
             dev_time = 40 if is_proads else (30 if is_goldwell else 35)
@@ -2889,6 +2963,10 @@ class FormulationEngine:
                 )
                 rule_svc = (getattr(r, "service_type", None) or conditions.get("service_type") or "").upper()
                 if rule_svc == "TONER" or conditions.get("shade_series") in ("Harmonizer", "Harmonizers", "Toner", "Toners", "Pastel", "Pastels"):
+                    continue
+                if rule_svc == "DEMI_PERMANENT_COLOUR" and not is_target_demi:
+                    continue
+                if rule_svc == "PERMANENT_COLOUR" and is_target_demi:
                     continue
                 if not is_highlift_shade and is_rule_highlift:
                     continue
@@ -3091,17 +3169,26 @@ class FormulationEngine:
             stages.extend([stage_bowl_1, stage_bowl_2])
             source_refs.append("Salon Creative Color Melt & Shadow Root Guide")
         elif technique == "GLOSS_TONING":
-            # Deposit-only toning gloss
-            dev_gloss_rec = cls._resolve_developer(developers, Decimal("3.0")) or cls._resolve_developer(
-                developers, Decimal("1.9")
-            )
-            gloss_pct = dev_gloss_rec.concentration_percent if dev_gloss_rec else Decimal("3.0")
-            gloss_vol = 6 if gloss_pct < Decimal("2.5") else 10
+            # Deposit-only toning gloss (prefer Color Touch Emulsion 1.9% 1:2 when demi shade is selected)
+            if is_target_demi:
+                dev_gloss_rec = (
+                    cls._resolve_developer(developers, Decimal("1.9"), prefer_demi=True)
+                    or cls._resolve_developer(developers, Decimal("4.0"), prefer_demi=True)
+                    or cls._resolve_developer(developers, Decimal("3.0"), prefer_demi=True)
+                )
+            else:
+                dev_gloss_rec = cls._resolve_developer(developers, Decimal("3.0")) or cls._resolve_developer(
+                    developers, Decimal("1.9")
+                )
+            gloss_pct = dev_gloss_rec.concentration_percent if dev_gloss_rec else (Decimal("1.9") if is_target_demi else Decimal("3.0"))
+            gloss_vol = 6 if gloss_pct < Decimal("2.5") else (13 if gloss_pct >= Decimal("3.8") else 10)
             if roots_delta > 0 or any(target_lvl > int(r.observed_level) for r in (roots, mid, ends)):
                 warnings.append(
                     f"Gloss / Toning uses deposit-only developer ({gloss_vol} Vol / {gloss_pct:g}%) and cannot lift Level {roots_lvl} "
                     f"hair to Level {target_lvl}. Pre-lighten first or select Full Head (ALL_OVER) for lift."
                 )
+            gloss_ratio_parts = Decimal("2.0") if is_target_demi else Decimal("1.0")
+            gloss_color_total = sum((p.weight_grams or Decimal("0")) for p in products) or Decimal("60.0")
             dev_gloss = DeveloperComponentFormula(
                 developer_id=dev_gloss_rec.id if dev_gloss_rec else None,
                 developer_name=(
@@ -3111,15 +3198,31 @@ class FormulationEngine:
                 ),
                 concentration_percent=gloss_pct,
                 volume_in_vol=gloss_vol,
-                parts=Decimal("1.0"),
-                weight_grams=Decimal("60.0"),
+                parts=gloss_ratio_parts,
+                weight_grams=(gloss_color_total * gloss_ratio_parts).quantize(Decimal("0.01")),
             )
+            gloss_line_label = "Color Touch" if is_wella else manufacturer.name
             gloss_instructions = (
-                "Apply toning gloss to damp or dry hair at the shampoo basin or station. "
-                "Massage thoroughly to saturate fibers. Dwell 15–20 min with visual inspection."
+                f"Apply {gloss_line_label} demi-permanent gloss evenly to shampooed, towel-dried hair. "
+                "Process 20 min without heat (or 15 min with Climazon) with visual inspection."
+                if is_target_demi
+                else (
+                    "Apply toning gloss to damp or dry hair at the shampoo basin or station. "
+                    "Massage thoroughly to saturate fibers. Dwell 15–20 min with visual inspection."
+                )
             )
             if green_neutralizer_note:
                 gloss_instructions = f"{gloss_instructions} {green_neutralizer_note}"
+            gloss_rules = (
+                ["WELLA-CT-MIX", "WELLA-CT-TIME", "TECHNIQUE-GLOSS-TONING"]
+                if is_target_demi and is_wella
+                else [rule_code, "TECHNIQUE-GLOSS-TONING"]
+            )
+            gloss_doc = (
+                "Wella Color Touch Usage Guidelines (2023)"
+                if is_target_demi and is_wella
+                else "Salon Demi-Permanent Toning & Glossing Protocol"
+            )
             stage_gloss = FormulationStage(
                 stage_number=stage_counter,
                 service_type=ServiceClassificationEnum.TONING,
@@ -3127,16 +3230,16 @@ class FormulationEngine:
                 target_regions=[HairRegionEnum.ROOTS, HairRegionEnum.MID_LENGTHS, HairRegionEnum.ENDS],
                 products=products,
                 developer=dev_gloss,
-                mixing_ratio_text="1:1",
+                mixing_ratio_text="1:2" if is_target_demi else "1:1",
                 development_time_minutes=20,
-                development_time_range="15–20 min visual timing",
-                heat_permitted=False,
+                development_time_range="20 min without heat, 15 min with Climazon" if is_target_demi else "15–20 min visual timing",
+                heat_permitted=is_target_demi,
                 application_instructions=gloss_instructions,
-                rules_applied=[rule_code, "TECHNIQUE-GLOSS-TONING"],
-                source_document_references=["Salon Demi-Permanent Toning & Glossing Protocol"],
+                rules_applied=gloss_rules,
+                source_document_references=[gloss_doc],
             )
             stages.append(stage_gloss)
-            source_refs.append("Salon Demi-Permanent Toning & Glossing Protocol")
+            source_refs.append(gloss_doc)
         elif technique in ("ROOT_TOUCH_UP", "REGROWTH_ONLY"):
             stage_roots = FormulationStage(
                 stage_number=stage_counter,

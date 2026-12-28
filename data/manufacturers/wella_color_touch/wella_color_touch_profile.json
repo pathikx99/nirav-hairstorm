@@ -1,0 +1,39 @@
+{
+  "manufacturer": {
+    "name": "Wella Professionals",
+    "slug": "wella-india",
+    "country_of_origin": "Germany",
+    "supported_markets": {
+      "IN": true
+    },
+    "website": "https://www.wella.com",
+    "status": "ACTIVE"
+  },
+  "catalogue_version": {
+    "market": "IN",
+    "version": "1.0",
+    "status": "PUBLISHED"
+  },
+  "product_line": {
+    "name": "Color Touch",
+    "service_type": "DEMI_PERMANENT_COLOUR"
+  },
+  "product": {
+    "name": "Wella Color Touch Demi-Permanent Color",
+    "code": "WELLA-COLOR-TOUCH-MAIN"
+  },
+  "source_documents": [
+    {
+      "key": "wella_color_touch_leaflet_2023",
+      "title": "Wella Professionals Color Touch Usage Guidelines & Shade Chart (2023 Official PDF)",
+      "publisher": "Wella Professionals",
+      "document_type": "TECHNICAL_MANUAL",
+      "market": "GLOBAL",
+      "language": "en",
+      "document_version": "2023",
+      "source_url": "https://www.wella.com/professional/m/Shadechart_LP/Wella-Professionals_Color-Touch_Leaflet.pdf",
+      "permission_status": "GRANTED",
+      "verification_status": "VERIFIED"
+    }
+  ]
+}
