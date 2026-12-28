@@ -14,9 +14,9 @@ def test_schwarzkopf_catalogue_loaded(catalogue_store: JsonCatalogueStore):
     shades = catalogue_store.get_manufacturer_shades(m.id, market="IN")
     assert len(shades) >= 18
     devs = catalogue_store.list_developers(manufacturer_id=m.id, market="IN")
-    assert len(devs) == 4
+    assert len(devs) == 6  # 4 IGORA Royal Oil Developers + 2 IGORA Vibrance Activator Lotions
     rules = catalogue_store.get_manufacturer_rules(m.id, market="IN")
-    assert len(rules) == 4
+    assert len(rules) == 6  # 4 IGORA Royal rules + 2 IGORA Vibrance rules
 
     by_code = {s.shade_code: s for s in shades}
 

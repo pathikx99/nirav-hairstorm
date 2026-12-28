@@ -470,8 +470,24 @@ class FormulationEngine:
         )
 
         # -------------------------------------------------------------------
-        # Step 6a: Tier 1 Same-Brand 2–3 Tube Auto-Blend (when exact shade is absent)
+        # Step 6a: Tier 1 Same-Brand 2–3 Tube Auto-Blend (when exact shade is absent or optimize_multi_tube)
         # -------------------------------------------------------------------
+        # Deduplicate any identical shade_code already in a stage (e.g. Rule of 12 Special Mix + intermix)
+        for stg_i, stg_obj in enumerate(stages):
+            seen_sm: set[str] = set()
+            deduped: list[ProductComponentFormula] = []
+            changed = False
+            for p_item in stg_obj.products:
+                key_c = (p_item.shade_code or "").strip().upper()
+                if p_item.product_type == "SPECIAL_MIX" and key_c in seen_sm:
+                    changed = True
+                    continue
+                if p_item.product_type == "SPECIAL_MIX" and key_c:
+                    seen_sm.add(key_c)
+                deduped.append(p_item)
+            if changed:
+                stages[stg_i] = stg_obj.model_copy(update={"products": deduped})
+
         # Preserve brand's own verified "Beige" shade (e.g. Goldwell 7BG) rather than replacing it
         has_named_beige = (
             target.primary_tone == ToneFamilyEnum.BEIGE
@@ -1425,7 +1441,7 @@ class FormulationEngine:
         """Finds developer matching target peroxide concentration."""
         def _is_demi_dev(dev: Developer) -> bool:
             name_l = dev.product_name.lower()
-            return "emulsion" in name_l or "color touch" in name_l
+            return any(tok in name_l for tok in ("emulsion", "color touch", "diactivateur", "vibrance"))
 
         candidates = [
             d
@@ -3198,10 +3214,11 @@ class FormulationEngine:
             stages.extend([stage_bowl_1, stage_bowl_2])
             source_refs.append("Salon Creative Color Melt & Shadow Root Guide")
         elif technique == "GLOSS_TONING":
-            # Deposit-only toning gloss (prefer Color Touch Emulsion 1.9% 1:2 when demi shade is selected)
+            # Deposit-only toning gloss honoring the selected demi-permanent line's rules
             if is_target_demi:
                 dev_gloss_rec = (
                     cls._resolve_developer(developers, Decimal("1.9"), prefer_demi=True)
+                    or cls._resolve_developer(developers, Decimal("2.7"), prefer_demi=True)
                     or cls._resolve_developer(developers, Decimal("4.0"), prefer_demi=True)
                     or cls._resolve_developer(developers, Decimal("3.0"), prefer_demi=True)
                 )
@@ -3210,13 +3227,22 @@ class FormulationEngine:
                     developers, Decimal("1.9")
                 )
             gloss_pct = dev_gloss_rec.concentration_percent if dev_gloss_rec else (Decimal("1.9") if is_target_demi else Decimal("3.0"))
-            gloss_vol = 6 if gloss_pct < Decimal("2.5") else (13 if gloss_pct >= Decimal("3.8") else 10)
+            gloss_vol = 6 if gloss_pct < Decimal("2.5") else (9 if gloss_pct < Decimal("3.2") else (13 if gloss_pct >= Decimal("3.8") else 10))
             if roots_delta > 0 or any(target_lvl > int(r.observed_level) for r in (roots, mid, ends)):
                 warnings.append(
                     f"Gloss / Toning uses deposit-only developer ({gloss_vol} Vol / {gloss_pct:g}%) and cannot lift Level {roots_lvl} "
                     f"hair to Level {target_lvl}. Pre-lighten first or select Full Head (ALL_OVER) for lift."
                 )
-            gloss_ratio_parts = Decimal("2.0") if is_target_demi else Decimal("1.0")
+            gloss_ratio_parts = Decimal("2.0") if (is_target_demi and is_wella) else (Decimal("1.5") if (is_target_demi and is_loreal) else Decimal("1.0"))
+            if is_target_demi:
+                target_pid = target_shade.product_id if target_shade is not None else None
+                for r in rules:
+                    r_svc = (getattr(r, "service_type", None) or "").upper()
+                    if r_svc == "DEMI_PERMANENT_COLOUR" and (target_pid is None or getattr(r, "product_id", None) == target_pid):
+                        mr = (r.actions or {}).get("mixing_ratio") if isinstance(r.actions, dict) else None
+                        if isinstance(mr, dict) and mr.get("colour_parts") and mr.get("developer_parts") is not None:
+                            gloss_ratio_parts = Decimal(str(mr["developer_parts"])) / Decimal(str(mr["colour_parts"]))
+                            break
             gloss_color_total = sum((p.weight_grams or Decimal("0")) for p in products) or Decimal("60.0")
             dev_gloss = DeveloperComponentFormula(
                 developer_id=dev_gloss_rec.id if dev_gloss_rec else None,
@@ -3230,14 +3256,21 @@ class FormulationEngine:
                 parts=gloss_ratio_parts,
                 weight_grams=(gloss_color_total * gloss_ratio_parts).quantize(Decimal("0.01")),
             )
-            gloss_line_label = "Color Touch" if is_wella else manufacturer.name
+            gloss_line_label = (
+                "Color Touch" if is_wella else ("Dia Light" if is_loreal else manufacturer.name)
+            )
             gloss_instructions = (
                 f"Apply {gloss_line_label} demi-permanent gloss evenly to shampooed, towel-dried hair. "
                 "Process 20 min without heat (or 15 min with Climazon) with visual inspection."
-                if is_target_demi
+                if (is_target_demi and is_wella)
                 else (
-                    "Apply toning gloss to damp or dry hair at the shampoo basin or station. "
-                    "Massage thoroughly to saturate fibers. Dwell 15–20 min with visual inspection."
+                    f"Apply {gloss_line_label} demi-permanent gloss evenly to towel-dried hair. "
+                    "Process up to 20 min without heat with visual inspection."
+                    if is_target_demi
+                    else (
+                        "Apply toning gloss to damp or dry hair at the shampoo basin or station. "
+                        "Massage thoroughly to saturate fibers. Dwell 15–20 min with visual inspection."
+                    )
                 )
             )
             if green_neutralizer_note:
@@ -3245,12 +3278,20 @@ class FormulationEngine:
             gloss_rules = (
                 ["WELLA-CT-MIX", "WELLA-CT-TIME", "TECHNIQUE-GLOSS-TONING"]
                 if is_target_demi and is_wella
-                else [rule_code, "TECHNIQUE-GLOSS-TONING"]
+                else (
+                    ["LOREAL-DIALIGHT-MIX", "LOREAL-DIALIGHT-TIME", "TECHNIQUE-GLOSS-TONING"]
+                    if is_target_demi and is_loreal
+                    else [rule_code, "TECHNIQUE-GLOSS-TONING"]
+                )
             )
             gloss_doc = (
                 "Wella Color Touch Usage Guidelines (2023)"
                 if is_target_demi and is_wella
-                else "Salon Demi-Permanent Toning & Glossing Protocol"
+                else (
+                    "L'Oréal Dia Light Official Shade Chart (LPFEBDL01)"
+                    if is_target_demi and is_loreal
+                    else "Salon Demi-Permanent Toning & Glossing Protocol"
+                )
             )
             stage_gloss = FormulationStage(
                 stage_number=stage_counter,
@@ -3259,10 +3300,10 @@ class FormulationEngine:
                 target_regions=[HairRegionEnum.ROOTS, HairRegionEnum.MID_LENGTHS, HairRegionEnum.ENDS],
                 products=products,
                 developer=dev_gloss,
-                mixing_ratio_text="1:2" if is_target_demi else "1:1",
+                mixing_ratio_text=f"1:{gloss_ratio_parts:g}",
                 development_time_minutes=20,
-                development_time_range="20 min without heat, 15 min with Climazon" if is_target_demi else "15–20 min visual timing",
-                heat_permitted=is_target_demi,
+                development_time_range="20 min without heat, 15 min with Climazon" if (is_target_demi and is_wella) else ("2–20 min without heat" if is_target_demi and is_loreal else "15–20 min visual timing"),
+                heat_permitted=is_target_demi and is_wella,
                 application_instructions=gloss_instructions,
                 rules_applied=gloss_rules,
                 source_document_references=[gloss_doc],

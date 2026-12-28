@@ -1,0 +1,39 @@
+{
+  "manufacturer": {
+    "name": "L'Oréal Professionnel",
+    "slug": "loreal-india",
+    "country_of_origin": "France",
+    "supported_markets": {
+      "IN": true
+    },
+    "website": "https://www.lorealprofessionnel.com",
+    "status": "ACTIVE"
+  },
+  "catalogue_version": {
+    "market": "IN",
+    "version": "1.0",
+    "status": "PUBLISHED"
+  },
+  "product_line": {
+    "name": "Dia Light",
+    "service_type": "DEMI_PERMANENT_COLOUR"
+  },
+  "product": {
+    "name": "Dia Light Acidic Gel-Crème Demi-Permanent",
+    "code": "LP-DIALIGHT-MAIN"
+  },
+  "source_documents": [
+    {
+      "key": "loreal_dialight_official_pdf",
+      "title": "L'Oréal Professionnel Dia Light Official Shade Chart & Guidelines (LPFEBDL01)",
+      "publisher": "L'Oréal Professionnel",
+      "document_type": "TECHNICAL_MANUAL",
+      "market": "GLOBAL",
+      "language": "en",
+      "document_version": "LPFEBDL01",
+      "source_url": "https://us.lorealprofessionnel.com",
+      "permission_status": "GRANTED",
+      "verification_status": "VERIFIED"
+    }
+  ]
+}

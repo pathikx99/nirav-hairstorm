@@ -1,0 +1,35 @@
+[
+  {
+    "product_name": "Diactivateur 6 Vol (1.8%)",
+    "concentration_percent": 1.8,
+    "concentration_type": "PERCENTAGE",
+    "market": "IN",
+    "intended_use": {
+      "services": [
+        "toning_after_lightening",
+        "acidic_gloss",
+        "same_depth_refresh",
+        "sensitized_hair"
+      ],
+      "volume_equivalent": 6
+    },
+    "source_doc_key": "loreal_dialight_official_pdf",
+    "verification_status": "VERIFIED"
+  },
+  {
+    "product_name": "Diactivateur 9 Vol (2.7%)",
+    "concentration_percent": 2.7,
+    "concentration_type": "PERCENTAGE",
+    "market": "IN",
+    "intended_use": {
+      "services": [
+        "intense_acidic_toning",
+        "darker_deposit",
+        "higher_reflect"
+      ],
+      "volume_equivalent": 9
+    },
+    "source_doc_key": "loreal_dialight_official_pdf",
+    "verification_status": "VERIFIED"
+  }
+]

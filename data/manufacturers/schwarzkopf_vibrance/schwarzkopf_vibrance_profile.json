@@ -1,0 +1,39 @@
+{
+  "manufacturer": {
+    "name": "Schwarzkopf Professional",
+    "slug": "schwarzkopf-india",
+    "country_of_origin": "Germany",
+    "supported_markets": {
+      "IN": true
+    },
+    "website": "https://www.schwarzkopf-professional.com",
+    "status": "ACTIVE"
+  },
+  "catalogue_version": {
+    "market": "IN",
+    "version": "1.0",
+    "status": "PUBLISHED"
+  },
+  "product_line": {
+    "name": "IGORA Vibrance",
+    "service_type": "DEMI_PERMANENT_COLOUR"
+  },
+  "product": {
+    "name": "IGORA Vibrance Demi-Permanent Tone-on-Tone",
+    "code": "SKP-IGORA-VIBRANCE-MAIN"
+  },
+  "source_documents": [
+    {
+      "key": "skp_igora_vibrance_ifu_2022",
+      "title": "Schwarzkopf Professional IGORA VIBRANCE Instruction for Use (2022 Official PDF)",
+      "publisher": "Henkel / Schwarzkopf Professional",
+      "document_type": "TECHNICAL_MANUAL",
+      "market": "GLOBAL",
+      "language": "en",
+      "document_version": "2022",
+      "source_url": "https://www.schwarzkopf-professional.com",
+      "permission_status": "GRANTED",
+      "verification_status": "VERIFIED"
+    }
+  ]
+}

@@ -164,6 +164,17 @@ export interface FallbackBlendComponent {
   weight_grams: number | string;
 }
 
+export interface MultiBowlBrandPair {
+  primary_stage_number: number;
+  primary_manufacturer_name: string;
+  secondary_stage_number: number;
+  secondary_manufacturer_id: string;
+  secondary_manufacturer_name: string;
+  secondary_shades: string[];
+  predicted_delta_e00: number;
+  stage_manufacturer_ids: Record<number, string>;
+}
+
 export interface BrandFallbackRecommendation {
   tier: "EXACT" | "SAME_BRAND_BLEND" | "SINGLE_CLOSEST" | "BRAND_SWITCH_RECOMMENDED";
   exact_match_available: boolean;
@@ -175,6 +186,7 @@ export interface BrandFallbackRecommendation {
   recommended_shades: string[];
   recommended_delta_e00?: number | null;
   recommended_stage_number?: number | null;
+  recommended_multi_bowl_pairs?: MultiBowlBrandPair[];
   reason: string;
 }
 

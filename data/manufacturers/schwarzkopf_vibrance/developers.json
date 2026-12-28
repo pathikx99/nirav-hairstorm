@@ -1,0 +1,36 @@
+[
+  {
+    "product_name": "IGORA Vibrance Activator Lotion 1.9% (6 Vol)",
+    "concentration_percent": 1.9,
+    "concentration_type": "PERCENTAGE",
+    "market": "IN",
+    "intended_use": {
+      "services": [
+        "pastel_toning",
+        "neutralization",
+        "tone_on_tone",
+        "refreshing_lengths",
+        "soft_grey_blending"
+      ],
+      "volume_equivalent": 6
+    },
+    "source_doc_key": "skp_igora_vibrance_ifu_2022",
+    "verification_status": "VERIFIED"
+  },
+  {
+    "product_name": "IGORA Vibrance Activator Lotion 4% (13 Vol)",
+    "concentration_percent": 4.0,
+    "concentration_type": "PERCENTAGE",
+    "market": "IN",
+    "intended_use": {
+      "services": [
+        "optimal_vibrancy",
+        "white_blending_70_pct",
+        "soft_brightening_1_level"
+      ],
+      "volume_equivalent": 13
+    },
+    "source_doc_key": "skp_igora_vibrance_ifu_2022",
+    "verification_status": "VERIFIED"
+  }
+]

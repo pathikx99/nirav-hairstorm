@@ -1,0 +1,45 @@
+[
+  {
+    "rule_code": "LOREAL-DIALIGHT-MIX",
+    "product_family": "Dia Light",
+    "service_type": "DEMI_PERMANENT_COLOUR",
+    "rule_type": "MIXING_RATIO",
+    "market": "IN",
+    "priority": 1,
+    "conditions": {
+      "product_line": "Dia Light",
+      "service_type": "DEMI_PERMANENT_COLOUR"
+    },
+    "actions": {
+      "mixing_ratio": {
+        "colour_parts": 1.0,
+        "developer_parts": 1.5
+      },
+      "example": "1 tube (50g) Dia Light + 75g Diactivateur 6 Vol (1.8%) or 9 Vol (2.7%)"
+    },
+    "source_section": "Dia Light Official PDF (LPFEBDL01) Page 4 - Preparation",
+    "source_doc_key": "loreal_dialight_official_pdf",
+    "rule_version": "LPFEBDL01",
+    "verification_status": "VERIFIED"
+  },
+  {
+    "rule_code": "LOREAL-DIALIGHT-TIME",
+    "product_family": "Dia Light",
+    "service_type": "DEMI_PERMANENT_COLOUR",
+    "rule_type": "PROCESSING_TIME",
+    "market": "IN",
+    "priority": 2,
+    "conditions": {
+      "product_line": "Dia Light"
+    },
+    "actions": {
+      "standard_time_minutes": 20,
+      "time_range": "2–20 min flexible processing without heat",
+      "heat_permitted": false
+    },
+    "source_section": "Dia Light Official PDF (LPFEBDL01) Page 4 - Application",
+    "source_doc_key": "loreal_dialight_official_pdf",
+    "rule_version": "LPFEBDL01",
+    "verification_status": "VERIFIED"
+  }
+]

@@ -1,0 +1,45 @@
+[
+  {
+    "rule_code": "SKP-VIBRANCE-MIX",
+    "product_family": "IGORA Vibrance",
+    "service_type": "DEMI_PERMANENT_COLOUR",
+    "rule_type": "MIXING_RATIO",
+    "market": "IN",
+    "priority": 1,
+    "conditions": {
+      "product_line": "IGORA Vibrance",
+      "service_type": "DEMI_PERMANENT_COLOUR"
+    },
+    "actions": {
+      "mixing_ratio": {
+        "colour_parts": 1.0,
+        "developer_parts": 1.0
+      },
+      "example": "60g IGORA Vibrance + 60g IGORA Vibrance Activator 1.9% or 4%"
+    },
+    "source_section": "IGORA Vibrance IFU (2022) Page 4 - Activator Strength and Mixing",
+    "source_doc_key": "skp_igora_vibrance_ifu_2022",
+    "rule_version": "2022",
+    "verification_status": "VERIFIED"
+  },
+  {
+    "rule_code": "SKP-VIBRANCE-TIME",
+    "product_family": "IGORA Vibrance",
+    "service_type": "DEMI_PERMANENT_COLOUR",
+    "rule_type": "PROCESSING_TIME",
+    "market": "IN",
+    "priority": 2,
+    "conditions": {
+      "product_line": "IGORA Vibrance"
+    },
+    "actions": {
+      "standard_time_minutes": 20,
+      "time_range": "5–20 min visual control (20 min for grey blending)",
+      "heat_permitted": false
+    },
+    "source_section": "IGORA Vibrance IFU (2022) Pages 4-5",
+    "source_doc_key": "skp_igora_vibrance_ifu_2022",
+    "rule_version": "2022",
+    "verification_status": "VERIFIED"
+  }
+]

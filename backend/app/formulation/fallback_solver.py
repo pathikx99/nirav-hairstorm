@@ -218,6 +218,49 @@ def _ciede(lab1: tuple[float, float, float], lab2: tuple[float, float, float]) -
     return float(ciede2000(lab1[0], lab1[1], lab1[2], lab2[0], lab2[1], lab2[2]))
 
 
+def _refine_weights_1g(
+    spectra: list[list[float]],
+    init_weights: tuple[float, ...],
+    target_lab: tuple[float, float, float],
+    bowl_grams: int = 60,
+    min_grams: int = 2,
+    max_corr_grams: int | None = None,
+) -> tuple[tuple[float, ...], float]:
+    """Deterministic coordinate-descent refinement in 1g steps on a 60g bowl."""
+    n = len(spectra)
+    grams = [max(min_grams, int(round(w * bowl_grams))) for w in init_weights]
+    diff = bowl_grams - sum(grams)
+    if diff != 0:
+        idx_max = max(range(n), key=lambda i: grams[i])
+        grams[idx_max] = max(min_grams, grams[idx_max] + diff)
+
+    def _eval_g(g_list: list[int]) -> float:
+        w = tuple(g / bowl_grams for g in g_list)
+        return _ciede(_ks_to_lab(_mix_ks_spectra(spectra, w)), target_lab)
+
+    best_de = _eval_g(grams)
+    improved = True
+    iters = 0
+    while improved and iters < 40:
+        improved = False
+        iters += 1
+        for i in range(n):
+            for j in range(n):
+                if i == j or grams[j] <= min_grams:
+                    continue
+                if max_corr_grams is not None and i == n - 1 and grams[i] >= max_corr_grams:
+                    continue
+                cand = list(grams)
+                cand[i] += 1
+                cand[j] -= 1
+                de = _eval_g(cand)
+                if de + 0.005 < best_de:
+                    grams = cand
+                    best_de = de
+                    improved = True
+    return (tuple(round(g / bowl_grams, 4) for g in grams), round(best_de, 2))
+
+
 def solve_same_brand_blend(
     shades: list[Any],
     target: TargetColourInput,
@@ -237,12 +280,13 @@ def solve_same_brand_blend(
 
     # Gather eligible standalone shades within ±2 levels
     eligible: list[tuple[float, Any, list[float], tuple[float, float, float], str]] = []
-    seen_codes: set[str] = set()
+    seen_codes: set[tuple[str, str]] = set()
     for s in shades:
         if _is_additive_or_lightener(s) or not getattr(s, "shade_mappings", None):
             continue
         code = (getattr(s, "shade_code", "") or "").strip()
-        if not code or code in seen_codes:
+        lk = _line_key(s)
+        if not code or (lk, code) in seen_codes:
             continue
         m = s.shade_mappings[0]
         lvl = int(m.uhcr_level)
@@ -257,7 +301,7 @@ def solve_same_brand_blend(
         if fam == "PASTEL" and not prefer_highlift:
             continue
 
-        seen_codes.add(code)
+        seen_codes.add((lk, code))
         ks = _candidate_ks_spectrum(s)
         # Prefer lab-measured spectrophotometer coordinates scoped strictly by product line
         measured_lab = (
@@ -297,11 +341,15 @@ def solve_same_brand_blend(
     search_source = same_line if len(same_line) >= 4 else (same_svc if same_svc else eligible)
 
     # Prioritize pure single-tone shades (cleanest blend building blocks) inside each (level, primary_tone) bucket
+    # using consistent K/S-space distance so measured SCI swatches are never penalized against un-corrected K/S spectra.
     pool: list[tuple[float, Any, list[float], tuple[float, float, float], str]] = []
     per_tone_level: dict[tuple[int, str], int] = {}
     ordered_source = sorted(
         search_source,
-        key=lambda e: (e[0] + (0.0 if not e[1].shade_mappings[0].secondary_tone else 0.15)),
+        key=lambda e: (
+            _ciede(_ks_to_lab(e[2]), target_lab)
+            + (0.0 if not e[1].shade_mappings[0].secondary_tone else 0.35)
+        ),
     )
     for entry in ordered_source:
         m = entry[1].shade_mappings[0]
@@ -310,11 +358,11 @@ def solve_same_brand_blend(
         ):
             continue
         bucket = (int(m.uhcr_level), str(m.primary_tone))
-        if per_tone_level.get(bucket, 0) >= 3:
+        if per_tone_level.get(bucket, 0) >= 4:
             continue
         per_tone_level[bucket] = per_tone_level.get(bucket, 0) + 1
         pool.append(entry)
-        if len(pool) >= 28:
+        if len(pool) >= 36:
             break
 
     # If brand has <2 compatible tones, stay with single closest (let Tier 2 suggest Brand 2!)
@@ -345,6 +393,16 @@ def solve_same_brand_blend(
             if abs(lvl1 - lvl2) > MAX_LEVEL_SPREAD:
                 continue
             cross_line_penalty = 0.40 if line1 != line2 else 0.0
+            allowed_tones = {
+                target.primary_tone.value,
+                target.secondary_tone.value if target.secondary_tone else target.primary_tone.value,
+            }
+            unwanted_sec_penalty = sum(
+                0.25
+                for sh in (s1, s2)
+                if sh.shade_mappings[0].secondary_tone
+                and str(sh.shade_mappings[0].secondary_tone).upper() not in allowed_tones
+            )
             for w1, w2 in _TWO_TUBE_RATIOS:
                 mix_lab = _ks_to_lab(_mix_ks_spectra([ks1, ks2], (w1, w2)))
                 de = _ciede(mix_lab, target_lab)
@@ -354,14 +412,14 @@ def solve_same_brand_blend(
                     ratio_penalty = 0.03
                 else:
                     ratio_penalty = 0.06
-                score = de + cross_line_penalty + ratio_penalty + abs(lvl1 - lvl2) * 0.08
+                score = de + cross_line_penalty + unwanted_sec_penalty + ratio_penalty + abs(lvl1 - lvl2) * 0.08
                 if score < best_score:
                     best_score = score
                     best_plan = ([(s1, w1), (s2, w2)], round(de, 2))
 
-    # ── 3-tube search (only if 2-tube isn't already tight <= 2.0 ΔE00) ───────
-    if best_plan is None or best_plan[1] > 2.0:
-        pool3 = pool[:8]
+    # ── 3-tube search (only if 2-tube isn't already tight <= 1.8 ΔE00) ───────
+    if best_plan is None or best_plan[1] > 1.8:
+        pool3 = pool[:12]
         for i in range(len(pool3)):
             _, s1, ks1, _, line1 = pool3[i]
             lvl1 = int(s1.shade_mappings[0].uhcr_level)
@@ -385,8 +443,9 @@ def solve_same_brand_blend(
                             best_score = score
                             best_plan = ([(s1, w1), (s2, w2), (s3, w3)], round(de, 2))
 
-    # ── Micro-dose Corrector / Special Mix (0/xx) search when error > 1.2 ────
-    if best_plan is None or best_plan[1] > 1.2:
+    # ── Micro-dose Corrector / Special Mix (0/xx) search when error > 1.0 ────
+    best_is_corrector = False
+    if best_plan is None or best_plan[1] > 1.0:
         corrector_pool: list[tuple[Any, list[float], str]] = []
         seen_corr: set[str] = set()
         for cs in shades:
@@ -410,7 +469,7 @@ def solve_same_brand_blend(
             corrector_pool.append((cs, corr_ks, _line_key(cs)))
 
         if corrector_pool:
-            for _, base_s, base_ks, _, base_line in pool[:6]:
+            for _, base_s, base_ks, _, base_line in pool[:8]:
                 for corr_s, corr_ks, corr_line in corrector_pool:
                     cross_line_penalty = 0.40 if base_line != corr_line else 0.0
                     for corr_frac in _CORRECTOR_MICRO_DOSES:
@@ -421,6 +480,33 @@ def solve_same_brand_blend(
                         if score < best_score:
                             best_score = score
                             best_plan = ([(base_s, base_frac), (corr_s, corr_frac)], round(de, 2))
+                            best_is_corrector = True
+
+    # ── Continuous 1g coordinate-descent refinement on the winning seed ──────
+    if best_plan is not None and best_plan[1] > 0.25:
+        seed_shades = [s for s, _ in best_plan[0]]
+        seed_weights = tuple(w for _, w in best_plan[0])
+        seed_spectra = [
+            _spec_ks_for_tone(
+                level=target_lvl,
+                primary=str(s.shade_mappings[0].primary_tone).upper(),
+                secondary=str(s.shade_mappings[0].secondary_tone).upper() if s.shade_mappings[0].secondary_tone else None,
+                intensity="EXTRA_INTENSE",
+            )
+            if (best_is_corrector and idx == len(seed_shades) - 1)
+            else _candidate_ks_spectrum(s)
+            for idx, s in enumerate(seed_shades)
+        ]
+        refined_w, refined_de = _refine_weights_1g(
+            spectra=seed_spectra,
+            init_weights=seed_weights,
+            target_lab=target_lab,
+            bowl_grams=60,
+            min_grams=2,
+            max_corr_grams=12 if best_is_corrector else None,
+        )
+        if refined_de < best_plan[1]:
+            best_plan = (list(zip(seed_shades, refined_w, strict=True)), refined_de)
 
     # Accept Tier 1 multi-tube blend only if it meaningfully beats the single closest shade
     single_de_rounded = round(single_de, 2)

@@ -696,9 +696,31 @@ class BrandFallbackRecommendation(BaseModel):
             "number that can switch independently to recommended_manufacturer_id (Principle 4 separate bowls)."
         ),
     )
+    recommended_multi_bowl_pairs: list[MultiBowlBrandPair] = Field(
+        default_factory=list,
+        description=(
+            "Top ranked separate-bowl cross-brand pairings for multi-stage services "
+            "(each bowl uses strictly ONE manufacturer's products and matched developer — Principle 4)."
+        ),
+    )
     reason: str = Field(
         description="Human-readable explanation of the fallback choice."
     )
+
+
+class MultiBowlBrandPair(BaseModel):
+    """A Principle 4-compliant separate-bowl cross-brand stage pairing."""
+
+    model_config = ConfigDict(frozen=True)
+
+    primary_stage_number: int = Field(description="Bowl number kept on the primary brand (e.g. Bowl 1 lift).")
+    primary_manufacturer_name: str = Field(description="Brand supplying the primary bowl.")
+    secondary_stage_number: int = Field(description="Separate clean bowl number switched to secondary brand.")
+    secondary_manufacturer_id: UUID = Field(description="Secondary manufacturer UUID.")
+    secondary_manufacturer_name: str = Field(description="Secondary manufacturer name.")
+    secondary_shades: list[str] = Field(default_factory=list, description="Shade codes used in secondary bowl.")
+    predicted_delta_e00: float = Field(description="Predicted CIEDE2000 colour error of the secondary brand bowl.")
+    stage_manufacturer_ids: dict[int, UUID] = Field(description="Exact override map to pass back to /evaluate.")
 
 
 class CrossBrandPlanSummary(BaseModel):

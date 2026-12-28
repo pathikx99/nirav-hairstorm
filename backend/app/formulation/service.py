@@ -28,6 +28,7 @@ from backend.app.formulation.schemas import (
     FormulationEvaluateRequest,
     FormulationResultResponse,
     HairAssessmentInput,
+    MultiBowlBrandPair,
     TargetColourInput,
 )
 from backend.app.manufacturers.enums import ManufacturerStatusEnum
@@ -787,6 +788,42 @@ class FormulationService:
                 else None
             )
             rec_stage_num = separate_dye_stage.stage_number if separate_dye_stage is not None else None
+            multi_bowl_pairs: list[MultiBowlBrandPair] = []
+            if rec_stage_num is not None and primary.manufacturer_name is not None:
+                earlier_stage = next(
+                    (st for st in primary.stages if st.stage_number != rec_stage_num),
+                    primary.stages[0],
+                )
+                for r_alt in rival_results[:3]:
+                    if r_alt.manufacturer_id is None or r_alt.manufacturer_name is None:
+                        continue
+                    r_de = (
+                        float(r_alt.predicted_result.predicted_delta_e00)
+                        if (r_alt.predicted_result and r_alt.predicted_result.predicted_delta_e00 is not None)
+                        else 999.0
+                    )
+                    r_shades = list(
+                        dict.fromkeys(
+                            p.shade_code
+                            for st in r_alt.stages
+                            if st.service_type != ServiceClassificationEnum.LIGHTENING
+                            for p in st.products
+                            if p.shade_code
+                        )
+                    )[:3]
+                    if r_de <= primary_de + 0.5:
+                        multi_bowl_pairs.append(
+                            MultiBowlBrandPair(
+                                primary_stage_number=earlier_stage.stage_number,
+                                primary_manufacturer_name=primary.manufacturer_name,
+                                secondary_stage_number=rec_stage_num,
+                                secondary_manufacturer_id=r_alt.manufacturer_id,
+                                secondary_manufacturer_name=r_alt.manufacturer_name,
+                                secondary_shades=r_shades,
+                                predicted_delta_e00=round(r_de, 2),
+                                stage_manufacturer_ids={rec_stage_num: r_alt.manufacturer_id},
+                            )
+                        )
             if rec_stage_num is not None:
                 switch_reason = (
                     f"{switch_reason} Or keep {primary.manufacturer_name} for earlier bowl(s) and use "
@@ -808,6 +845,7 @@ class FormulationService:
                         "recommended_shades": best_shades[:4],
                         "recommended_delta_e00": best_de,
                         "recommended_stage_number": rec_stage_num,
+                        "recommended_multi_bowl_pairs": multi_bowl_pairs,
                         "reason": f"{updated_rec.reason} Alternative: {switch_reason}",
                     }
                 )
@@ -821,6 +859,7 @@ class FormulationService:
                     recommended_shades=best_shades[:4],
                     recommended_delta_e00=best_de,
                     recommended_stage_number=rec_stage_num,
+                    recommended_multi_bowl_pairs=multi_bowl_pairs,
                     reason=switch_reason,
                 )
             updated_warnings.append(f"Tier 2 Whole-Bowl Brand Switch Available: {switch_reason}")
