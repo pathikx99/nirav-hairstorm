@@ -7,36 +7,18 @@ Comprehensive End-to-End Verification of 5 Real-World Salon Formulation Cases:
 5. Cross-brand shade resolution (e.g., Universal Level 7 Ash across Wella, L'Oréal, Schwarzkopf)
 """
 
-from pathlib import Path
-
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.manufacturers.importer import CatalogueImporter
-from backend.app.manufacturers.loreal_seeder import seed_loreal_india
-from backend.app.manufacturers.wella_seeder import seed_wella_india
-from backend.app.models.manufacturers import Manufacturer
+from backend.app.catalogue.store import JsonCatalogueStore
 
 
 @pytest.mark.asyncio
-async def test_five_salon_formulation_cases(client: AsyncClient, db_session: AsyncSession):
-    # Seed all three brands
-    await seed_wella_india(db_session)
-    await seed_loreal_india(db_session)
-    sk_dir = Path("data/manufacturers/schwarzkopf")
-    if sk_dir.exists():
-        await CatalogueImporter.import_from_directory(
-            session=db_session,
-            directory=sk_dir,
-            market="IN",
-        )
-
-    # Fetch Wella Manufacturer
-    res_m = await db_session.execute(select(Manufacturer).where(Manufacturer.slug == "wella-india"))
-    wella = res_m.scalars().first()
-    assert wella is not None
+async def test_five_salon_formulation_cases(
+    client: AsyncClient,
+    catalogue_store: JsonCatalogueStore,
+):
+    wella = catalogue_store.manufacturers_by_slug["wella-india"]
     wella_id = str(wella.id)
 
     def make_assessment(roots_lvl=5, grey=0.0, allergy=False, ends_lvl=5, ends_color=False, ends_porosity="NORMAL", ends_cond="HEALTHY", services=None):

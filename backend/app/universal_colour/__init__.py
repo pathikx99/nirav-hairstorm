@@ -43,15 +43,6 @@ from backend.app.universal_colour.schemas import (
     PhotoRegionPrediction,
     UHCRRecord,
 )
-from backend.app.universal_colour.service import UniversalColourService
-from backend.app.universal_colour.validators import (
-    validate_confidence,
-    validate_lab_completeness,
-    validate_measurement_with_metadata,
-    validate_photo_prediction_not_instrument,
-    validate_tone,
-    validate_uhcr_level,
-)
 
 __all__ = [
     # Enums
@@ -91,13 +82,4 @@ __all__ = [
     "PhotoRegionPrediction",
     "PhotoAssessment",
     "HairRegionAssessment",
-    # Validators
-    "validate_uhcr_level",
-    "validate_tone",
-    "validate_confidence",
-    "validate_lab_completeness",
-    "validate_measurement_with_metadata",
-    "validate_photo_prediction_not_instrument",
-    # Service
-    "UniversalColourService",
 ]

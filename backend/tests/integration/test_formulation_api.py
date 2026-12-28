@@ -13,28 +13,16 @@ Verifies end-to-end:
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.manufacturers.loreal_seeder import seed_loreal_india
-from backend.app.manufacturers.wella_seeder import seed_wella_india
-from backend.app.models.manufacturers import Manufacturer
+from backend.app.catalogue.store import JsonCatalogueStore
 
 
 @pytest.mark.asyncio
 async def test_formulation_api_virgin_hair_lifting(
     client: AsyncClient,
-    db_session: AsyncSession,
+    catalogue_store: JsonCatalogueStore,
 ):
-    # 1. Seed Wella database
-    await seed_wella_india(db_session)
-
-    # Fetch Wella Manufacturer ID
-    res_mfg = await db_session.execute(
-        select(Manufacturer).where(Manufacturer.slug == "wella-india")
-    )
-    wella = res_mfg.scalars().first()
-    assert wella is not None
+    wella = catalogue_store.manufacturers_by_slug["wella-india"]
 
     # 2. Evaluate request: Virgin level 5 wanting level 7 Copper Gold (7/43) -> 2 levels lift
     payload = {
@@ -109,14 +97,9 @@ async def test_formulation_api_virgin_hair_lifting(
 @pytest.mark.asyncio
 async def test_formulation_api_grey_coverage(
     client: AsyncClient,
-    db_session: AsyncSession,
+    catalogue_store: JsonCatalogueStore,
 ):
-    await seed_wella_india(db_session)
-    res_mfg = await db_session.execute(
-        select(Manufacturer).where(Manufacturer.slug == "wella-india")
-    )
-    wella = res_mfg.scalars().first()
-    assert wella is not None
+    wella = catalogue_store.manufacturers_by_slug["wella-india"]
 
     # Roots have 50% white hair -> requires Pure Naturals addition
     payload = {
@@ -179,14 +162,9 @@ async def test_formulation_api_grey_coverage(
 @pytest.mark.asyncio
 async def test_formulation_api_blocked_safety_case(
     client: AsyncClient,
-    db_session: AsyncSession,
+    catalogue_store: JsonCatalogueStore,
 ):
-    await seed_wella_india(db_session)
-    res_mfg = await db_session.execute(
-        select(Manufacturer).where(Manufacturer.slug == "wella-india")
-    )
-    wella = res_mfg.scalars().first()
-    assert wella is not None
+    wella = catalogue_store.manufacturers_by_slug["wella-india"]
 
     # Client with allergy history -> MUST BLOCK executable formula
     payload = {
@@ -224,14 +202,9 @@ async def test_formulation_api_blocked_safety_case(
 @pytest.mark.asyncio
 async def test_formulation_api_precoloured_hair_multi_stage(
     client: AsyncClient,
-    db_session: AsyncSession,
+    catalogue_store: JsonCatalogueStore,
 ):
-    await seed_wella_india(db_session)
-    res_mfg = await db_session.execute(
-        select(Manufacturer).where(Manufacturer.slug == "wella-india")
-    )
-    wella = res_mfg.scalars().first()
-    assert wella is not None
+    wella = catalogue_store.manufacturers_by_slug["wella-india"]
 
     # Existing artificial colour on hair wanting 2 levels of lift
     # "Color does not lift color" -> Multi-stage process required
@@ -270,10 +243,7 @@ async def test_formulation_api_precoloured_hair_multi_stage(
 @pytest.mark.asyncio
 async def test_formulation_api_cross_brand_comparison(
     client: AsyncClient,
-    db_session: AsyncSession,
 ):
-    await seed_wella_india(db_session)
-    await seed_loreal_india(db_session)
 
     payload = {
         "mode": "CROSS_BRAND_COMPARISON",
@@ -302,14 +272,9 @@ async def test_formulation_api_cross_brand_comparison(
 @pytest.mark.asyncio
 async def test_formulation_api_security_and_safety_hardening(
     client: AsyncClient,
-    db_session: AsyncSession,
+    catalogue_store: JsonCatalogueStore,
 ):
-    await seed_wella_india(db_session)
-    res_mfg = await db_session.execute(
-        select(Manufacturer).where(Manufacturer.slug == "wella-india")
-    )
-    wella = res_mfg.scalars().first()
-    assert wella is not None
+    wella = catalogue_store.manufacturers_by_slug["wella-india"]
 
     # 1. Unauthenticated POST /manufacturers must not be allowed
     res_create = await client.post(

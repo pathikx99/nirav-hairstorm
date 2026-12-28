@@ -10,16 +10,10 @@ Integration tests for Wella India HTTP API endpoints:
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from backend.app.manufacturers.wella_seeder import seed_wella_india
 
 
 @pytest.mark.asyncio
-async def test_wella_api_endpoints(client: AsyncClient, db_session: AsyncSession):
-    # Seed database first
-    await seed_wella_india(db_session)
-
+async def test_wella_api_endpoints(client: AsyncClient):
     # 1. List manufacturers
     res = await client.get("/api/v1/manufacturers")
     assert res.status_code == 200
@@ -45,13 +39,13 @@ async def test_wella_api_endpoints(client: AsyncClient, db_session: AsyncSession
     prods = res_prods.json()
     assert len(prods) >= 6
 
-    # 4. Query shade by exact code (7/1)
+    # 4. Query shade by exact code (7/1) — Koleston Perfect and Pure Perfection both carry 7/1
     res_shades = await client.get("/api/v1/shades?shade_code=7/1&market=IN")
     assert res_shades.status_code == 200
     shades_7_1 = res_shades.json()
-    assert len(shades_7_1) == 1
+    assert len(shades_7_1) >= 1
+    assert all(s["shade_code"] == "7/1" for s in shades_7_1)
     shade_7_1 = shades_7_1[0]
-    assert shade_7_1["shade_code"] == "7/1"
     shade_id = shade_7_1["id"]
 
     # 5. Query UHCR mapping for shade 7/1

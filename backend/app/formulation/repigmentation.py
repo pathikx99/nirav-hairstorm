@@ -14,13 +14,21 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
+from backend.app.catalogue.store import (
+    DeveloperRecord as Developer,
+)
+from backend.app.catalogue.store import (
+    ManufacturerRecord as Manufacturer,
+)
+from backend.app.catalogue.store import (
+    ManufacturerShadeRecord as ManufacturerShade,
+)
 from backend.app.formulation.enums import ServiceClassificationEnum
 from backend.app.formulation.schemas import (
     DeveloperComponentFormula,
     FormulationStage,
     ProductComponentFormula,
 )
-from backend.app.models.manufacturers import Developer, Manufacturer, ManufacturerShade
 from backend.app.universal_colour.enums import HairRegionEnum, ToneFamilyEnum
 
 # ---------------------------------------------------------------------------
@@ -335,10 +343,12 @@ def build_two_step_repigmentation_stages(
         if gentle_devs:
             dev_1_9 = min(gentle_devs, key=lambda d: d.concentration_percent)
 
-    filler_code = filler_shade.shade_code if filler_shade else (
-        f"{min(10, target_level + 1)}/43" if is_wella else f"{min(10, target_level + 1)}.4"
+    filler_code = filler_shade.shade_code if filler_shade else None
+    filler_name = (
+        filler_shade.shade_name
+        if filler_shade
+        else f"Level {min(10, target_level + 1)} Warm Copper/Red Filler (out of stock — select substitute)"
     )
-    filler_name = filler_shade.shade_name if filler_shade else "Warm Copper/Red Repigmentation Filler"
 
     filler_product = ProductComponentFormula(
         product_type="FILLER",
@@ -403,7 +413,18 @@ def build_two_step_repigmentation_stages(
 
     target_products: list[ProductComponentFormula] = []
 
-    if pure_natural_shade is not None:
+    same_as_pure_natural = (
+        pure_natural_shade is not None
+        and target_shade is not None
+        and (
+            pure_natural_shade.id == target_shade.id
+            or (
+                pure_natural_shade.shade_code
+                and pure_natural_shade.shade_code == target_shade.shade_code
+            )
+        )
+    )
+    if pure_natural_shade is not None and not same_as_pure_natural:
         # 50% Natural base + 50% Target fashion shade
         target_products.append(
             ProductComponentFormula(
@@ -423,10 +444,10 @@ def build_two_step_repigmentation_stages(
             ProductComponentFormula(
                 product_type="SHADE",
                 product_id=target_shade.product_id if target_shade else None,
-                product_name=target_shade.shade_name if target_shade else "Target Fashion Shade",
+                product_name=target_shade.shade_name if target_shade else "Target Fashion Shade (out of stock)",
                 shade_id=target_shade.id if target_shade else None,
-                shade_code=target_shade.shade_code if target_shade else f"{target_level}/0",
-                shade_name=target_shade.shade_name if target_shade else "Target Shade",
+                shade_code=target_shade.shade_code if target_shade else None,
+                shade_name=target_shade.shade_name if target_shade else "Target Shade (out of stock)",
                 parts=Decimal("0.5"),
                 weight_grams=Decimal("30.0"),
                 notes="Target fashion reflect.",
@@ -437,10 +458,10 @@ def build_two_step_repigmentation_stages(
             ProductComponentFormula(
                 product_type="SHADE",
                 product_id=target_shade.product_id if target_shade else None,
-                product_name=target_shade.shade_name if target_shade else "Target Shade",
+                product_name=target_shade.shade_name if target_shade else "Target Shade (out of stock)",
                 shade_id=target_shade.id if target_shade else None,
-                shade_code=target_shade.shade_code if target_shade else f"{target_level}/0",
-                shade_name=target_shade.shade_name if target_shade else "Target Shade",
+                shade_code=target_shade.shade_code if target_shade else None,
+                shade_name=target_shade.shade_name if target_shade else "Target Shade (out of stock)",
                 parts=Decimal("1.0"),
                 weight_grams=Decimal("60.0"),
                 notes="Target colour deposit.",

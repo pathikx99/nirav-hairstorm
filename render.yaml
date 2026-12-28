@@ -8,8 +8,6 @@ services:
     healthCheckPath: /health
     autoDeploy: true
     envVars:
-      - key: USE_JSON_CATALOGUE
-        value: "true"
       - key: DEBUG
         value: "false"
       - key: RATE_LIMIT_ENABLED

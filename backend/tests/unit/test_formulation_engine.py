@@ -3,6 +3,30 @@
 from decimal import Decimal
 from uuid import uuid4
 
+from backend.app.catalogue.store import (
+    CatalogueVersionRecord as CatalogueVersion,
+)
+from backend.app.catalogue.store import (
+    DeveloperRecord as Developer,
+)
+from backend.app.catalogue.store import (
+    ManufacturerProductRecord as ManufacturerProduct,
+)
+from backend.app.catalogue.store import (
+    ManufacturerRecord as Manufacturer,
+)
+from backend.app.catalogue.store import (
+    ManufacturerShadeRecord as ManufacturerShade,
+)
+from backend.app.catalogue.store import (
+    ProductLineRecord as ProductLine,
+)
+from backend.app.catalogue.store import (
+    ProductRuleRecord as ProductRule,
+)
+from backend.app.catalogue.store import (
+    ShadeMappingRecord as ShadeMapping,
+)
 from backend.app.formulation.engine import FormulationEngine
 from backend.app.formulation.enums import (
     FormulationResultStatusEnum,
@@ -22,16 +46,6 @@ from backend.app.manufacturers.enums import (
     ServiceTypeEnum,
     VerificationStatusEnum,
 )
-from backend.app.models.manufacturers import (
-    CatalogueVersion,
-    Developer,
-    Manufacturer,
-    ManufacturerProduct,
-    ManufacturerShade,
-    ProductLine,
-    ProductRule,
-    ShadeMapping,
-)
 from backend.app.universal_colour.enums import (
     HairRegionEnum,
     MeasurementStatusEnum,
@@ -45,23 +59,25 @@ def _build_mock_wella_context():
         id=uuid4(),
         name="Wella Professionals",
         slug="wella-professionals-test",
-        supported_markets=["IN"],
-        status=ManufacturerStatusEnum.ACTIVE,
+        country_of_origin="Germany",
+        supported_markets={"IN": True},
+        website=None,
+        status=ManufacturerStatusEnum.ACTIVE.value,
     )
     cat_ver = CatalogueVersion(
         id=uuid4(),
         manufacturer_id=mfg.id,
         market="IN",
         version="1.0",
-        status=CatalogueStatusEnum.PUBLISHED,
+        status=CatalogueStatusEnum.PUBLISHED.value,
     )
     prod_line = ProductLine(
         id=uuid4(),
         manufacturer_id=mfg.id,
         name="Koleston Perfect ME+",
-        service_type=ServiceTypeEnum.PERMANENT_COLOUR,
+        service_type=ServiceTypeEnum.PERMANENT_COLOUR.value,
         market="IN",
-        status=ManufacturerStatusEnum.ACTIVE,
+        status=ManufacturerStatusEnum.ACTIVE.value,
         catalogue_version_id=cat_ver.id,
     )
     product = ManufacturerProduct(
@@ -69,10 +85,11 @@ def _build_mock_wella_context():
         product_line_id=prod_line.id,
         product_name="Koleston Perfect ME+ Crème",
         product_code="KP-ME-PLUS",
-        product_type=ProductTypeEnum.COLOUR,
+        product_type=ProductTypeEnum.COLOUR.value,
         market="IN",
         active_status=True,
-        verification_status=VerificationStatusEnum.VERIFIED,
+        source_document_id=None,
+        verification_status=VerificationStatusEnum.VERIFIED.value,
     )
 
     # Shades
@@ -85,10 +102,12 @@ def _build_mock_wella_context():
         manufacturer_depth="7",
         manufacturer_tone_code="0",
         manufacturer_family="Pure Naturals",
+        original_description=None,
         market="IN",
         active_status=True,
         catalogue_version_id=cat_ver.id,
-        verification_status=VerificationStatusEnum.VERIFIED,
+        source_document_id=None,
+        verification_status=VerificationStatusEnum.VERIFIED.value,
     )
     shade_7_0.shade_mappings = [
         ShadeMapping(
@@ -98,8 +117,11 @@ def _build_mock_wella_context():
             primary_tone="NATURAL",
             secondary_tone=None,
             tone_intensity="STANDARD",
+            colour_family=None,
+            mapping_method="MANUAL",
             mapping_confidence=Decimal("1.0"),
-            verification_status=VerificationStatusEnum.VERIFIED,
+            verification_status=VerificationStatusEnum.VERIFIED.value,
+            evidence_reference=None,
         )
     ]
 
@@ -112,10 +134,12 @@ def _build_mock_wella_context():
         manufacturer_depth="7",
         manufacturer_tone_code="43",
         manufacturer_family="Vibrant Reds",
+        original_description=None,
         market="IN",
         active_status=True,
         catalogue_version_id=cat_ver.id,
-        verification_status=VerificationStatusEnum.VERIFIED,
+        source_document_id=None,
+        verification_status=VerificationStatusEnum.VERIFIED.value,
     )
     shade_7_43.shade_mappings = [
         ShadeMapping(
@@ -125,8 +149,11 @@ def _build_mock_wella_context():
             primary_tone="COPPER",
             secondary_tone="GOLD",
             tone_intensity="STANDARD",
+            colour_family=None,
+            mapping_method="MANUAL",
             mapping_confidence=Decimal("1.0"),
-            verification_status=VerificationStatusEnum.VERIFIED,
+            verification_status=VerificationStatusEnum.VERIFIED.value,
+            evidence_reference=None,
         )
     ]
 
@@ -139,10 +166,12 @@ def _build_mock_wella_context():
         manufacturer_depth="0",
         manufacturer_tone_code="43",
         manufacturer_family="Special Mix",
+        original_description=None,
         market="IN",
         active_status=True,
         catalogue_version_id=cat_ver.id,
-        verification_status=VerificationStatusEnum.VERIFIED,
+        source_document_id=None,
+        verification_status=VerificationStatusEnum.VERIFIED.value,
     )
     shade_0_43.shade_mappings = [
         ShadeMapping(
@@ -152,8 +181,11 @@ def _build_mock_wella_context():
             primary_tone="COPPER",
             secondary_tone="GOLD",
             tone_intensity="EXTRA_INTENSE",
+            colour_family=None,
+            mapping_method="MANUAL",
             mapping_confidence=Decimal("1.0"),
-            verification_status=VerificationStatusEnum.VERIFIED,
+            verification_status=VerificationStatusEnum.VERIFIED.value,
+            evidence_reference=None,
         )
     ]
 
@@ -166,10 +198,12 @@ def _build_mock_wella_context():
         manufacturer_depth="",
         manufacturer_tone_code="",
         manufacturer_family="Blondor",
+        original_description=None,
         market="IN",
         active_status=True,
         catalogue_version_id=cat_ver.id,
-        verification_status=VerificationStatusEnum.VERIFIED,
+        source_document_id=None,
+        verification_status=VerificationStatusEnum.VERIFIED.value,
     )
     blondor_shade.shade_mappings = []
 
@@ -183,9 +217,11 @@ def _build_mock_wella_context():
             product_id=product.id,
             product_name="Welloxon Perfect 1.9%",
             concentration_percent=Decimal("1.9"),
+            concentration_type="PERCENTAGE",
             intended_use={"volumes": 6},
             market="IN",
-            verification_status=VerificationStatusEnum.VERIFIED,
+            source_document_id=None,
+            verification_status=VerificationStatusEnum.VERIFIED.value,
         ),
         Developer(
             id=uuid4(),
@@ -193,9 +229,11 @@ def _build_mock_wella_context():
             product_id=product.id,
             product_name="Welloxon Perfect 6%",
             concentration_percent=Decimal("6.0"),
+            concentration_type="PERCENTAGE",
             intended_use={"volumes": 20},
             market="IN",
-            verification_status=VerificationStatusEnum.VERIFIED,
+            source_document_id=None,
+            verification_status=VerificationStatusEnum.VERIFIED.value,
         ),
         Developer(
             id=uuid4(),
@@ -203,9 +241,11 @@ def _build_mock_wella_context():
             product_id=product.id,
             product_name="Welloxon Perfect 9%",
             concentration_percent=Decimal("9.0"),
+            concentration_type="PERCENTAGE",
             intended_use={"volumes": 30},
             market="IN",
-            verification_status=VerificationStatusEnum.VERIFIED,
+            source_document_id=None,
+            verification_status=VerificationStatusEnum.VERIFIED.value,
         ),
         Developer(
             id=uuid4(),
@@ -213,9 +253,11 @@ def _build_mock_wella_context():
             product_id=product.id,
             product_name="Welloxon Perfect 12%",
             concentration_percent=Decimal("12.0"),
+            concentration_type="PERCENTAGE",
             intended_use={"volumes": 40},
             market="IN",
-            verification_status=VerificationStatusEnum.VERIFIED,
+            source_document_id=None,
+            verification_status=VerificationStatusEnum.VERIFIED.value,
         ),
     ]
 
@@ -228,7 +270,10 @@ def _build_mock_wella_context():
             rule_type="MIXING_RATIO",
             conditions={},
             actions={"mixing_ratio": {"colour_parts": 1.0, "developer_parts": 1.0}},
-            verification_status=VerificationStatusEnum.VERIFIED,
+            priority=0,
+            source_document_id=None,
+            source_section=None,
+            verification_status=VerificationStatusEnum.VERIFIED.value,
             rule_version="1.0",
         )
     ]

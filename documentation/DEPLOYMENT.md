@@ -4,67 +4,69 @@ This guide covers deployment options for the **Nirav Hairstorm** Universal Hair 
 
 ---
 
-## 🏗️ Architecture Overview
+## Architecture Overview
 
-The system consists of three main components:
-1. **PostgreSQL 16**: Relational database with UUIDv4/v7, TIMESTAMPTZ, NUMERIC, and JSONB support.
-2. **Backend API**: Python 3.11+, FastAPI, SQLAlchemy 2.0 (async), Uvicorn, and Alembic migrations.
-3. **Frontend Application**: Next.js 16.4+, React 19, TypeScript, and Tailwind CSS.
+The system has two runtime services and no external database:
+1. **Backend API**: Python 3.11+, FastAPI, Pydantic v2, and Uvicorn serving manufacturer catalogues directly in memory from `data/manufacturers/`.
+2. **Frontend Application**: Next.js 16.4+, React 19, TypeScript, and Tailwind CSS.
 
 ---
 
-## 🚀 Option 1: 1-Command Docker Compose (Recommended)
+## Option 1: Docker Compose (Recommended)
 
-Ideal for VPS, DigitalOcean Droplets, AWS EC2, Linode, Hetzner, or local production environments.
+Ideal for VPS, DigitalOcean Droplets, AWS EC2, Hetzner, or local production environments.
 
 ### 1. Prerequisites
 - Docker (version 24.0+)
 - Docker Compose (v2.20+)
 - Git
 
-### 2. Clone Repository & Setup Environment
+### 2. Clone Repository & Configure Environment
 ```bash
 git clone <your-repo-url> nirav-hairstorm
 cd nirav-hairstorm
-
-# Copy sample environment configuration
-cp .env.example .env
 ```
 
-Edit `.env` to set your desired secure database password:
+The repository uses two environment files:
+- `.env.local` — local development defaults (gitignored)
+- `.env.prod` — production template (replace the placeholder domains before deploying)
+
+Update `.env.prod`:
 ```ini
-POSTGRES_USER=hairstorm_admin
-POSTGRES_PASSWORD=YourStrongSecretPassword123!
-POSTGRES_DB=hairstorm
+DEBUG=false
+RATE_LIMIT_ENABLED=true
+RATE_LIMIT_PER_MINUTE=300
+TRUSTED_PROXY_IPS=["127.0.0.1","::1","10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]
+CORS_ORIGINS=["https://app.yourdomain.com"]
+NEXT_PUBLIC_API_URL=https://api.yourdomain.com/api/v1
 ```
 
 ### 3. Build & Launch Containers
 ```bash
-docker compose up -d --build
+docker compose --env-file .env.prod up -d --build
 ```
 
+*(For local Compose runs, pass `--env-file .env.local` or omit the flag to use defaults.)*
+
 ### 4. What Happens Automatically on Startup
-- PostgreSQL initializes with a health check.
-- The backend container waits until PostgreSQL is ready.
-- **Alembic migrations** (`alembic upgrade head`) execute automatically.
-- **Catalogue Seeder** detects if the database is empty and automatically seeds **Wella**, **L'Oréal**, and **Schwarzkopf** shade catalogues.
-- The Next.js frontend builds and serves production assets on port `3000`.
+- The backend loads all manufacturer shade catalogues, developers, and rules from `data/manufacturers/` into memory via `JsonCatalogueStore`.
+- The Next.js frontend builds with `NEXT_PUBLIC_API_URL` and serves production assets on port `3000`.
 
 ### 5. Verify Running Containers
 ```bash
 docker compose ps
 ```
-Services will be available at:
+Default container endpoints:
 - **Web App:** `http://your-server-ip:3000`
 - **Backend API:** `http://your-server-ip:8000/api/v1`
-- **Interactive Swagger Docs:** `http://your-server-ip:8000/docs`
 - **Health Check:** `http://your-server-ip:8000/health`
+- **Interactive Swagger Docs:** `http://your-server-ip:8000/docs` *(disabled when `DEBUG=false`)*
 
 ---
 
-## 🌐 Setting Up Nginx Reverse Proxy with HTTPS (SSL)
+## Setting Up Nginx Reverse Proxy with HTTPS (SSL)
 
-To expose the application on standard port 80/443 with your custom domain (e.g. `hairstorm.example.com`):
+To expose the application on ports 80/443 with your custom domain:
 
 ### 1. Install Nginx & Certbot on Host
 ```bash
@@ -92,11 +94,11 @@ server {
     }
 }
 
-# Backend (API & Swagger)
+# Backend API
 server {
     server_name api.yourdomain.com;
 
-    client_max_body_size 25M;
+    client_max_body_size 2M;
 
     location / {
         proxy_pass http://127.0.0.1:8000;
@@ -115,13 +117,12 @@ sudo ln -s /etc/nginx/sites-available/hairstorm /etc/nginx/sites-enabled/
 sudo nginx -t
 sudo systemctl reload nginx
 
-# Generate Let's Encrypt SSL
 sudo certbot --nginx -d app.yourdomain.com -d api.yourdomain.com
 ```
 
 ---
 
-## ☁️ Option 2: Cloud Platform Deployment (Vercel + Render / Railway)
+## Option 2: Cloud Platform Deployment (Vercel + Render / Railway)
 
 ### A. Deploy Frontend on Vercel
 1. Sign in to [Vercel](https://vercel.com) and click **Add New Project**.
@@ -131,53 +132,36 @@ sudo certbot --nginx -d app.yourdomain.com -d api.yourdomain.com
    - **Framework Preset:** Next.js
    - **Build Command:** `npm run build`
    - **Output Directory:** `.next`
-4. Add Environment Variable:
+4. Set Environment Variable:
    - `NEXT_PUBLIC_API_URL` = `https://api.yourdomain.com/api/v1`
 5. Click **Deploy**.
 
-### B. Deploy Backend & Database on Render or Railway
-1. **Create PostgreSQL Database**:
-   - Create a managed PostgreSQL instance.
-   - Copy the External Database Connection String (e.g. `postgres://user:pass@host/db`).
-2. **Deploy FastAPI Backend**:
-   - Create a new **Web Service** from repository.
-   - **Root Directory:** `.`
-   - **Runtime:** Python 3.11+
-   - **Build Command:** `pip install -e .`
-   - **Start Command:**
-     ```bash
-     alembic upgrade head && python -c "from backend.app.database.seed import seed_all; import asyncio; asyncio.run(seed_all())" && uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT
-     ```
-   - **Environment Variables**:
-     - `DATABASE_URL` = `postgresql+asyncpg://user:pass@host/db` *(replace postgres:// with postgresql+asyncpg://)*
-     - `CORS_ORIGINS` = `["https://your-frontend.vercel.app"]`
-     - `DEBUG` = `false`
+### B. Deploy Backend on Render or Railway
+A ready-to-use `render.yaml` blueprint is included at the repository root (using `Dockerfile.backend` with health check `/health`).
+
+For manual setup:
+- **Root Directory:** `.`
+- **Runtime:** Docker (`Dockerfile.backend`) or Python 3.11+
+- **Start Command (if not using Docker):**
+  ```bash
+  uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT
+  ```
+- **Environment Variables:**
+  - `CORS_ORIGINS` = `["https://your-frontend.vercel.app"]`
+  - `DEBUG` = `false`
+  - `RATE_LIMIT_ENABLED` = `true`
+  - `RATE_LIMIT_PER_MINUTE` = `300`
 
 ---
 
-## ⚙️ Environment Variables Reference
+## Environment Variables Reference
 
-| Variable | Description | Example / Default |
+| Variable | Description | Default / Example |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | PostgreSQL connection URL with asyncpg driver | `postgresql+asyncpg://user:pass@localhost:5432/hairstorm` |
-| `CORS_ORIGINS` | JSON list of allowed origins | `["http://localhost:3000","https://app.yourdomain.com"]` |
-| `DEBUG` | Enable verbose SQL and error traces (disable in prod) | `false` |
-| `NEXT_PUBLIC_API_URL` | Public API URL accessible by the user's browser | `https://api.yourdomain.com/api/v1` |
-
----
-
-## 💾 Database Backup & Restore
-
-### Backup Database
-```bash
-# Docker Compose
-docker compose exec -t db pg_dump -U postgres -d hairstorm -F c -b -v -f /var/lib/postgresql/data/hairstorm_backup.dump
-
-# Copy to host
-docker cp hairstorm-db:/var/lib/postgresql/data/hairstorm_backup.dump ./hairstorm_backup_$(date +%Y%m%d).dump
-```
-
-### Restore Database
-```bash
-docker compose exec -i db pg_restore -U postgres -d hairstorm -v /var/lib/postgresql/data/hairstorm_backup.dump
-```
+| `DEBUG` | Enables `/docs`, `/redoc`, and `/openapi.json` (keep `false` in prod) | `false` |
+| `RATE_LIMIT_ENABLED` | Enables per-IP rate limiting middleware | `true` |
+| `RATE_LIMIT_PER_MINUTE` | Max requests per minute per client IP | `300` |
+| `TRUSTED_PROXY_IPS` | JSON list of proxy IPs/CIDRs trusted for `X-Forwarded-For` / `X-Real-IP` | `["127.0.0.1","::1","10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]` |
+| `CORS_ORIGINS` | JSON list of allowed frontend origins | `["https://app.yourdomain.com"]` |
+| `PORT` | Backend Uvicorn bind port (set automatically by most hosts) | `8000` |
+| `NEXT_PUBLIC_API_URL` | Public backend API URL accessible by the user's browser | `https://api.yourdomain.com/api/v1` |

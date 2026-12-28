@@ -15,23 +15,11 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
-
 from backend.app.catalogue.store import JsonCatalogueStore
 from backend.app.manufacturers.enums import (
     CatalogueStatusEnum,
     ManufacturerStatusEnum,
     VerificationStatusEnum,
-)
-from backend.app.models.manufacturers import (
-    CatalogueVersion,
-    Manufacturer,
-    ManufacturerProduct,
-    ManufacturerShade,
-    ProductLine,
-    ShadeMapping,
 )
 from backend.app.shade_mapping.distance import (
     calculate_composite_distance,
@@ -70,7 +58,7 @@ class ShadeMappingEngine:
     @classmethod
     async def compare_shades(
         cls,
-        session: JsonCatalogueStore | AsyncSession,
+        session: JsonCatalogueStore,
         request: CrossBrandCompareRequest,
     ) -> CrossBrandCompareResponse:
         """
@@ -86,85 +74,41 @@ class ShadeMappingEngine:
         # ── 1. Query with Hard Eligibility Filters ────────────────────────
         min_lvl = max(1, target_level - request.max_level_difference)
         max_lvl = min(10, target_level + request.max_level_difference)
+        excluded_by_brand: dict[str, set[str]] = {
+            k.strip(): {c.strip().upper() for c in v if c and c.strip()}
+            for k, v in (request.excluded_shade_codes_by_brand or {}).items()
+        }
 
         shades: list[Any] = []
 
-        if isinstance(session, JsonCatalogueStore):
-            for shade in session.shades.values():
-                if not shade.active_status or shade.market != request.market or not shade.shade_mappings:
-                    continue
-                prod = shade.product
-                pl = prod.product_line if prod else None
-                mfg = pl.manufacturer if pl else None
-                cv = shade.catalogue_version
-                if not (prod and pl and mfg and cv):
-                    continue
-                if mfg.status != ManufacturerStatusEnum.ACTIVE.value:
-                    continue
-                if cv.status != CatalogueStatusEnum.PUBLISHED.value:
-                    continue
-                if request.manufacturer_ids and mfg.id not in request.manufacturer_ids:
-                    continue
+        for shade in session.shades.values():
+            if not shade.active_status or shade.market != request.market or not shade.shade_mappings:
+                continue
+            prod = shade.product
+            pl = prod.product_line if prod else None
+            mfg = pl.manufacturer if pl else None
+            cv = shade.catalogue_version
+            if not (prod and pl and mfg and cv):
+                continue
+            if mfg.status != ManufacturerStatusEnum.ACTIVE.value:
+                continue
+            if cv.status != CatalogueStatusEnum.PUBLISHED.value:
+                continue
+            if request.manufacturer_ids and mfg.id not in request.manufacturer_ids:
+                continue
 
-                mapping = shade.shade_mappings[0]
-                is_additive = mapping.colour_family in ("CORRECTOR", "SPECIAL_MIX")
+            mapping = shade.shade_mappings[0]
+            is_additive = mapping.colour_family in ("CORRECTOR", "SPECIAL_MIX")
 
-                if request.require_verified_mapping and mapping.verification_status != VerificationStatusEnum.VERIFIED.value:
-                    continue
-                if target.colour_family not in (ColourFamilyEnum.CORRECTOR, ColourFamilyEnum.SPECIAL_MIX) and is_additive:
-                    continue
-                if request.product_categories and pl.service_type not in request.product_categories:
-                    continue
-                if not (min_lvl <= int(mapping.uhcr_level) <= max_lvl):
-                    continue
-                shades.append(shade)
-        else:
-            stmt = (
-                select(ManufacturerShade)
-                .join(ManufacturerProduct, ManufacturerShade.product_id == ManufacturerProduct.id)
-                .join(ProductLine, ManufacturerProduct.product_line_id == ProductLine.id)
-                .join(Manufacturer, ProductLine.manufacturer_id == Manufacturer.id)
-                .join(CatalogueVersion, ManufacturerShade.catalogue_version_id == CatalogueVersion.id)
-                .join(ShadeMapping, ShadeMapping.manufacturer_shade_id == ManufacturerShade.id)
-                .options(
-                    selectinload(ManufacturerShade.shade_mappings),
-                    selectinload(ManufacturerShade.product)
-                    .selectinload(ManufacturerProduct.product_line)
-                    .selectinload(ProductLine.manufacturer),
-                    selectinload(ManufacturerShade.catalogue_version),
-                )
-                .where(
-                    ManufacturerShade.market == request.market,
-                    ManufacturerShade.active_status.is_(True),
-                    Manufacturer.status == ManufacturerStatusEnum.ACTIVE.value,
-                    CatalogueVersion.status == CatalogueStatusEnum.PUBLISHED.value,
-                )
-            )
-
-            if request.require_verified_mapping:
-                stmt = stmt.where(
-                    ShadeMapping.verification_status == VerificationStatusEnum.VERIFIED.value
-                )
-
-            if target.colour_family not in (
-                ColourFamilyEnum.CORRECTOR,
-                ColourFamilyEnum.SPECIAL_MIX,
-            ):
-                stmt = stmt.where(
-                    ~ShadeMapping.colour_family.in_(["CORRECTOR", "SPECIAL_MIX"])
-                )
-
-            if request.product_categories:
-                stmt = stmt.where(ProductLine.service_type.in_(request.product_categories))
-
-            if request.manufacturer_ids:
-                stmt = stmt.where(Manufacturer.id.in_(request.manufacturer_ids))
-
-            # Filter by maximum depth level delta
-            stmt = stmt.where(ShadeMapping.uhcr_level.between(min_lvl, max_lvl))
-
-            res = await session.execute(stmt)
-            shades = list(res.scalars().unique().all())
+            if request.require_verified_mapping and mapping.verification_status != VerificationStatusEnum.VERIFIED.value:
+                continue
+            if target.colour_family not in (ColourFamilyEnum.CORRECTOR, ColourFamilyEnum.SPECIAL_MIX) and is_additive:
+                continue
+            if request.product_categories and pl.service_type not in request.product_categories:
+                continue
+            if not (min_lvl <= int(mapping.uhcr_level) <= max_lvl):
+                continue
+            shades.append(shade)
 
         # ── 2. Evaluate Candidates & Calculate Distances ──────────────────
         candidates: list[CandidateShadeResult] = []
@@ -204,6 +148,10 @@ class ShadeMappingEngine:
             product_line = product.product_line if product else None
             manufacturer = product_line.manufacturer if product_line else None
             if not (cat and product and product_line and manufacturer):
+                continue
+
+            mfg_excluded = excluded_by_brand.get(str(manufacturer.id))
+            if mfg_excluded and (shade.shade_code or "").strip().upper() in mfg_excluded:
                 continue
 
             if cat.id not in catalogue_versions_map:
@@ -292,12 +240,14 @@ class ShadeMappingEngine:
                 delta_e00=delta_e,
             )
 
-            # Calibrated Match Accuracy Percentage
+            # Calibrated Match Accuracy Percentage (grounded by KM ΔE₀₀ when tone diverges)
             rounded_dist = round(comp_dist, 4)
-            if rounded_dist == 0.0:
+            if rounded_dist == 0.0 and est_delta_e <= 1.0:
                 accuracy_pct = 100
             else:
-                accuracy_pct = max(50, min(99, int(round((1.0 - 1.25 * rounded_dist) * 100))))
+                dist_pct = max(0, min(99, int(round((1.0 - 1.25 * rounded_dist) * 100))))
+                de_pct = max(0, min(100, int(round(100.0 - est_delta_e * 3.0))))
+                accuracy_pct = max(5, min(dist_pct, de_pct))
 
             candidates.append(
                 CandidateShadeResult(
@@ -333,15 +283,30 @@ class ShadeMappingEngine:
             )
 
         # Only rank catalogue shades. Blends and developer choices require an assessment.
-        # ── 3. Rank Candidates by Composite Distance ─────────────────────
-        candidates.sort(
-            key=lambda c: (
-                c.composite_distance,
-                c.level_distance,
-                c.tone_distance,
-                c.estimated_delta_e00 if c.estimated_delta_e00 is not None else 999.0,
-            )
+        # ── 3. Rank Candidates by Composite Distance (or ΔE₀₀ when no close match exists) ──
+        min_tone_dist = min((c.tone_distance for c in candidates), default=0.0)
+        min_est_de = min(
+            (c.estimated_delta_e00 for c in candidates if c.estimated_delta_e00 is not None),
+            default=0.0,
         )
+        use_perceptual_fallback = min_tone_dist > 0.0 and min_est_de > 3.5
+        if use_perceptual_fallback:
+            candidates.sort(
+                key=lambda c: (
+                    c.level_distance,
+                    c.estimated_delta_e00 if c.estimated_delta_e00 is not None else 999.0,
+                    c.composite_distance,
+                )
+            )
+        else:
+            candidates.sort(
+                key=lambda c: (
+                    c.composite_distance,
+                    c.level_distance,
+                    c.tone_distance,
+                    c.estimated_delta_e00 if c.estimated_delta_e00 is not None else 999.0,
+                )
+            )
 
         if not request.manufacturer_ids and len(candidates) > request.limit:
             # Ensure best match from each represented manufacturer stays visible in Top N
@@ -361,7 +326,16 @@ class ShadeMappingEngine:
                 if cand_key not in seen_keys:
                     selected.append(c)
                     seen_keys.add(cand_key)
-            selected.sort(key=lambda c: (c.composite_distance, c.level_distance, c.tone_distance))
+            if use_perceptual_fallback:
+                selected.sort(
+                    key=lambda c: (
+                        c.level_distance,
+                        c.estimated_delta_e00 if c.estimated_delta_e00 is not None else 999.0,
+                        c.composite_distance,
+                    )
+                )
+            else:
+                selected.sort(key=lambda c: (c.composite_distance, c.level_distance, c.tone_distance))
             limited_candidates = selected
         else:
             limited_candidates = candidates[: request.limit]

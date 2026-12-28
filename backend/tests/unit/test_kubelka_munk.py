@@ -160,3 +160,62 @@ def test_calibrated_curves_and_grey_coverage_match_within_tolerance():
     )
     assert grey_outcome["delta_e00_from_target"] < 2.5
     assert 48.0 <= grey_outcome["predicted_lab"][0] <= 58.0
+
+
+def test_grey_coverage_calibration_no_two_tone_inversions():
+    """Exact two-tone formulas must never lose to incomplete single-tone formulas on grey hair."""
+    pairs = [
+        ("COPPER", "GOLD"),
+        ("GOLD", "COPPER"),
+        ("COPPER", "RED"),
+        ("ASH", "GOLD"),
+        ("ASH", "VIOLET"),
+        ("VIOLET", "RED"),
+        ("GOLD", "BEIGE"),
+        ("PEARL", "VIOLET"),
+        ("RED", "MAHOGANY"),
+    ]
+    for p, s in pairs:
+        exact = predict_formulation_spectral_outcome(
+            start_level=7,
+            target_level=7,
+            target_primary_tone=p,
+            target_secondary_tone=s,
+            target_intensity="STANDARD",
+            dye_components=[("NATURAL", None, 0.5), (p, s, 0.5)],
+            developer_pct=6.0,
+            grey_percentage=60.0,
+        )
+        missing_sec = predict_formulation_spectral_outcome(
+            start_level=7,
+            target_level=7,
+            target_primary_tone=p,
+            target_secondary_tone=s,
+            target_intensity="STANDARD",
+            dye_components=[("NATURAL", None, 0.5), (p, None, 0.5)],
+            developer_pct=6.0,
+            grey_percentage=60.0,
+        )
+        assert exact["delta_e00_from_target"] <= missing_sec["delta_e00_from_target"], (
+            f"Inverted 60% grey ΔE00 for L7 {p}/{s}: "
+            f"exact={exact['delta_e00_from_target']} vs missing={missing_sec['delta_e00_from_target']}"
+        )
+
+    for grey in (0, 30, 50, 60, 80, 100):
+        frac_nat = 0.0 if grey < 30 else (1.0 / 3.0 if grey < 50 else 0.5)
+        ex_comps = ([("NATURAL", None, frac_nat)] if frac_nat else []) + [
+            ("COPPER", "GOLD", 1.0 - frac_nat)
+        ]
+        ms_comps = ([("NATURAL", None, frac_nat)] if frac_nat else []) + [
+            ("COPPER", None, 1.0 - frac_nat)
+        ]
+        ex = predict_formulation_spectral_outcome(
+            7, 7, "COPPER", "GOLD", "STANDARD", ex_comps, 6.0, float(grey)
+        )
+        ms = predict_formulation_spectral_outcome(
+            7, 7, "COPPER", "GOLD", "STANDARD", ms_comps, 6.0, float(grey)
+        )
+        assert ex["delta_e00_from_target"] <= ms["delta_e00_from_target"], (
+            f"Inverted {grey}% grey ΔE00 for L7 COPPER/GOLD: "
+            f"exact={ex['delta_e00_from_target']} vs missing={ms['delta_e00_from_target']}"
+        )

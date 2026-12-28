@@ -5,6 +5,30 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import uuid4
 
+from backend.app.catalogue.store import (
+    CatalogueVersionRecord as CatalogueVersion,
+)
+from backend.app.catalogue.store import (
+    DeveloperRecord as Developer,
+)
+from backend.app.catalogue.store import (
+    ManufacturerProductRecord as ManufacturerProduct,
+)
+from backend.app.catalogue.store import (
+    ManufacturerRecord as Manufacturer,
+)
+from backend.app.catalogue.store import (
+    ManufacturerShadeRecord as ManufacturerShade,
+)
+from backend.app.catalogue.store import (
+    ProductLineRecord as ProductLine,
+)
+from backend.app.catalogue.store import (
+    ProductRuleRecord as ProductRule,
+)
+from backend.app.catalogue.store import (
+    ShadeMappingRecord as ShadeMapping,
+)
 from backend.app.formulation.engine import FormulationEngine
 from backend.app.formulation.enums import FormulationResultStatusEnum
 from backend.app.formulation.schemas import (
@@ -20,16 +44,6 @@ from backend.app.manufacturers.enums import (
     ServiceTypeEnum,
     VerificationStatusEnum,
 )
-from backend.app.models.manufacturers import (
-    CatalogueVersion,
-    Developer,
-    Manufacturer,
-    ManufacturerProduct,
-    ManufacturerShade,
-    ProductLine,
-    ProductRule,
-    ShadeMapping,
-)
 from backend.app.universal_colour.enums import HairRegionEnum, ToneFamilyEnum, UniversalLevel
 
 
@@ -38,8 +52,10 @@ def _setup_versioned_environment():
         id=uuid4(),
         name="Wella Professionals",
         slug="wella-india",
-        supported_markets=["IN"],
-        status=ManufacturerStatusEnum.ACTIVE,
+        country_of_origin="Germany",
+        supported_markets={"IN": True},
+        website=None,
+        status=ManufacturerStatusEnum.ACTIVE.value,
     )
 
     # Version 1.0 (Initial verified release)
@@ -49,7 +65,7 @@ def _setup_versioned_environment():
         manufacturer_id=mfg.id,
         market="IN",
         version="1.0.0",
-        status=CatalogueStatusEnum.PUBLISHED,
+        status=CatalogueStatusEnum.PUBLISHED.value,
     )
 
     # Version 2.0 (Updated release with revised processing time)
@@ -59,16 +75,16 @@ def _setup_versioned_environment():
         manufacturer_id=mfg.id,
         market="IN",
         version="2.0.0",
-        status=CatalogueStatusEnum.PUBLISHED,
+        status=CatalogueStatusEnum.PUBLISHED.value,
     )
 
     prod_line = ProductLine(
         id=uuid4(),
         manufacturer_id=mfg.id,
         name="Koleston Perfect ME+",
-        service_type=ServiceTypeEnum.PERMANENT_COLOUR,
+        service_type=ServiceTypeEnum.PERMANENT_COLOUR.value,
         market="IN",
-        status=ManufacturerStatusEnum.ACTIVE,
+        status=ManufacturerStatusEnum.ACTIVE.value,
         catalogue_version_id=v1_id,
     )
 
@@ -77,10 +93,11 @@ def _setup_versioned_environment():
         product_line_id=prod_line.id,
         product_name="Koleston Perfect ME+ Crème",
         product_code="KP-ME-PLUS",
-        product_type=ProductTypeEnum.COLOUR,
+        product_type=ProductTypeEnum.COLOUR.value,
         market="IN",
         active_status=True,
-        verification_status=VerificationStatusEnum.VERIFIED,
+        source_document_id=None,
+        verification_status=VerificationStatusEnum.VERIFIED.value,
     )
 
     # Shade 7/43
@@ -92,10 +109,12 @@ def _setup_versioned_environment():
         manufacturer_depth="7",
         manufacturer_tone_code="43",
         manufacturer_family="Vibrant Reds",
+        original_description=None,
         market="IN",
         active_status=True,
         catalogue_version_id=v1_id,
-        verification_status=VerificationStatusEnum.VERIFIED,
+        source_document_id=None,
+        verification_status=VerificationStatusEnum.VERIFIED.value,
     )
     shade_7_43.shade_mappings = [
         ShadeMapping(
@@ -105,8 +124,11 @@ def _setup_versioned_environment():
             primary_tone="COPPER",
             secondary_tone="GOLD",
             tone_intensity="STANDARD",
+            colour_family=None,
+            mapping_method="MANUAL",
             mapping_confidence=Decimal("1.0"),
-            verification_status=VerificationStatusEnum.VERIFIED,
+            verification_status=VerificationStatusEnum.VERIFIED.value,
+            evidence_reference=None,
         )
     ]
 
@@ -119,10 +141,12 @@ def _setup_versioned_environment():
         manufacturer_depth="7",
         manufacturer_tone_code="0",
         manufacturer_family="Pure Naturals",
+        original_description=None,
         market="IN",
         active_status=True,
         catalogue_version_id=v1_id,
-        verification_status=VerificationStatusEnum.VERIFIED,
+        source_document_id=None,
+        verification_status=VerificationStatusEnum.VERIFIED.value,
     )
     shade_7_0.shade_mappings = [
         ShadeMapping(
@@ -132,8 +156,11 @@ def _setup_versioned_environment():
             primary_tone="NATURAL",
             secondary_tone=None,
             tone_intensity="STANDARD",
+            colour_family=None,
+            mapping_method="MANUAL",
             mapping_confidence=Decimal("1.0"),
-            verification_status=VerificationStatusEnum.VERIFIED,
+            verification_status=VerificationStatusEnum.VERIFIED.value,
+            evidence_reference=None,
         )
     ]
 
@@ -147,7 +174,8 @@ def _setup_versioned_environment():
         concentration_type="PERCENTAGE",
         intended_use={"volumes": 30},
         market="IN",
-        verification_status=VerificationStatusEnum.VERIFIED,
+        source_document_id=None,
+        verification_status=VerificationStatusEnum.VERIFIED.value,
     )
 
     # Rules for Version 1.0 (Development time: 35 minutes)
@@ -165,7 +193,10 @@ def _setup_versioned_environment():
                 "heat_allowed": False,
                 "notes": "Version 1.0 standard formulation protocol (35 mins)",
             },
-            verification_status=VerificationStatusEnum.VERIFIED,
+            priority=0,
+            source_document_id=None,
+            source_section=None,
+            verification_status=VerificationStatusEnum.VERIFIED.value,
             rule_version="1.0.0",
         )
     ]
@@ -185,7 +216,10 @@ def _setup_versioned_environment():
                 "heat_allowed": False,
                 "notes": "Version 2.0 updated protocol (40 mins)",
             },
-            verification_status=VerificationStatusEnum.VERIFIED,
+            priority=0,
+            source_document_id=None,
+            source_section=None,
+            verification_status=VerificationStatusEnum.VERIFIED.value,
             rule_version="2.0.0",
         )
     ]

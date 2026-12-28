@@ -7,6 +7,12 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
+from backend.app.catalogue.store import (
+    CatalogueVersionRecord as CatalogueVersion,
+)
+from backend.app.catalogue.store import (
+    ManufacturerRecord as Manufacturer,
+)
 from backend.app.formulation.engine import FormulationEngine
 from backend.app.formulation.enums import (
     HairConditionEnum,
@@ -23,10 +29,6 @@ from backend.app.formulation.schemas import (
 from backend.app.manufacturers.enums import (
     CatalogueStatusEnum,
     ManufacturerStatusEnum,
-)
-from backend.app.models.manufacturers import (
-    CatalogueVersion,
-    Manufacturer,
 )
 from backend.app.universal_colour.enums import HairRegionEnum, ToneFamilyEnum, UniversalLevel
 
@@ -269,15 +271,17 @@ def test_case_10_unverified_catalogue_blocks_formulation():
         id=uuid4(),
         name="Unverified Brand",
         slug="unverified-brand",
-        supported_markets=["IN"],
-        status=ManufacturerStatusEnum.ACTIVE,
+        country_of_origin=None,
+        supported_markets={"IN": True},
+        website=None,
+        status=ManufacturerStatusEnum.ACTIVE.value,
     )
     unverified_cat = CatalogueVersion(
         id=uuid4(),
         manufacturer_id=mfg.id,
         market="IN",
         version="0.1",
-        status=CatalogueStatusEnum.DRAFT,
+        status=CatalogueStatusEnum.DRAFT.value,
     )
 
     assessment = HairAssessmentInput(

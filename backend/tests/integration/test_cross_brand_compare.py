@@ -14,22 +14,18 @@ Verifies:
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from backend.app.manufacturers.loreal_seeder import seed_loreal_india
-from backend.app.manufacturers.wella_seeder import seed_wella_india
 
 
 @pytest.mark.asyncio
 async def test_cross_brand_shade_comparison_engine(
     client: AsyncClient,
-    db_session: AsyncSession,
 ):
-    # 1. Seed both Wella India and L'Oréal India catalogues
-    await seed_wella_india(db_session)
-    await seed_loreal_india(db_session)
+    # 1. Compare shades for Target: Level 7 Ash (BLONDE + ASH) across loaded JSON catalogues
+    # 2. Compare shades across loaded catalogues (use all-brand comparison with Wella + L'Oréal IDs for exact 2-brand check)
+    mfg_res = await client.get("/api/v1/manufacturers?market=IN")
+    assert mfg_res.status_code == 200
+    mfg_ids = {m["slug"]: m["id"] for m in mfg_res.json()}
 
-    # 2. Compare shades for Target: Level 7 Ash (BLONDE + ASH)
     compare_payload = {
         "market": "IN",
         "target": {
@@ -39,6 +35,7 @@ async def test_cross_brand_shade_comparison_engine(
             "tone_intensity": "STANDARD",
             "colour_family": "NATURAL",
         },
+        "manufacturer_ids": [mfg_ids["wella-india"], mfg_ids["loreal-india"]],
         "product_categories": ["PERMANENT_COLOUR"],
         "require_verified_mapping": True,
         "max_level_difference": 1,
@@ -92,10 +89,11 @@ async def test_cross_brand_shade_comparison_engine(
     assert loreal_cand["tone_distance"] == 0.0
     assert loreal_cand["estimated_delta_e00"] is not None
 
-    # 6. Verify Ranking Order: Level 7 Ash shades must be ranked before different levels or tones
-    top_2_codes = {results[0]["shade_code"], results[1]["shade_code"]}
-    assert "7/1" in top_2_codes
-    assert "7.1" in top_2_codes
+    # 6. Verify Ranking Order: exact Level 7 Ash shades (Wella KP/PP 7/1 and L'Oréal 7.1) rank before non-exact matches
+    top_exact_codes = {r["shade_code"] for r in results if r["level_distance"] == 0.0 and r["tone_distance"] == 0.0}
+    assert "7/1" in top_exact_codes
+    assert "7.1" in top_exact_codes
+    assert results[0]["level_distance"] == 0.0 and results[0]["tone_distance"] == 0.0
 
     # 7. Test max_level_difference filter (strictly level 7 only when max_diff = 0)
     strict_level_payload = {

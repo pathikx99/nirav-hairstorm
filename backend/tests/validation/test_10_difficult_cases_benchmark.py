@@ -4,35 +4,18 @@ Validates safety gating, grey coverage developer capping, underlying pigment com
 multi-bowl zonal architecture, and chelation protocols against Master Colorist standards.
 """
 
-from pathlib import Path
-
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.manufacturers.importer import CatalogueImporter
-from backend.app.manufacturers.loreal_seeder import seed_loreal_india
-from backend.app.manufacturers.wella_seeder import seed_wella_india
-from backend.app.models.manufacturers import Manufacturer
+from backend.app.catalogue.store import JsonCatalogueStore
 
 
 @pytest.mark.asyncio
-async def test_ten_difficult_salon_cases_benchmark(client: AsyncClient, db_session: AsyncSession):
-    # Ensure seed catalogues
-    await seed_wella_india(db_session)
-    await seed_loreal_india(db_session)
-    sk_dir = Path("data/manufacturers/schwarzkopf")
-    if sk_dir.exists():
-        await CatalogueImporter.import_from_directory(
-            session=db_session,
-            directory=sk_dir,
-            market="IN",
-        )
-
-    res_m = await db_session.execute(select(Manufacturer).where(Manufacturer.slug == "wella-india"))
-    wella = res_m.scalars().first()
-    assert wella is not None
+async def test_ten_difficult_salon_cases_benchmark(
+    client: AsyncClient,
+    catalogue_store: JsonCatalogueStore,
+):
+    wella = catalogue_store.manufacturers_by_slug["wella-india"]
     mfg_wella = str(wella.id)
 
     # -------------------------------------------------------------------------
