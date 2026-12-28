@@ -33,7 +33,7 @@ export default function RootLayout({
                 © 2026 Nirav Hairstorm — Universal Hair Colour Representation (UHCR v1.0).
               </p>
               <p className="text-[11px] text-neutral-400">
-                Accessible Zero-Text Design & Audio-Guided Salon Intelligence.
+                CIELAB Spectral Preview · Deterministic Formulation · Principle 4 Brand Safety.
               </p>
             </div>
           </footer>
