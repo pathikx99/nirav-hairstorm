@@ -61,6 +61,7 @@ export interface FormulationEvaluateRequest {
   excluded_shade_codes?: string[];
   excluded_shade_codes_by_brand?: Record<string, string[]>;
   stage_manufacturer_ids?: Record<number, string>;
+  optimize_multi_tube?: boolean;
 }
 
 export interface SafetyCheckResult {
@@ -173,6 +174,7 @@ export interface BrandFallbackRecommendation {
   recommended_manufacturer_name?: string | null;
   recommended_shades: string[];
   recommended_delta_e00?: number | null;
+  recommended_stage_number?: number | null;
   reason: string;
 }
 

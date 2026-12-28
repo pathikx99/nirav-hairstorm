@@ -26,26 +26,41 @@ from backend.app.universal_colour.kubelka_munk import (
     spectral_to_cielab,
 )
 
-# Practical salon pouring ratios (easy to weigh cleanly on a 0.1g or 1g scale)
+# Practical salon pouring ratios (5% digital-scale increments on a 60g bowl = 3g steps)
 _TWO_TUBE_RATIOS: tuple[tuple[float, float], ...] = (
     (0.50, 0.50),
+    (0.55, 0.45),
     (0.60, 0.40),
+    (0.65, 0.35),
     (0.70, 0.30),
     (0.75, 0.25),
     (0.80, 0.20),
+    (0.85, 0.15),
+    (0.90, 0.10),
+    (0.45, 0.55),
     (0.40, 0.60),
+    (0.35, 0.65),
     (0.30, 0.70),
     (0.25, 0.75),
     (0.20, 0.80),
+    (0.15, 0.85),
+    (0.10, 0.90),
 )
 
 _THREE_TUBE_RATIOS: tuple[tuple[float, float, float], ...] = (
     (0.34, 0.33, 0.33),
     (0.40, 0.30, 0.30),
     (0.40, 0.40, 0.20),
+    (0.45, 0.35, 0.20),
     (0.50, 0.30, 0.20),
     (0.50, 0.25, 0.25),
+    (0.55, 0.25, 0.20),
+    (0.60, 0.25, 0.15),
+    (0.60, 0.20, 0.20),
 )
+
+# Micro-dose fractions for same-brand / same-service-type corrector tubes (0/xx: 3g–6g per 60g bowl)
+_CORRECTOR_MICRO_DOSES: tuple[float, ...] = (0.05, 0.08, 0.10)
 
 # Allowed adjacent tone families per target so we never invent bogus mixes (e.g. GOLD+COPPER for PINK)
 _CHROMA_COMPATIBLE_TONES: dict[str, set[str]] = {
@@ -135,6 +150,39 @@ def _ks_to_lab(ks_spectrum: list[float]) -> tuple[float, float, float]:
     return spectral_to_cielab(r_spec, illuminant="D65")
 
 
+def _is_corrector_tube(shade: Any) -> bool:
+    """Returns True for pigmented Special Mix / Corrector tubes (excluding clear/pastelfier/lighteners)."""
+    code = (getattr(shade, "shade_code", "") or "").strip().upper()
+    name = (getattr(shade, "shade_name", "") or "").lower()
+    if code in ("0/00", "0-00", "0.00", "000SSS", "0SP", "PASTELFIER"):
+        return False
+    if any(tok in name for tok in ("blondor", "lighten", "bleach", "clear")):
+        return False
+    mappings = getattr(shade, "shade_mappings", None) or []
+    if not mappings:
+        return False
+    fam = (getattr(mappings[0], "colour_family", None) or "").upper()
+    if fam == "LIGHTENER":
+        return False
+    return code.startswith(("0/", "0-", "0.")) or fam in ("CORRECTOR", "SPECIAL_MIX")
+
+
+def _line_name(shade: Any) -> str | None:
+    prod = getattr(shade, "product", None)
+    pline = getattr(prod, "product_line", None) if prod else None
+    name = getattr(pline, "name", None) if pline else None
+    return str(name) if name else None
+
+
+def _service_type(shade: Any) -> str:
+    prod = getattr(shade, "product", None)
+    pline = getattr(prod, "product_line", None) if prod else None
+    svc = getattr(pline, "service_type", None) if pline else None
+    if svc is not None and hasattr(svc, "value"):
+        svc = svc.value
+    return str(svc or "PERMANENT_COLOUR").upper()
+
+
 def _line_key(shade: Any) -> str:
     prod = getattr(shade, "product", None)
     pl_id = getattr(prod, "product_line_id", None) if prod else None
@@ -211,11 +259,12 @@ def solve_same_brand_blend(
 
         seen_codes.add(code)
         ks = _candidate_ks_spectrum(s)
-        # Prefer lab-measured spectrophotometer coordinates when available in physical_swatches.json
+        # Prefer lab-measured spectrophotometer coordinates scoped strictly by product line
         measured_lab = (
             lookup_physical_swatch_lab(
                 manufacturer_name=manufacturer_name,
                 shade_code=code,
+                product_line=_line_name(s),
             )
             if manufacturer_name
             else None
@@ -240,13 +289,15 @@ def solve_same_brand_blend(
     req_primary = target.primary_tone.value
     compat_set = _CHROMA_COMPATIBLE_TONES.get(req_primary)
 
-    # Build a compact, tone-diverse candidate pool (top 14 by ΔE00, max 2 per primary tone/level)
-    pool: list[tuple[float, Any, list[float], tuple[float, float, float], str]] = []
-    # Prefer mixing within the same product line first
-    same_line = [c for c in eligible if c[4] == single_line]
-    search_source = same_line if len(same_line) >= 4 else eligible
+    # Build a compact, tone-diverse candidate pool strictly within the same service_type
+    # (never mix permanent 1:1 ammonia creams with demi-permanent 1:2 emulsions in one bowl).
+    single_svc = _service_type(single_shade)
+    same_svc = [c for c in eligible if _service_type(c[1]) == single_svc]
+    same_line = [c for c in same_svc if c[4] == single_line]
+    search_source = same_line if len(same_line) >= 4 else (same_svc if same_svc else eligible)
 
     # Prioritize pure single-tone shades (cleanest blend building blocks) inside each (level, primary_tone) bucket
+    pool: list[tuple[float, Any, list[float], tuple[float, float, float], str]] = []
     per_tone_level: dict[tuple[int, str], int] = {}
     ordered_source = sorted(
         search_source,
@@ -293,11 +344,16 @@ def solve_same_brand_blend(
             lvl2 = int(s2.shade_mappings[0].uhcr_level)
             if abs(lvl1 - lvl2) > MAX_LEVEL_SPREAD:
                 continue
-            cross_line_penalty = 0.25 if line1 != line2 else 0.0
+            cross_line_penalty = 0.40 if line1 != line2 else 0.0
             for w1, w2 in _TWO_TUBE_RATIOS:
                 mix_lab = _ks_to_lab(_mix_ks_spectra([ks1, ks2], (w1, w2)))
                 de = _ciede(mix_lab, target_lab)
-                ratio_penalty = 0.05 if (w1 != 0.5 and w1 not in (0.6, 0.4, 0.7, 0.3)) else 0.0
+                if w1 in (0.5, 0.6, 0.4, 0.7, 0.3):
+                    ratio_penalty = 0.0
+                elif w1 in (0.55, 0.45, 0.65, 0.35, 0.75, 0.25, 0.8, 0.2):
+                    ratio_penalty = 0.03
+                else:
+                    ratio_penalty = 0.06
                 score = de + cross_line_penalty + ratio_penalty + abs(lvl1 - lvl2) * 0.08
                 if score < best_score:
                     best_score = score
@@ -319,7 +375,7 @@ def solve_same_brand_blend(
                     lvl3 = int(s3.shade_mappings[0].uhcr_level)
                     if max(lvl1, lvl2, lvl3) - min(lvl1, lvl2, lvl3) > MAX_LEVEL_SPREAD:
                         continue
-                    cross_line_penalty = 0.35 if len({line1, line2, line3}) > 1 else 0.0
+                    cross_line_penalty = 0.50 if len({line1, line2, line3}) > 1 else 0.0
                     for w1, w2, w3 in _THREE_TUBE_RATIOS:
                         mix_lab = _ks_to_lab(_mix_ks_spectra([ks1, ks2, ks3], (w1, w2, w3)))
                         de = _ciede(mix_lab, target_lab)
@@ -328,6 +384,43 @@ def solve_same_brand_blend(
                         if score < best_score:
                             best_score = score
                             best_plan = ([(s1, w1), (s2, w2), (s3, w3)], round(de, 2))
+
+    # ── Micro-dose Corrector / Special Mix (0/xx) search when error > 1.2 ────
+    if best_plan is None or best_plan[1] > 1.2:
+        corrector_pool: list[tuple[Any, list[float], str]] = []
+        seen_corr: set[str] = set()
+        for cs in shades:
+            if not _is_corrector_tube(cs) or _service_type(cs) != single_svc:
+                continue
+            ccode = (getattr(cs, "shade_code", "") or "").strip()
+            if not ccode or ccode in seen_corr:
+                continue
+            cm = cs.shade_mappings[0]
+            c_primary = str(cm.primary_tone).upper()
+            if compat_set is not None and c_primary not in compat_set:
+                continue
+            seen_corr.add(ccode)
+            # Model pure corrector concentrate at target level density
+            corr_ks = _spec_ks_for_tone(
+                level=target_lvl,
+                primary=c_primary,
+                secondary=str(cm.secondary_tone).upper() if cm.secondary_tone else None,
+                intensity="EXTRA_INTENSE",
+            )
+            corrector_pool.append((cs, corr_ks, _line_key(cs)))
+
+        if corrector_pool:
+            for _, base_s, base_ks, _, base_line in pool[:6]:
+                for corr_s, corr_ks, corr_line in corrector_pool:
+                    cross_line_penalty = 0.40 if base_line != corr_line else 0.0
+                    for corr_frac in _CORRECTOR_MICRO_DOSES:
+                        base_frac = round(1.0 - corr_frac, 4)
+                        mix_lab = _ks_to_lab(_mix_ks_spectra([base_ks, corr_ks], (base_frac, corr_frac)))
+                        de = _ciede(mix_lab, target_lab)
+                        score = de + cross_line_penalty + 0.25
+                        if score < best_score:
+                            best_score = score
+                            best_plan = ([(base_s, base_frac), (corr_s, corr_frac)], round(de, 2))
 
     # Accept Tier 1 multi-tube blend only if it meaningfully beats the single closest shade
     single_de_rounded = round(single_de, 2)

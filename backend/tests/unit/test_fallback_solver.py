@@ -749,3 +749,47 @@ def test_physical_swatches_validator_script():
     errors, counts = mod.validate_physical_swatches()
     assert errors == []
     assert sum(counts.values()) >= 15
+
+
+def test_same_service_type_isolation_and_multi_bowl_stage_suggestion():
+    """Never mixes permanent + demi tubes in one bowl; multi-stage recommends separate bowl switch."""
+    from backend.app.formulation.fallback_solver import solve_same_brand_blend
+
+    store = get_json_store()
+    wella = _find_mfg("wella")
+    wella_shades = store.get_manufacturer_shades(wella.id, market="IN")
+    shade_by_code = {(s.shade_code, s.product_id): s for s in wella_shades}
+    target = TargetColourInput(
+        universal_level=UniversalLevel(7),
+        primary_tone=ToneFamilyEnum.COPPER,
+        secondary_tone=ToneFamilyEnum.GOLD,
+        tone_intensity=ToneIntensityEnum.STANDARD,
+    )
+    plan = solve_same_brand_blend(wella_shades, target, manufacturer_name=wella.name)
+    assert plan is not None
+    service_types = {
+        str(s.product.product_line.service_type)
+        for s, _ in plan.components
+        if s.product and s.product.product_line
+    }
+    assert len(service_types) == 1, f"Mixed incompatible service types in one bowl: {service_types}"
+    assert shade_by_code  # ensure lookup non-empty
+
+    # Multi-stage lift (L4 -> L7 COPPER/GOLD) in Wella suggests separate clean bowl switch for toning stage
+    req = FormulationEvaluateRequest(
+        assessment=_make_assessment(level=4),
+        target_colour=target,
+        mode=ProcessModeEnum.PREFERRED_MANUFACTURER,
+        manufacturer_id=wella.id,
+        market="IN",
+        optimize_multi_tube=True,
+    )
+    res = asyncio.run(FormulationService.evaluate_formulation(req, store))
+    assert res.status != FormulationResultStatusEnum.BLOCKED
+    assert res.chemical_equivalence == "NOT_ESTABLISHED"
+    if len(res.stages) >= 2 and res.fallback_recommendation and res.fallback_recommendation.tier == "BRAND_SWITCH_RECOMMENDED":
+        rec_num = res.fallback_recommendation.recommended_stage_number
+        assert rec_num is not None
+        matched_stage = next((st for st in res.stages if st.stage_number == rec_num), None)
+        assert matched_stage is not None
+        assert matched_stage.service_type != ServiceClassificationEnum.LIGHTENING

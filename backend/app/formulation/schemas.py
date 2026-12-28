@@ -347,6 +347,14 @@ class FormulationEvaluateRequest(BaseModel):
             "and developer (Principle 4); two brands are never mixed in the same bowl."
         ),
     )
+    optimize_multi_tube: bool = Field(
+        default=False,
+        description=(
+            "When true, evaluates same-brand / same-service-type 2–3 tube blends and "
+            "micro-dose 0/xx correctors even when an exact single tube exists, applying "
+            "a blend only when it lowers real-substrate CIEDE2000."
+        ),
+    )
 
     @field_validator("stage_manufacturer_ids")
     @classmethod
@@ -680,6 +688,13 @@ class BrandFallbackRecommendation(BaseModel):
     recommended_delta_e00: float | None = Field(
         default=None,
         description="Predicted CIEDE2000 error of the Tier 2 whole-bowl alternative.",
+    )
+    recommended_stage_number: int | None = Field(
+        default=None,
+        description=(
+            "For multi-stage services (e.g. Bowl 1 lift + Bowl 2 tone), the dye/toning bowl "
+            "number that can switch independently to recommended_manufacturer_id (Principle 4 separate bowls)."
+        ),
     )
     reason: str = Field(
         description="Human-readable explanation of the fallback choice."

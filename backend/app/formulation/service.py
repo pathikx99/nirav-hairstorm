@@ -121,6 +121,7 @@ class FormulationService:
                 db=db,
                 excluded_shade_codes=primary_excluded,
                 out_shades=primary_shades_out,
+                optimize_multi_tube=request.optimize_multi_tube,
             )
 
             # Option B: Separate-bowl cross-brand multi-stage workflow (Principle 4)
@@ -162,6 +163,7 @@ class FormulationService:
                     (not primary.is_cross_brand_multi_bowl and primary.fallback_recommendation is not None)
                     or primary_de > 4.0
                     or bool(primary_excluded)
+                    or request.optimize_multi_tube
                     or not primary.stages
                 )
             )
@@ -175,6 +177,7 @@ class FormulationService:
                     db=db,
                     excluded_shade_codes=primary_excluded,
                     excluded_by_brand=excluded_by_brand,
+                    optimize_multi_tube=request.optimize_multi_tube,
                 )
             return primary
 
@@ -632,6 +635,7 @@ class FormulationService:
         db: JsonCatalogueStore,
         excluded_shade_codes: set[str] | None = None,
         excluded_by_brand: dict[str, set[str]] | None = None,
+        optimize_multi_tube: bool = False,
     ) -> FormulationResultResponse:
         """Evaluates rival brands for a safer, higher-accuracy whole-bowl Brand 2 switch."""
         del excluded_shade_codes  # Flat exclusions apply strictly to Brand 1 shelf stock
@@ -653,6 +657,7 @@ class FormulationService:
                 technique=technique,
                 db=db,
                 excluded_shade_codes=rival_excluded,
+                optimize_multi_tube=optimize_multi_tube,
             )
             if (
                 r_eval.status not in (
@@ -766,6 +771,27 @@ class FormulationService:
                 f"achieves ΔE₀₀ {best_de:.1f}. Never mix {primary.manufacturer_name} and "
                 f"{best.manufacturer_name} in the same bowl."
             )
+            # Separate-bowl cross-brand stage pairing (Principle 4):
+            # Suggest switching only the final dye/toning bowl when multiple stages exist.
+            separate_dye_stage = (
+                next(
+                    (
+                        st
+                        for st in reversed(primary.stages)
+                        if st.service_type != ServiceClassificationEnum.LIGHTENING
+                        and not all(p.product_type == "CHELATING_TREATMENT" for p in st.products)
+                    ),
+                    None,
+                )
+                if len(primary.stages) >= 2
+                else None
+            )
+            rec_stage_num = separate_dye_stage.stage_number if separate_dye_stage is not None else None
+            if rec_stage_num is not None:
+                switch_reason = (
+                    f"{switch_reason} Or keep {primary.manufacturer_name} for earlier bowl(s) and use "
+                    f"{best.manufacturer_name} in a separate clean bowl for Bowl {rec_stage_num}."
+                )
             if best_de > 4.0:
                 close_match_note = (
                     f"Close Match Only (ΔE₀₀ {best_de:.1f} > 4.0): True pastel/vivid accuracy may require "
@@ -781,6 +807,7 @@ class FormulationService:
                         "recommended_manufacturer_name": best.manufacturer_name,
                         "recommended_shades": best_shades[:4],
                         "recommended_delta_e00": best_de,
+                        "recommended_stage_number": rec_stage_num,
                         "reason": f"{updated_rec.reason} Alternative: {switch_reason}",
                     }
                 )
@@ -793,6 +820,7 @@ class FormulationService:
                     recommended_manufacturer_name=best.manufacturer_name,
                     recommended_shades=best_shades[:4],
                     recommended_delta_e00=best_de,
+                    recommended_stage_number=rec_stage_num,
                     reason=switch_reason,
                 )
             updated_warnings.append(f"Tier 2 Whole-Bowl Brand Switch Available: {switch_reason}")
@@ -822,6 +850,7 @@ class FormulationService:
         technique: str | None = None,
         excluded_shade_codes: set[str] | None = None,
         out_shades: list[Any] | None = None,
+        optimize_multi_tube: bool = False,
     ) -> FormulationResultResponse:
         """Loads manufacturer records from the JSON catalogue store and runs FormulationEngine."""
         catalogue_version: CatalogueVersionRecord | None = db.get_catalogue_version(
@@ -867,4 +896,5 @@ class FormulationService:
             rules=rules,
             catalogue_version=catalogue_version,
             technique=technique,
+            optimize_multi_tube=optimize_multi_tube,
         )

@@ -112,6 +112,7 @@ class FormulationEngine:
         rules: list[Any],
         catalogue_version: Any,
         technique: str | None = None,
+        optimize_multi_tube: bool = False,
     ) -> FormulationResultResponse:
         """
         Executes the full formulation evaluation pipeline.
@@ -522,7 +523,7 @@ class FormulationEngine:
                 ),
             )
         elif (
-            (is_closest_target_match or missing_secondary_tone)
+            (is_closest_target_match or missing_secondary_tone or optimize_multi_tube)
             and target_shade is not None
             and not uses_booster_intermix
             and not has_named_beige
@@ -580,12 +581,24 @@ class FormulationEngine:
                                 used_parts += c_parts
                                 used_pct += c_pct
 
+                            c_code_upper = (c_shade.shade_code or "").strip().upper()
+                            c_fam = (
+                                str(c_shade.shade_mappings[0].colour_family).upper()
+                                if getattr(c_shade, "shade_mappings", None)
+                                else ""
+                            )
+                            is_corrector_comp = (
+                                c_code_upper.startswith(("0/", "0-", "0."))
+                                or c_fam in ("CORRECTOR", "SPECIAL_MIX")
+                            )
                             note_txt = (
-                                f"Same-brand Tier 1 auto-blend ({c_pct}% share)."
+                                f"Same-brand Tier 1 corrector micro-dose ({c_pct}% share)."
+                                if is_corrector_comp
+                                else f"Same-brand Tier 1 auto-blend ({c_pct}% share)."
                             )
                             new_products.append(
                                 ProductComponentFormula(
-                                    product_type="SHADE",
+                                    product_type="SPECIAL_MIX" if is_corrector_comp else "SHADE",
                                     product_id=c_shade.product_id,
                                     product_name=f"{c_shade.shade_name} (Auto-Blend {c_pct}%)",
                                     shade_id=c_shade.id,
@@ -660,7 +673,10 @@ class FormulationEngine:
                             stg = stages[stg_idx]
                             synced_products: list[ProductComponentFormula] = []
                             for prod in stg.products:
-                                if prod.notes and prod.notes.startswith("Same-brand Tier 1 auto-blend ("):
+                                if prod.notes and (
+                                    prod.notes.startswith("Same-brand Tier 1 auto-blend (")
+                                    or prod.notes.startswith("Same-brand Tier 1 corrector micro-dose (")
+                                ):
                                     pct_prefix = prod.notes.split(").")[0]
                                     prod = prod.model_copy(
                                         update={
@@ -691,14 +707,19 @@ class FormulationEngine:
                             f"{c.percentage}% {c.shade_code}" for c in blend_comp_records
                         )
                         exact_reason = (
-                            f"Exact L{int(target.universal_level)} {target.primary_tone.value}"
-                            f"{f'/{target.secondary_tone.value}' if target.secondary_tone else ''} "
-                            f"tube unavailable — same-brand blend ({parts_txt}) reduces error from "
+                            f"Same-brand multi-tube blend ({parts_txt}) reduces error from "
                             f"ΔE₀₀ {rs_de:.1f} → {rb_de:.1f}."
+                            if (optimize_multi_tube and not is_closest_target_match and not missing_secondary_tone)
+                            else (
+                                f"Exact L{int(target.universal_level)} {target.primary_tone.value}"
+                                f"{f'/{target.secondary_tone.value}' if target.secondary_tone else ''} "
+                                f"tube unavailable — same-brand blend ({parts_txt}) reduces error from "
+                                f"ΔE₀₀ {rs_de:.1f} → {rb_de:.1f}."
+                            )
                         )
                         fallback_rec = BrandFallbackRecommendation(
                             tier="SAME_BRAND_BLEND",
-                            exact_match_available=False,
+                            exact_match_available=not is_closest_target_match and not missing_secondary_tone,
                             same_brand_delta_e00=round(rb_de, 2),
                             single_closest_delta_e00=round(rs_de, 2),
                             blend_components=blend_comp_records,
