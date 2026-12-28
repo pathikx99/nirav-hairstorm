@@ -67,7 +67,7 @@ function computeTrtPigment(base: RGB, highlight: RGB): RGB {
   return [sq[0] * 255, sq[1] * 255, sq[2] * 255];
 }
 
-function dimLinear(value: RGB, factor = 0.78): RGB {
+function dimLinear(value: RGB, factor = 0.56): RGB {
   return value.map((ch) => {
     const s = Math.max(0, Math.min(1, ch / 255));
     const lin = s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;

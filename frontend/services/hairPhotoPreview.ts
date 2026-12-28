@@ -245,7 +245,7 @@ export function paintHairPhoto(
 
       // Tone down overall hair swatch luminance slightly in linear light so dark-UI L1-L10
       // swatches match real hair depth while keeping white/grey strands clearly readable.
-      const displayExposure = mix(0.78, 0.94, grey);
+      const displayExposure = mix(0.56, 0.90, grey);
       const specTarget = Math.min(0.76, 0.34 + material.baseLuma * 1.15);
       for (let channel = 0; channel < 3; channel++) {
         const targetPigment = material.diffuse[tone + channel];
