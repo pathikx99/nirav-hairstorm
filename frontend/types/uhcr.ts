@@ -8,7 +8,7 @@ export const UNIVERSAL_LEVEL_DETAILS: Record<
   UniversalLevel,
   { name: string; hex: string; desc: string }
 > = {
-  1: { name: "Black", hex: "#211f1e", desc: "Deepest black" },
+  1: { name: "Black", hex: "#181615", desc: "Deepest black" },
   2: { name: "Darkest Brown", hex: "#302b28", desc: "Very dark espresso brown" },
   3: { name: "Dark Brown", hex: "#3e342d", desc: "Rich deep brown" },
   4: { name: "Medium Brown", hex: "#503f32", desc: "Classic neutral brown" },

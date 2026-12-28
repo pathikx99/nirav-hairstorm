@@ -60,9 +60,9 @@ function computeTrtPigment(base: RGB, highlight: RGB): RGB {
   const norm = [base[0] / 255, base[1] / 255, base[2] / 255];
   const lum = Math.max(0.04, 0.2126 * norm[0] + 0.7152 * norm[1] + 0.0722 * norm[2]);
   const sq = [
-    Math.min(1, norm[0] * Math.pow(Math.max(0.2, norm[0] / lum), 0.8) * 1.48 + (highlight[0] / 255) * 0.22),
-    Math.min(1, norm[1] * Math.pow(Math.max(0.2, norm[1] / lum), 0.8) * 1.38 + (highlight[1] / 255) * 0.18),
-    Math.min(1, norm[2] * Math.pow(Math.max(0.2, norm[2] / lum), 0.8) * 1.34 + (highlight[2] / 255) * 0.16),
+    Math.min(1, norm[0] * Math.pow(Math.max(0.2, norm[0] / lum), 0.7) * 1.22 + (highlight[0] / 255) * 0.12),
+    Math.min(1, norm[1] * Math.pow(Math.max(0.2, norm[1] / lum), 0.7) * 1.18 + (highlight[1] / 255) * 0.10),
+    Math.min(1, norm[2] * Math.pow(Math.max(0.2, norm[2] / lum), 0.7) * 1.14 + (highlight[2] / 255) * 0.09),
   ];
   return [sq[0] * 255, sq[1] * 255, sq[2] * 255];
 }

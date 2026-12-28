@@ -236,7 +236,7 @@ export function StrandColourView({
                   className="pointer-events-none absolute inset-0"
                   style={{
                     background:
-                      "linear-gradient(90deg, rgba(0,0,0,0.12) 0%, rgba(0,0,0,0) 22%, rgba(255,255,255,0.06) 50%, rgba(0,0,0,0) 78%, rgba(0,0,0,0.12) 100%)",
+                      "linear-gradient(90deg, rgba(0,0,0,0.14) 0%, rgba(0,0,0,0) 24%, rgba(0,0,0,0) 76%, rgba(0,0,0,0.14) 100%)",
                   }}
                 />
                 <span className="absolute bottom-1.5 right-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white/90 border border-white/15">
