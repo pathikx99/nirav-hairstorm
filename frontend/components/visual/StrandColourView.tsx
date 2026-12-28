@@ -5,7 +5,6 @@ import { Building2, Contrast, Info, Lightbulb, Palette, Sun } from "lucide-react
 import { ToneFamily, UniversalLevel } from "../../types/uhcr";
 import { ApplicationTechnique, LabMeasurement, PredictedResult } from "../../types/formulation";
 import { LightingMode, useApp } from "../../context/AppContext";
-import { ClientPhotoTryOn } from "./ClientPhotoTryOn";
 import {
   buildShadeFromHex,
   cielabD65ToHex,
@@ -431,20 +430,6 @@ export function StrandColourView({
           </div>
         )}
       </div>
-
-      {context.clientPhoto && (
-        <div className="lg:col-span-12">
-          <ClientPhotoTryOn
-            photoDataUrl={context.clientPhoto}
-            targetHex={activeDisplayHex}
-            rootHex={technique === "SHADOW_ROOT" || technique === "BALAYAGE" ? previewShade.shadow : activeDisplayHex}
-            targetLevel={activeSpec.level}
-            greyPercentage={activeSpec.greyPercentage || 0}
-            technique={technique}
-            lightingMode={lightingMode}
-          />
-        </div>
-      )}
     </div>
   );
 }

@@ -14,14 +14,12 @@ const ts = require('typescript');
 let tmpDir;
 let hairColorimetry;
 let hairSteps;
-let clientHairPhoto;
 
 before(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hairstorm-ts-test-'));
   const filesToCompile = [
     'services/hairColorimetryService.ts',
     'services/hairStepsService.ts',
-    'services/clientHairPhotoService.ts',
     'context/AppContext.tsx',
   ];
 
@@ -45,7 +43,6 @@ before(() => {
 
   hairColorimetry = require(path.join(tmpDir, 'services/hairColorimetryService.js'));
   hairSteps = require(path.join(tmpDir, 'services/hairStepsService.js'));
-  clientHairPhoto = require(path.join(tmpDir, 'services/clientHairPhotoService.js'));
 });
 
 after(() => {
@@ -143,59 +140,6 @@ test('Hair steps developer lift and grey blending match backend engine rules', (
   });
   assert.equal(plan70.steps[0].developerRequired, '20 Vol (6%)');
   assert.ok(plan70.safetyAlerts.some((a) => a.en.includes('1/2 (50%)')));
-});
-
-test('CIE L* photo level mapping and white-balance neutral calibration accuracy', () => {
-  // Verify calibrated CIE L* -> Universal Level mapping
-  assert.equal(clientHairPhoto.cielabLStarToUniversalLevel(12), 1);
-  assert.equal(clientHairPhoto.cielabLStarToUniversalLevel(50), 7);
-  assert.equal(clientHairPhoto.cielabLStarToUniversalLevel(81), 10);
-
-  // Linearized sRGB luminance monotonically increases Universal Level
-  const darkLvl = clientHairPhoto.luminanceToUniversalLevel(24);
-  const midLvl = clientHairPhoto.luminanceToUniversalLevel(115);
-  const brightLvl = clientHairPhoto.luminanceToUniversalLevel(215);
-  assert.ok(darkLvl < midLvl && midLvl < brightLvl);
-
-  // Synthetic 100x100 ImageData: warm incandescent color cast over neutral-brown hair + white reference patch
-  const width = 100;
-  const height = 100;
-  const data = new Uint8ClampedArray(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const idx = (y * width + x) * 4;
-      // Neutral paper reference patch at top-left (x < 12, y < 12) tinted by warm 3000K cast
-      if (x < 12 && y < 12) {
-        data[idx] = 240;
-        data[idx + 1] = 205;
-        data[idx + 2] = 165;
-        data[idx + 3] = 255;
-      } else {
-        // Textured Level 5 hair strands in center crown with vertical strand ripple
-        const ripple = (x % 3) * 8;
-        data[idx] = Math.min(255, 118 + ripple);
-        data[idx + 1] = Math.min(255, 86 + ripple);
-        data[idx + 2] = Math.min(255, 58 + ripple);
-        data[idx + 3] = 255;
-      }
-    }
-  }
-  const fakeImgData = { width, height, data };
-  const seg = clientHairPhoto.segmentHairFromImageData(fakeImgData);
-  assert.ok(seg.hairPixelCount > 500, `Expected textured hair mask pixels, got ${seg.hairPixelCount}`);
-
-  const uncal = clientHairPhoto.analyzeHairFromImageData(fakeImgData, seg.hairMask, seg.hairBounds);
-  assert.equal(uncal.whiteBalanceStatus, 'UNCALIBRATED');
-  assert.ok(uncal.lightingWarning && uncal.lightingWarning.includes('Uncalibrated'));
-
-  const cal = clientHairPhoto.analyzeHairFromImageData(fakeImgData, seg.hairMask, seg.hairBounds, {
-    whiteBalanceCardRoi: { x: 6, y: 6, radius: 4 },
-    hasReferenceCard: true,
-  });
-  assert.equal(cal.whiteBalanceStatus, 'CALIBRATED');
-  assert.ok(cal.roots.confidence > uncal.roots.confidence, 'Calibrated photo must carry higher confidence');
-  // Blue channel gain should boost (> 1.0) and red channel attenuate (< 1.0) to cancel warm 3000K cast
-  assert.ok(cal.neutralGain[2] > 1.1 && cal.neutralGain[0] < 0.95);
 });
 
 test('Multi-zone hairStepsService and buildPlanFromFormulation align 1:1 on complex Cases 3, 9, 10', () => {

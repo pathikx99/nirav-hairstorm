@@ -7,7 +7,6 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
-  Camera,
   Check,
   Dna,
   Droplets,
@@ -32,7 +31,6 @@ import { getUndertoneColor } from "../../services/hairColorimetryService";
 import { RealisticHairSwatch } from "../../components/visual/RealisticHairSwatch";
 import { VisualGreySelector } from "../../components/visual/VisualGreySelector";
 import { VisualSafetyChecklist } from "../../components/visual/VisualSafetyChecklist";
-import { VisualCameraScanModal } from "../../components/visual/VisualCameraScanModal";
 import { StickyBottomBar } from "../../components/StickyBottomBar";
 import { HeadingTooltip } from "../../components/HeadingTooltip";
 
@@ -46,7 +44,6 @@ export default function StartingHairPage() {
     clearClientSession,
   } = useApp();
   const isChemist = mode === "CHEMIST";
-  const [photoModalOpen, setPhotoModalOpen] = useState(false);
   const [safetyExpanded, setSafetyExpanded] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
 
@@ -167,10 +164,6 @@ export default function StartingHairPage() {
     executeProceed();
   };
 
-  const handleApplyPhotoPredictions = (pred: Partial<HairRegionInput>) => {
-    updateHair((prev) => ({ ...prev, ...pred, region: "ROOTS", is_on_scalp: true }));
-  };
-
   const handleClearSession = () => {
     clearClientSession();
     const baseHair: HairRegionInput = {
@@ -254,13 +247,6 @@ export default function StartingHairPage() {
             className="inline-flex items-center gap-1.5 rounded-2xl border border-neutral-700 bg-neutral-900 hover:bg-neutral-800 px-3 py-2.5 text-xs font-bold text-neutral-300 hover:text-white transition-all cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {isChemist ? "Clear Session" : "Reset"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setPhotoModalOpen(true)}
-            className="inline-flex items-center gap-2 rounded-2xl bg-amber-500 hover:bg-amber-400 px-4 py-2.5 text-xs font-black text-neutral-950 shadow-lg shadow-amber-500/20 transition-all active:scale-95 cursor-pointer"
-          >
-            <Camera className="h-4 w-4 shrink-0" aria-hidden="true" /> {isChemist ? "AUTO-SCAN WITH CAMERA" : "SCAN WITH CAMERA"}
           </button>
         </div>
       </div>
@@ -758,13 +744,6 @@ export default function StartingHairPage() {
             onClick: handleSaveAndProceed,
             disabled: !isHydrated,
           }}
-        />
-
-        {/* Visual Camera Scan Modal */}
-        <VisualCameraScanModal
-          isOpen={photoModalOpen}
-          onClose={() => setPhotoModalOpen(false)}
-          onApply={handleApplyPhotoPredictions}
         />
 
         {/* Hard Contraindication Pre-Flight Warning Modal */}

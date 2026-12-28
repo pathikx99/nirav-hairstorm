@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Camera, FlaskConical, Home, Palette, Scissors, Beaker } from "lucide-react";
+import { Beaker, FlaskConical, Home, Palette, Scissors, UserRound } from "lucide-react";
 import { useApp } from "../context/AppContext";
 
 export function Navbar() {
@@ -11,7 +11,7 @@ export function Navbar() {
 
   const navLinks = [
     { href: "/", label: "Home", Icon: Home },
-    { href: "/starting-hair", label: "1. Hair Check", Icon: Camera },
+    { href: "/starting-hair", label: "1. Hair Check", Icon: UserRound },
     { href: "/target-colour", label: "2. Choose Look", Icon: Palette },
     { href: "/formulation", label: "3. Mix & Apply", Icon: Beaker },
   ];

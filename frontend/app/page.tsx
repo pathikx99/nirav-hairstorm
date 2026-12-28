@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  Camera,
   Flame,
   Palette,
   ScrollText,
@@ -137,7 +136,7 @@ export default function HomePage() {
             >
               <div className="flex items-center gap-4">
                 <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500 text-neutral-950 shadow-lg shadow-amber-500/30 group-hover:rotate-6 transition-transform shrink-0">
-                  <Camera className="h-8 w-8" aria-hidden="true" />
+                  <UserRoundCheck className="h-8 w-8" aria-hidden="true" />
                 </span>
                 <div>
                   <span className="text-xs font-black uppercase tracking-wider text-amber-400">

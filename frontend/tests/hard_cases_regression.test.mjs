@@ -12,7 +12,6 @@ const ts = require('typescript');
 let tmpDir;
 let hairColorimetry;
 let hairSteps;
-let clientHairPhoto;
 let wheelBlend;
 let storage;
 
@@ -24,7 +23,6 @@ before(() => {
     'services/consultationStorage.ts',
     'services/hairColorimetryService.ts',
     'services/hairStepsService.ts',
-    'services/clientHairPhotoService.ts',
     'services/wheelBlendService.ts',
   ]) {
     const srcPath = path.join(frontendDir, rel);
@@ -43,7 +41,6 @@ before(() => {
   storage = require(path.join(tmpDir, 'services/consultationStorage.js'));
   hairColorimetry = require(path.join(tmpDir, 'services/hairColorimetryService.js'));
   hairSteps = require(path.join(tmpDir, 'services/hairStepsService.js'));
-  clientHairPhoto = require(path.join(tmpDir, 'services/clientHairPhotoService.js'));
   wheelBlend = require(path.join(tmpDir, 'services/wheelBlendService.js'));
 });
 
@@ -51,30 +48,6 @@ after(() => {
   if (tmpDir) {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
-});
-
-function makeSyntheticImage(width, height, pixelFn) {
-  const data = new Uint8ClampedArray(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const [r, g, b, a = 255] = pixelFn(x, y, width, height);
-      const i = (y * width + x) * 4;
-      data[i] = r;
-      data[i + 1] = g;
-      data[i + 2] = b;
-      data[i + 3] = a;
-    }
-  }
-  return { width, height, data };
-}
-
-test('Blank white image returns 0 hair pixels and zero confidence (never hallucinates)', () => {
-  const blank = makeSyntheticImage(80, 80, () => [255, 255, 255, 255]);
-  const seg = clientHairPhoto.segmentHairFromImageData(blank);
-  const an = clientHairPhoto.analyzeHairFromImageData(blank, seg.hairMask, seg.hairBounds);
-  assert.equal(seg.hairPixelCount, 0);
-  assert.equal(an.roots.confidence, 0);
-  assert.ok(an.lightingWarning);
 });
 
 test('All 140 Tone x Level shades remain strictly OKLab L*-monotonic', () => {
@@ -91,34 +64,6 @@ test('All 140 Tone x Level shades remain strictly OKLab L*-monotonic', () => {
       assert.ok(L > prevL, `${tone}-${lvl} L=${L} <= prev ${prevL}`);
       prevL = L;
     }
-  }
-});
-
-test('10-level calibrated natural portrait strands segment within +-1 level', () => {
-  for (let lvl = 1; lvl <= 10; lvl++) {
-    const shade = hairColorimetry.getHairPreviewShade({ level: lvl, primaryTone: 'NATURAL' });
-    const hex = shade.base.replace('#', '');
-    const br = parseInt(hex.slice(0, 2), 16);
-    const bg = parseInt(hex.slice(2, 4), 16);
-    const bb = parseInt(hex.slice(4, 6), 16);
-    const img = makeSyntheticImage(120, 120, (x, y, w, h) => {
-      const dx = (x - w / 2) / (w * 0.3);
-      const dy = (y - h * 0.4) / (h * 0.45);
-      if (dx * dx + dy * dy > 1.0) return [245, 245, 245, 255];
-      const delta = x % 3 === 0 ? 12 : -8;
-      return [
-        Math.max(0, Math.min(255, br + delta)),
-        Math.max(0, Math.min(255, bg + delta)),
-        Math.max(0, Math.min(255, bb + delta)),
-        255,
-      ];
-    });
-    const seg = clientHairPhoto.segmentHairFromImageData(img);
-    const an = clientHairPhoto.analyzeHairFromImageData(img, seg.hairMask, seg.hairBounds, {
-      whiteBalanceCardRoi: { x: 5, y: 5, radius: 4 },
-      hasReferenceCard: true,
-    });
-    assert.ok(Math.abs(an.midLengths.level - lvl) <= 1, `L${lvl} predicted L${an.midLengths.level}`);
   }
 });
 
@@ -153,7 +98,7 @@ test('hairStepsService flags henna variants and permed multi-stage lift safely',
   assert.ok(plan.safetyAlerts.some((a) => a.severity === 'BLOCKED'));
 });
 
-test('hairStepsService blocks permanent wave and relaxer string synonyms and pale blonde is not GREEN', () => {
+test('hairStepsService blocks permanent wave and relaxer string synonyms', () => {
   const planPerm = hairSteps.calculateHairAchievementPlan(
     {
       market: 'IN',
@@ -191,9 +136,6 @@ test('hairStepsService blocks permanent wave and relaxer string synonyms and pal
     { universal_level: 7, primary_tone: 'GOLD', secondary_tone: null, tone_intensity: 'STANDARD' }
   );
   assert.ok(planRelaxer.safetyAlerts.some((a) => a.severity === 'BLOCKED'));
-
-  assert.equal(clientHairPhoto.rgbToUndertone(215, 198, 150), 'YELLOW');
-  assert.equal(clientHairPhoto.rgbToUndertone(158, 86, 45), 'COPPER');
 
   const planUni = hairSteps.calculateHairAchievementPlan(
     {
