@@ -27,16 +27,16 @@ jobs:
         run: uv python install 3.11
 
       - name: Install locked backend dependencies
-        run: uv sync --frozen --dev
+        run: uv sync --frozen --extra dev
 
       - name: Run Ruff lint check
-        run: uv run ruff check backend/
+        run: uv run --no-sync ruff check backend/
 
       - name: Run mypy type check
-        run: uv run mypy backend/app/
+        run: uv run --no-sync mypy backend/app/
 
       - name: Run pytest suite
-        run: uv run pytest backend/tests/ -q
+        run: uv run --no-sync pytest backend/tests/ -q
 
   frontend:
     name: Frontend (lint, typecheck, test, build)
