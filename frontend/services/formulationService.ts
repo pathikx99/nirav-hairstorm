@@ -7,7 +7,7 @@ import {
   FormulationEvaluateRequest,
   FormulationResultResponse,
 } from "../types/formulation";
-import { Manufacturer } from "../types/manufacturer";
+import { Manufacturer, ManufacturerAudit } from "../types/manufacturer";
 
 export async function evaluateFormulation(
   request: FormulationEvaluateRequest
@@ -20,4 +20,10 @@ export async function evaluateFormulation(
 
 export async function getManufacturers(): Promise<Manufacturer[]> {
   return apiClient<Manufacturer[]>("/manufacturers");
+}
+
+export async function getManufacturerAudit(
+  manufacturerId: string
+): Promise<ManufacturerAudit> {
+  return apiClient<ManufacturerAudit>(`/manufacturers/${encodeURIComponent(manufacturerId)}/audit`);
 }

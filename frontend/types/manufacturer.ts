@@ -12,6 +12,18 @@ export interface Manufacturer {
   status: string;
 }
 
+export interface ManufacturerAudit {
+  manufacturer_id: string;
+  manufacturer_name: string;
+  product_lines_count: number;
+  products_count: number;
+  developers_count: number;
+  total_shades: number;
+  calibrated_shades: number;
+  calibration_coverage_pct: number;
+  missing_core_count: number;
+}
+
 export interface CandidateShadeMatch {
   manufacturer: string;
   manufacturer_id?: string;

@@ -3,9 +3,11 @@
 import React from "react";
 import {
   AlertTriangle,
+  Ban,
   Check,
   Clock,
   Droplets,
+  EyeOff,
   FlaskConical,
   Leaf,
   Microscope,
@@ -82,6 +84,17 @@ export function VisualSafetyChecklist({
   const handleToggleHardWater = (val: boolean) => {
     onChange({ ...history, has_hard_water: val });
   };
+
+  const handleToggleUnder16 = (val: boolean) => {
+    onChange({ ...history, client_age: val ? 15 : null });
+  };
+
+  const handleToggleEyeArea = (val: boolean) => {
+    onChange({ ...history, eye_area_application: val });
+  };
+
+  const isUnder16 = history.client_age != null && history.client_age < 16;
+  const isEyeArea = Boolean(history.eye_area_application);
 
   const isBleached = history.previous_chemical_services.includes("bleach");
   const isPermed = history.previous_chemical_services.includes("perm");
@@ -567,10 +580,120 @@ export function VisualSafetyChecklist({
           </div>
         </fieldset>
 
-        {/* 9. OTHER PRIOR CHEMICAL SERVICES (PERM / DIRECT DYE) */}
-        <fieldset className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4.5 transition-all flex flex-col justify-between">
+        {/* 9. CLIENT UNDER 16 CHECK */}
+        <fieldset
+          className={`rounded-2xl border p-4.5 transition-all flex flex-col justify-between ${
+            isUnder16
+              ? "border-rose-600 bg-rose-600/20 ring-2 ring-rose-600"
+              : "border-neutral-800 bg-neutral-900/60"
+          }`}
+        >
+          <legend className="sr-only">Client Age Under 16 Check</legend>
+          <div className="flex items-start justify-between gap-3 mb-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-900/40 border border-rose-600/40 text-rose-400 shadow-inner shrink-0">
+                <Ban className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <div>
+                <span className="text-sm font-bold text-white block">
+                  {isChemist ? "Client Under 16 Years?" : "Under 16?"}
+                </span>
+                {isChemist && (
+                  <span className="text-xs text-rose-300 font-medium block">
+                    EU/BIS safety guidelines prohibit oxidative hair dyes under age 16.
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 mt-2">
+            <button
+              type="button"
+              aria-pressed={isUnder16}
+              onClick={() => handleToggleUnder16(true)}
+              className={`py-3 px-4 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                isUnder16
+                  ? "bg-rose-600 text-white shadow-lg ring-2 ring-rose-300 scale-[1.02]"
+                  : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+              }`}
+            >
+              <Ban className="h-4 w-4 shrink-0" aria-hidden="true" /> {isChemist ? "YES (Under 16)" : "YES"}
+            </button>
+            <button
+              type="button"
+              aria-pressed={!isUnder16}
+              onClick={() => handleToggleUnder16(false)}
+              className={`py-3 px-4 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                !isUnder16
+                  ? "bg-emerald-600 text-white shadow-lg ring-2 ring-emerald-300 scale-[1.02]"
+                  : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+              }`}
+            >
+              <span>✓</span> {isChemist ? "NO (16+)" : "NO"}
+            </button>
+          </div>
+        </fieldset>
+
+        {/* 10. EYEBROWS / EYELASHES APPLICATION CHECK */}
+        <fieldset
+          className={`rounded-2xl border p-4.5 transition-all flex flex-col justify-between ${
+            isEyeArea
+              ? "border-rose-600 bg-rose-600/20 ring-2 ring-rose-600"
+              : "border-neutral-800 bg-neutral-900/60"
+          }`}
+        >
+          <legend className="sr-only">Eyebrow or Eyelash Application Check</legend>
+          <div className="flex items-start justify-between gap-3 mb-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-900/40 border border-rose-600/40 text-rose-400 shadow-inner shrink-0">
+                <EyeOff className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <div>
+                <span className="text-sm font-bold text-white block">
+                  {isChemist ? "Eyebrow / Eyelash Use?" : "Eyebrows / eyelashes?"}
+                </span>
+                {isChemist && (
+                  <span className="text-xs text-rose-300 font-medium block">
+                    Oxidative hair dyes are strictly contraindicated around the eyes.
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 mt-2">
+            <button
+              type="button"
+              aria-pressed={isEyeArea}
+              onClick={() => handleToggleEyeArea(true)}
+              className={`py-3 px-4 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                isEyeArea
+                  ? "bg-rose-600 text-white shadow-lg ring-2 ring-rose-300 scale-[1.02]"
+                  : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+              }`}
+            >
+              <EyeOff className="h-4 w-4 shrink-0" aria-hidden="true" /> {isChemist ? "YES (Eye Area)" : "YES"}
+            </button>
+            <button
+              type="button"
+              aria-pressed={!isEyeArea}
+              onClick={() => handleToggleEyeArea(false)}
+              className={`py-3 px-4 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                !isEyeArea
+                  ? "bg-emerald-600 text-white shadow-lg ring-2 ring-emerald-300 scale-[1.02]"
+                  : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+              }`}
+            >
+              <span>✓</span> {isChemist ? "NO (Scalp Hair Only)" : "NO"}
+            </button>
+          </div>
+        </fieldset>
+
+        {/* 11. OTHER PRIOR CHEMICAL SERVICES (PERM / DIRECT DYE) */}
+        <fieldset className="md:col-span-2 rounded-2xl border border-neutral-800 bg-neutral-900/60 p-4.5 transition-all flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <legend className="sr-only">Other Chemical History</legend>
-          <div className="flex items-start gap-3 mb-3">
+          <div className="flex items-start gap-3 md:min-w-[260px]">
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-900/35 border border-amber-500/40 text-amber-300 shadow-inner shrink-0">
               <FlaskConical className="h-6 w-6" aria-hidden="true" />
             </span>
@@ -586,48 +709,50 @@ export function VisualSafetyChecklist({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 mt-2">
-            <button
-              type="button"
-              aria-pressed={isPermed}
-              onClick={() => handleToggleService("perm", !isPermed)}
-              className={`py-2.5 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                isPermed
-                  ? "bg-amber-500 text-neutral-950 shadow-lg ring-2 ring-amber-300"
-                  : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
-              }`}
-            >
-              <Waves className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {isPermed ? (isChemist ? "Cold Perm / Wave" : "Perm") : (isChemist ? "Cold Perm / Wave" : "Perm")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={hasDirectDye}
-              onClick={() => handleToggleService("direct_dye", !hasDirectDye)}
-              className={`py-2.5 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                hasDirectDye
-                  ? "bg-rose-500 text-white shadow-lg ring-2 ring-rose-300"
-                  : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
-              }`}
-            >
-              <Palette className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {isChemist ? "Semi / Box Direct Dye" : "Box dye"}
-            </button>
-          </div>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1 md:max-w-xl">
+            <div className="grid grid-cols-2 gap-2 sm:w-56 shrink-0">
+              <button
+                type="button"
+                aria-pressed={isPermed}
+                onClick={() => handleToggleService("perm", !isPermed)}
+                className={`py-2.5 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  isPermed
+                    ? "bg-amber-500 text-neutral-950 shadow-lg ring-2 ring-amber-300"
+                    : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                }`}
+              >
+                <Waves className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {isChemist ? "Cold Perm / Wave" : "Perm"}
+              </button>
+              <button
+                type="button"
+                aria-pressed={hasDirectDye}
+                onClick={() => handleToggleService("direct_dye", !hasDirectDye)}
+                className={`py-2.5 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  hasDirectDye
+                    ? "bg-rose-500 text-white shadow-lg ring-2 ring-rose-300"
+                    : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                }`}
+              >
+                <Palette className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {isChemist ? "Semi / Box Direct Dye" : "Box dye"}
+              </button>
+            </div>
 
-          <div className="mt-3 pt-2.5 border-t border-neutral-800 space-y-1">
-            <label
-              htmlFor="other-chemical-services"
-              className="text-[11px] font-bold text-neutral-300 block"
-            >
-              {isChemist ? "Other prior treatments (comma-separated, optional)" : "Anything else? (optional)"}
-            </label>
-            <input
-              id="other-chemical-services"
-              type="text"
-              value={otherServicesText}
-              onChange={(e) => handleOtherServicesChange(e.target.value)}
-              placeholder="e.g. indigo, black henna, keratin, box dye"
-              className="w-full rounded-xl border border-neutral-700 bg-neutral-950 px-3 py-2 text-xs text-white placeholder:text-neutral-500 focus:border-amber-400 focus:outline-none"
-            />
+            <div className="flex-1 space-y-1">
+              <label
+                htmlFor="other-chemical-services"
+                className="text-[11px] font-bold text-neutral-300 block"
+              >
+                {isChemist ? "Other prior treatments (comma-separated, optional)" : "Anything else? (optional)"}
+              </label>
+              <input
+                id="other-chemical-services"
+                type="text"
+                value={otherServicesText}
+                onChange={(e) => handleOtherServicesChange(e.target.value)}
+                placeholder="e.g. indigo, black henna, keratin, box dye"
+                className="w-full rounded-xl border border-neutral-700 bg-neutral-950 px-3 py-2 text-xs text-white placeholder:text-neutral-500 focus:border-amber-400 focus:outline-none"
+              />
+            </div>
           </div>
         </fieldset>
       </div>
