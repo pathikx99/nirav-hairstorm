@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { SplitSquareHorizontal } from "lucide-react";
 import { ApplicationTechnique } from "../../types/formulation";
 import { UniversalLevel } from "../../types/uhcr";
 import { LightingMode } from "../../context/AppContext";
+import { HeadingTooltip } from "../HeadingTooltip";
 import {
   renderRecoloredHairToCanvas,
   segmentHairFromImageData,
@@ -84,12 +86,13 @@ export function ClientPhotoTryOn({
     <div className="rounded-3xl border border-amber-500/30 bg-neutral-950/90 p-4 sm:p-5 shadow-2xl space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800/80 pb-2.5">
         <div>
-          <h4 className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
-            <span>🪞</span> Client Photo Virtual Try-On (Before / After)
-          </h4>
-          <p className="text-[11px] text-neutral-400">
-            Live OKLab lift &amp; pigment transfer on client&apos;s uploaded scan
-          </p>
+          <HeadingTooltip
+            as="h4"
+            description="Live OKLab lift & pigment transfer on client's uploaded scan"
+            className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5"
+          >
+            <SplitSquareHorizontal className="h-3.5 w-3.5 text-amber-400 shrink-0" aria-hidden="true" /> Client Photo Virtual Try-On (Before / After)
+          </HeadingTooltip>
         </div>
         <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-neutral-900 border border-neutral-800 text-amber-300">
           Mask Confidence: {maskQuality}

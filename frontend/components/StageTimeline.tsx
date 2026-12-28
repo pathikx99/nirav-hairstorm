@@ -1,10 +1,21 @@
+import { Clock } from "lucide-react";
 import { FormulationStage } from "../types/formulation";
+import { Manufacturer } from "../types/manufacturer";
+import { parseApplicationInstructions } from "../services/instructionFormatter";
 
 interface StageTimelineProps {
   stages: FormulationStage[];
+  manufacturers?: Manufacturer[];
+  onStageBrandChange?: (stageNumber: number, manufacturerId: string) => void;
+  primaryManufacturerId?: string | null;
 }
 
-export function StageTimeline({ stages }: StageTimelineProps) {
+export function StageTimeline({
+  stages,
+  manufacturers,
+  onStageBrandChange,
+  primaryManufacturerId,
+}: StageTimelineProps) {
   if (!stages || stages.length === 0) {
     return (
       <div className="rounded-xl border border-neutral-800 bg-neutral-900/50 p-6 text-center text-neutral-400">
@@ -36,12 +47,30 @@ export function StageTimeline({ stages }: StageTimelineProps) {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {stages.length > 1 && manufacturers && manufacturers.length > 1 && onStageBrandChange ? (
+                <select
+                  aria-label={`Stage ${stage.stage_number} bowl brand`}
+                  value={stage.manufacturer_id || primaryManufacturerId || ""}
+                  onChange={(e) => onStageBrandChange(stage.stage_number, e.target.value)}
+                  className="rounded border border-sky-500/40 bg-neutral-950 px-2 py-0.5 text-[11px] font-bold text-sky-200 focus:border-sky-400 focus:outline-none cursor-pointer"
+                >
+                  {manufacturers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              ) : stage.manufacturer_name ? (
+                <span className="rounded bg-sky-950/60 border border-sky-500/30 px-2 py-0.5 text-[10px] font-bold text-sky-200">
+                  {stage.manufacturer_name}
+                </span>
+              ) : null}
               <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-300 font-mono">
                 Ratio {stage.mixing_ratio_text}
               </span>
-              <span className="rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-300 font-mono">
-                ⏱ {stage.development_time_minutes} min ({stage.development_time_range})
+              <span className="inline-flex items-center gap-1 rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-300 font-mono">
+                <Clock className="h-3 w-3 shrink-0" aria-hidden="true" /> {stage.development_time_minutes} min ({stage.development_time_range})
               </span>
             </div>
           </div>
@@ -78,7 +107,7 @@ export function StageTimeline({ stages }: StageTimelineProps) {
                           </span>
                         )}
                         {p.product_type === "SPECIAL_MIX" && (
-                          <span className="rounded bg-purple-500/20 text-purple-300 text-[10px] px-1 font-medium">
+                          <span className="rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[10px] px-1 font-medium">
                             Special Mix
                           </span>
                         )}
@@ -138,11 +167,28 @@ export function StageTimeline({ stages }: StageTimelineProps) {
           </div>
 
           {/* Application Instructions */}
-          <div className="mt-4 rounded-lg bg-neutral-950/60 border border-neutral-800/80 p-3 text-xs">
-            <span className="font-semibold text-neutral-300">Application Technique:</span>
-            <p className="mt-1 text-neutral-300 leading-relaxed">
-              {stage.application_instructions}
-            </p>
+          <div className="mt-4 rounded-lg bg-neutral-950/60 border border-neutral-800/80 p-3 text-xs space-y-2">
+            <span className="font-semibold text-neutral-300 block">Application Technique:</span>
+            {(() => {
+              const parsed = parseApplicationInstructions(stage.application_instructions || "");
+              if (parsed.steps.length === 0) {
+                return <p className="text-neutral-300 leading-relaxed">{parsed.cleanedText}</p>;
+              }
+              return (
+                <ol className="space-y-1.5">
+                  {parsed.steps.map((s) => (
+                    <li key={s.num} className="flex items-start gap-2 leading-snug text-neutral-300">
+                      <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-500/20 border border-amber-500/40 text-[10px] font-bold text-amber-300">
+                        {s.num}
+                      </span>
+                      <span>
+                        <strong className="text-neutral-100">{s.title}:</strong> {s.body}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              );
+            })()}
           </div>
 
           {/* Verified Rules & Sources */}

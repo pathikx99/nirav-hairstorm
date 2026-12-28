@@ -59,6 +59,8 @@ export interface FormulationEvaluateRequest {
   market: string;
   technique?: ApplicationTechnique | string;
   excluded_shade_codes?: string[];
+  excluded_shade_codes_by_brand?: Record<string, string[]>;
+  stage_manufacturer_ids?: Record<number, string>;
 }
 
 export interface SafetyCheckResult {
@@ -95,6 +97,8 @@ export interface DeveloperComponentFormula {
 
 export interface FormulationStage {
   stage_number: number;
+  manufacturer_id?: string | null;
+  manufacturer_name?: string | null;
   service_type: ServiceClassification;
   stage_description: string;
   target_regions: HairRegion[];
@@ -197,6 +201,7 @@ export interface FormulationResultResponse {
   source_references: string[];
   chemical_equivalence: "NOT_ESTABLISHED";
   cross_brand_alternatives?: CrossBrandPlanSummary[];
+  is_cross_brand_multi_bowl?: boolean;
   fallback_recommendation?: BrandFallbackRecommendation | null;
   evaluated_at: string;
   technique?: string;

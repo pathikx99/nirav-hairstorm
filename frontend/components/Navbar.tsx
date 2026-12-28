@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Camera, FlaskConical, Home, Palette, Scissors, Beaker } from "lucide-react";
 import { useApp } from "../context/AppContext";
 
 export function Navbar() {
@@ -9,10 +10,10 @@ export function Navbar() {
   const { mode, setMode } = useApp();
 
   const navLinks = [
-    { href: "/", label: "Home", icon: "🏠" },
-    { href: "/starting-hair", label: "1. Hair Check", icon: "📸" },
-    { href: "/target-colour", label: "2. Choose Look", icon: "🎨" },
-    { href: "/formulation", label: "3. Mix & Apply", icon: "🥣" },
+    { href: "/", label: "Home", Icon: Home },
+    { href: "/starting-hair", label: "1. Hair Check", Icon: Camera },
+    { href: "/target-colour", label: "2. Choose Look", Icon: Palette },
+    { href: "/formulation", label: "3. Mix & Apply", Icon: Beaker },
   ];
 
   const handleToggleMode = () => {
@@ -22,10 +23,10 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-neutral-800 bg-neutral-950/95 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-3 py-2.5 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-7xl items-center justify-between px-3 py-2 sm:py-2.5 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3 sm:gap-6">
           <Link href="/" className="flex items-center gap-2 group">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-amber-500 via-rose-500 to-indigo-500 font-black text-white shadow-md text-sm">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-amber-600 via-amber-500 to-amber-400 font-black text-neutral-950 shadow-md shadow-amber-500/20 text-sm">
               NH
             </span>
             <div>
@@ -53,7 +54,7 @@ export function Navbar() {
                   }`}
                   aria-current={isActive ? "page" : undefined}
                 >
-                  <span>{link.icon}</span>
+                  <link.Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{link.label}</span>
                 </Link>
               );
@@ -66,39 +67,45 @@ export function Navbar() {
           <button
             type="button"
             onClick={handleToggleMode}
-            className={`rounded-xl border px-2.5 py-1.5 text-xs font-black transition-all shadow-sm active:scale-95 flex items-center gap-1 ${
+            aria-label={`Switch to ${mode === "STYLIST" ? "Chemist" : "Stylist"} mode (currently ${mode === "STYLIST" ? "Stylist" : "Chemist"})`}
+            className={`min-h-[36px] rounded-xl border px-2.5 sm:px-3 py-1.5 text-xs font-black transition-all shadow-sm active:scale-95 flex items-center gap-1.5 cursor-pointer ${
               mode === "STYLIST"
-                ? "border-amber-500 bg-amber-500/20 text-amber-300 ring-1 ring-amber-500"
-                : "border-indigo-500 bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500"
+                ? "border-amber-500 bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/70"
+                : "border-sky-500 bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/70"
             }`}
-            title="Toggle between Stylist (Visual) and Chemist (Technical) view"
+            title={`Currently ${mode === "STYLIST" ? "Stylist (Visual)" : "Chemist (Technical)"} — click to switch`}
           >
-            <span>{mode === "STYLIST" ? "✂️" : "🧪"}</span>
-            <span className="hidden xs:inline">{mode === "STYLIST" ? "Stylist" : "Chemist"}</span>
+            {mode === "STYLIST" ? (
+              <Scissors className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <FlaskConical className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">{mode === "STYLIST" ? "Stylist" : "Chemist"}</span>
           </button>
         </div>
       </div>
 
       {/* Mobile Step Bar */}
-      <div className="sm:hidden flex items-center justify-around border-t border-neutral-900 bg-neutral-950 px-2 py-1.5">
+      <nav aria-label="Mobile Navigation" className="sm:hidden flex items-center justify-around border-t border-neutral-900 bg-neutral-950 px-1.5 py-1">
         {navLinks.map((link) => {
           const isActive = pathname === link.href;
           return (
             <Link
               key={link.href}
               href={link.href}
-              className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold transition-all ${
+              aria-current={isActive ? "page" : undefined}
+              className={`min-h-[38px] flex flex-col items-center justify-center gap-0.5 px-3 py-0.5 rounded-xl text-[10px] leading-tight font-bold transition-all ${
                 isActive
                   ? "bg-amber-500 text-neutral-950 font-black shadow-md"
                   : "text-neutral-300 hover:text-white"
               }`}
             >
-              <span className="text-sm">{link.icon}</span>
+              <link.Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{link.label.split(". ")[1] || link.label}</span>
             </Link>
           );
         })}
-      </div>
+      </nav>
     </header>
   );
 }

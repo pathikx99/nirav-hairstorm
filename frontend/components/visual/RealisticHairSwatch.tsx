@@ -1,5 +1,6 @@
 "use client";
 
+import { Building2, Lightbulb, Sun } from "lucide-react";
 import { HairPhotoSwatch } from "./HairPhotoSwatch";
 import { getHairPreviewShade } from "../../services/hairColorimetryService";
 import { lightPhotoShade } from "../../services/hairPhotoPreview";
@@ -89,8 +90,23 @@ export function RealisticHairSwatch({
         )}
 
         {/* Ambient Light Indicator Tag */}
-        <div className="absolute bottom-1 right-1.5 px-1.5 py-0.5 rounded bg-black/60 text-[9px] font-mono text-neutral-300 backdrop-blur-xs">
-          {activeLight === "WARM" ? "💡 3000K" : activeLight === "COOL" ? "🏢 4000K" : "☀️ 6500K"}
+        <div className="absolute bottom-1 right-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/60 text-[9px] font-mono text-neutral-300 backdrop-blur-xs">
+          {activeLight === "WARM" ? (
+            <>
+              <Lightbulb className="h-2.5 w-2.5 text-amber-300 shrink-0" aria-hidden="true" />
+              <span>3000K</span>
+            </>
+          ) : activeLight === "COOL" ? (
+            <>
+              <Building2 className="h-2.5 w-2.5 text-sky-300 shrink-0" aria-hidden="true" />
+              <span>4000K</span>
+            </>
+          ) : (
+            <>
+              <Sun className="h-2.5 w-2.5 text-amber-200 shrink-0" aria-hidden="true" />
+              <span>6500K</span>
+            </>
+          )}
         </div>
       </div>
 

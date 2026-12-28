@@ -23,7 +23,6 @@ let wheelBlend;
 before(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hairstorm-wheel-blend-'));
   const files = [
-    'services/hairShadeReferences.ts',
     'services/hairColorimetryService.ts',
     'services/wheelBlendService.ts',
   ];

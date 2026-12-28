@@ -1,7 +1,7 @@
 /**
  * Visual Colorimetry & CIEDE2000 Parity Test
- * Compiles and executes the live production TypeScript services (hairColorimetryService.ts
- * & hairShadeReferences.ts) directly against physical spectrophotometer measurements.
+ * Compiles and executes the live production TypeScript service (hairColorimetryService.ts)
+ * directly against physical spectrophotometer measurements.
  */
 
 import { test, before, after } from 'node:test';
@@ -22,7 +22,7 @@ let hairColorimetry;
 
 before(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hairstorm-colorimetry-'));
-  const files = ['services/hairShadeReferences.ts', 'services/hairColorimetryService.ts'];
+  const files = ['services/hairColorimetryService.ts'];
 
   for (const rel of files) {
     const srcPath = path.join(frontendDir, rel);

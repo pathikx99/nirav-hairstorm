@@ -1,11 +1,15 @@
+import React from "react";
+import { ShieldCheck } from "lucide-react";
 import { SafetyCheckResult } from "../../types/formulation";
 import { SafetyBadge } from "../../components/SafetyBadge";
+import { HeadingTooltip } from "../../components/HeadingTooltip";
 
 interface SafetyAuditListProps {
   safetyChecks: SafetyCheckResult[];
+  simple?: boolean;
 }
 
-export function SafetyAuditList({ safetyChecks }: SafetyAuditListProps) {
+export function SafetyAuditList({ safetyChecks, simple = false }: SafetyAuditListProps) {
   if (!safetyChecks || safetyChecks.length === 0) {
     return null;
   }
@@ -22,17 +26,23 @@ export function SafetyAuditList({ safetyChecks }: SafetyAuditListProps) {
     >
       <div className="flex items-center justify-between border-b border-neutral-800/80 pb-3 mb-4">
         <div>
-          <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-            <span>🛡</span> Safety & Contraindication Audit Log
-          </h3>
-          <p className="text-xs text-neutral-400">
-            Automated checks based on manufacturer technical documentation and clinical guidelines.
-          </p>
+          <HeadingTooltip
+            as="h3"
+            description={
+              simple
+                ? "Automatic checks to keep the client's hair and skin safe."
+                : "Automated checks based on manufacturer technical documentation and clinical guidelines."
+            }
+            className="text-sm font-bold text-white uppercase tracking-wider"
+          >
+            <ShieldCheck className="mr-1.5 inline-block h-4 w-4 align-text-bottom text-emerald-400 shrink-0" aria-hidden="true" />
+            {simple ? "Safety Check" : "Safety & Contraindication Audit Log"}
+          </HeadingTooltip>
         </div>
 
         {hasBlocked && (
           <span className="rounded bg-rose-500/20 border border-rose-500/30 px-2.5 py-1 text-xs font-bold text-rose-300">
-            Formulation Blocked by Safety Invariant
+            {simple ? "STOP: Not Safe to Mix" : "Formulation Blocked by Safety Invariant"}
           </span>
         )}
       </div>
@@ -60,13 +70,13 @@ export function SafetyAuditList({ safetyChecks }: SafetyAuditListProps) {
 
             {check.blocked_reason && (
               <div className="mt-2 rounded bg-rose-950/60 border border-rose-800/60 p-2 text-[11px] text-rose-300">
-                <strong>Blocking Reason:</strong> {check.blocked_reason}
+                <strong>{simple ? "Why it stopped:" : "Blocking Reason:"}</strong> {check.blocked_reason}
               </div>
             )}
 
             {check.recommendation && (
               <p className="mt-1.5 text-[10px] text-neutral-400">
-                <strong>Professional Guidance:</strong> {check.recommendation}
+                <strong>{simple ? "What to do:" : "Professional Guidance:"}</strong> {check.recommendation}
               </p>
             )}
           </div>

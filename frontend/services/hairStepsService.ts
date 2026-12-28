@@ -318,7 +318,7 @@ export function calculateHairAchievementPlan(
   if (hasHardWater) {
     steps.push({
       stepNumber: 1,
-      icon: "💧",
+      icon: "droplets",
       titleEn: "Step 1: Metal Detox & Chelation Pre-Treatment",
       titleHi: "Professional Salon Step",
       instructionEn: "Spray or apply Metal Detox chelating pre-treatment onto dry lengths before chemical service to neutralize copper/iron buildup.",
@@ -343,7 +343,7 @@ export function calculateHairAchievementPlan(
     const nextNum = steps.length + 1;
     steps.push({
       stepNumber: nextNum,
-      icon: "🛡️",
+      icon: "shield",
       titleEn: `Step ${nextNum}: Roots & Lengths Balanced Deposit`,
       titleHi: "Professional Salon Step",
       instructionEn: `Mix Level ${targetLevel} ${target.primary_tone} with 10 Vol (3%) or 20 Vol (6%) on healthy roots/mids and gentle 6 Vol (1.9%) acidic gloss on severely damaged ends.`,
@@ -369,7 +369,7 @@ export function calculateHairAchievementPlan(
     const fillerStepNum = steps.length + 1;
     steps.push({
       stepNumber: fillerStepNum,
-      icon: "⚠️",
+      icon: "alert-triangle",
       titleEn: `Step ${fillerStepNum}: Pre-Pigmentation / Repigmentation Filler (Porous Lengths)`,
       titleHi: "Professional Salon Step",
       instructionEn: `Apply warm copper/gold filler onto bleached lighter mid-lengths and ends to restore missing pheomelanin before applying Level ${targetLevel} target shade. Blot excess; do NOT rinse.`,
@@ -387,7 +387,7 @@ export function calculateHairAchievementPlan(
     const lockNum = fillerStepNum + 1;
     steps.push({
       stepNumber: lockNum,
-      icon: "🥣",
+      icon: "beaker",
       titleEn: `Step ${lockNum}: Target Level ${targetLevel} Depth Deposit`,
       titleHi: "Professional Salon Step",
       instructionEn: `Apply target Level ${targetLevel} ${target.primary_tone}${target.secondary_tone ? "/" + target.secondary_tone : ""} over filled lengths & roots using 1.9% (6V) or 3% (10V) developer.`,
@@ -411,7 +411,7 @@ export function calculateHairAchievementPlan(
 
     steps.push({
       stepNumber: 1,
-      icon: "⚡",
+      icon: "zap",
       titleEn: "Step 1: Bleach Cleansing / Pre-Lightening",
       titleHi: "Professional Salon Step",
       instructionEn: `Apply Multi-Blonde powder with 20 Vol (6%) developer (1:1.5 ratio) on mid-lengths and ends to lift past previous dye to Level ${targetLevel}.`,
@@ -428,7 +428,7 @@ export function calculateHairAchievementPlan(
 
     steps.push({
       stepNumber: 2,
-      icon: "🎡",
+      icon: "palette",
       titleEn: "Step 2: Underlying Pigment Neutralization",
       titleHi: "Professional Salon Step",
       instructionEn: `Lightening exposes raw ${exposedPigment.pigmentNameEn}. Use opposite tone (${exposedPigment.neutralizingNameEn} - ${exposedPigment.neutralizingShadeCode}) on the colour wheel to balance warmth.`,
@@ -442,7 +442,7 @@ export function calculateHairAchievementPlan(
 
     steps.push({
       stepNumber: 3,
-      icon: "🥣",
+      icon: "beaker",
       titleEn: "Step 3: Target Shade Deposit & Tone",
       titleHi: "Professional Salon Step",
       instructionEn: `Mix target shade Level ${targetLevel} ${target.primary_tone} with 1.9% (6 Vol) or 3% (10 Vol) developer (1:2 ratio) for gentle, rich deposit.`,
@@ -458,7 +458,7 @@ export function calculateHairAchievementPlan(
 
     steps.push({
       stepNumber: 4,
-      icon: "🧴",
+      icon: "droplets",
       titleEn: "Step 4: Emulsify, Rinse & Cuticle Seal",
       titleHi: "Professional Salon Step",
       instructionEn: "Emulsify with warm water at basin for 2 minutes, rinse thoroughly, and apply acidic Post-Color Treatment (pH 4.5) to normalize hair.",
@@ -495,7 +495,7 @@ export function calculateHairAchievementPlan(
 
       steps.push({
         stepNumber: 1,
-        icon: "🥣",
+        icon: "beaker",
         titleEn: `Step 1: Formula Preparation (${devVol} Vol Developer)`,
         titleHi: `Step 1: Formula Preparation (${devVol} Vol Developer)`,
         instructionEn: `Mix target shade Level ${targetLevel} ${target.primary_tone} with ${devVol} Vol (${devPct}) developer in a 1:1 ratio. ${greyRatioText}`,
@@ -511,7 +511,7 @@ export function calculateHairAchievementPlan(
 
       steps.push({
         stepNumber: 2,
-        icon: "🎡",
+        icon: "palette",
         titleEn: "Step 2: Colour Wheel Undertone Balancing",
         titleHi: "Professional Salon Step",
         instructionEn: `Lifting virgin Level ${startingLevel} hair to Level ${targetLevel} exposes ${exposedPigment.pigmentNameEn}. ${
@@ -529,7 +529,7 @@ export function calculateHairAchievementPlan(
 
       steps.push({
         stepNumber: 3,
-        icon: "⏱️",
+        icon: "clock",
         titleEn: "Step 3: Zoned Application (Prevent Hot Roots)",
         titleHi: "Professional Salon Step",
         instructionEn: "Apply to mid-lengths and ends first (leaving 1.5 cm scalp regrowth). Scalp heat lifts faster; apply to roots during the final 20 minutes.",
@@ -544,7 +544,7 @@ export function calculateHairAchievementPlan(
 
       steps.push({
         stepNumber: 4,
-        icon: "🧴",
+        icon: "droplets",
         titleEn: "Step 4: Basin Emulsification & Rinse",
         titleHi: "Professional Salon Step",
         instructionEn: "Add a splash of water, massage hair at basin for 2 minutes to emulsify color, rinse until water runs clear, and apply color stabilizer conditioner.",
@@ -563,7 +563,7 @@ export function calculateHairAchievementPlan(
 
       steps.push({
         stepNumber: 1,
-        icon: "⚡",
+        icon: "zap",
         titleEn: "Step 1: Multi-Blonde Pre-Lightening",
         titleHi: "Professional Salon Step",
         instructionEn: `Mix Blondor powder with 20 Vol developer (1:1.5). Apply evenly to lift virgin hair to underlying Level ${targetLevel} (${exposedPigment.pigmentNameEn}).`,
@@ -580,7 +580,7 @@ export function calculateHairAchievementPlan(
 
       steps.push({
         stepNumber: 2,
-        icon: "🥣",
+        icon: "beaker",
         titleEn: "Step 2: Toning & Target Deposit",
         titleHi: "Professional Salon Step",
         instructionEn: `Apply target shade Level ${targetLevel} with 1.9% (6 Vol) deposit developer (1:2 ratio) to deposit pure, luminous ${target.primary_tone} tone.`,
@@ -596,7 +596,7 @@ export function calculateHairAchievementPlan(
 
       steps.push({
         stepNumber: 3,
-        icon: "🧴",
+        icon: "droplets",
         titleEn: "Step 3: Post-Color Sealing Treatment",
         titleHi: "Professional Salon Step",
         instructionEn: "Rinse cleanly and apply bond-building acidic mask to seal cuticle and restore tensile strength.",
@@ -618,7 +618,7 @@ export function calculateHairAchievementPlan(
 
     steps.push({
       stepNumber: 1,
-      icon: "🥣",
+      icon: "beaker",
       titleEn: "Step 1: Formula Mix on Digital Scale",
       titleHi: "Professional Salon Step",
       instructionEn: `Mix Level ${targetLevel} ${target.primary_tone} with ${
@@ -636,7 +636,7 @@ export function calculateHairAchievementPlan(
 
     steps.push({
       stepNumber: 2,
-      icon: "🖌️",
+      icon: "brush",
       titleEn: "Step 2: Root-to-Ends Application",
       titleHi: "Professional Salon Step",
       instructionEn: "Apply with tint brush to roots first. Comb or massage through to mid-lengths and ends for the remaining development time.",
@@ -650,7 +650,7 @@ export function calculateHairAchievementPlan(
 
     steps.push({
       stepNumber: 3,
-      icon: "🧴",
+      icon: "droplets",
       titleEn: "Step 3: Rinse & Post-Color Care",
       titleHi: "Professional Salon Step",
       instructionEn: "Rinse thoroughly with lukewarm water until runoff is clear. Apply color protective conditioner.",
@@ -681,7 +681,7 @@ export function calculateHairAchievementPlan(
 
       steps.push({
         stepNumber: 1,
-        icon: "⚠️",
+        icon: "alert-triangle",
         titleEn: "Step 1: Pre-Pigmentation / Repigmentation (Color Filler)",
         titleHi: "Professional Salon Step",
         instructionEn: `CRITICAL STEP: Light hair lacks warm melanin. ${fillerProtocol}`,
@@ -698,7 +698,7 @@ export function calculateHairAchievementPlan(
 
       steps.push({
         stepNumber: 2,
-        icon: "🥣",
+        icon: "beaker",
         titleEn: "Step 2: Target Dark Shade Application",
         titleHi: "Professional Salon Step",
         instructionEn: `Apply target shade Level ${targetLevel} ${target.primary_tone} mixed with 10 Vol (3%) developer (1:1 ratio) directly over the filled hair.`,
@@ -714,7 +714,7 @@ export function calculateHairAchievementPlan(
 
       steps.push({
         stepNumber: 3,
-        icon: "🧴",
+        icon: "droplets",
         titleEn: "Step 3: Basin Emulsification & Seal",
         titleHi: "Professional Salon Step",
         instructionEn: "Rinse thoroughly with cool water and apply acidic pH locking treatment.",
@@ -733,7 +733,7 @@ export function calculateHairAchievementPlan(
 
       steps.push({
         stepNumber: 1,
-        icon: "🥣",
+        icon: "beaker",
         titleEn: "Step 1: Formula Preparation",
         titleHi: "Step 1: Formula Preparation",
         instructionEn: `Mix Level ${targetLevel} ${target.primary_tone} with 10 Vol (3%) developer in a 1:1 ratio on digital scale.`,
@@ -749,7 +749,7 @@ export function calculateHairAchievementPlan(
 
       steps.push({
         stepNumber: 2,
-        icon: "🖌️",
+        icon: "brush",
         titleEn: "Step 2: Complete Saturation & Processing",
         titleHi: "Professional Salon Step",
         instructionEn: "Apply from roots to ends with tint brush. Process for 25–30 minutes.",
@@ -763,7 +763,7 @@ export function calculateHairAchievementPlan(
 
       steps.push({
         stepNumber: 3,
-        icon: "🧴",
+        icon: "droplets",
         titleEn: "Step 3: Rinse & Condition",
         titleHi: "Professional Salon Step",
         instructionEn: "Rinse cleanly and condition.",
@@ -864,7 +864,7 @@ export function buildPlanFromFormulation(
     const isFiller = st.products.some((p) => p.product_type === "FILLER");
     const isLighten = st.service_type === "LIGHTENING" || st.products.some((p) => p.product_type === "LIGHTENER");
 
-    const icon = isChelation ? "💧" : isFiller ? "⚠️" : isLighten ? "⚡" : st.service_type === "TONING" ? "💎" : "🥣";
+    const icon = isChelation ? "droplets" : isFiller ? "alert-triangle" : isLighten ? "zap" : st.service_type === "TONING" ? "gem" : "beaker";
     const matchingRegionNotes = Array.from(
       new Set(
         formulation.regions

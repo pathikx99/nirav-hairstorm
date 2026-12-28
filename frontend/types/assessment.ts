@@ -39,6 +39,8 @@ export interface ClientHistoryInput {
   hair_texture?: "FINE" | "MEDIUM" | "COARSE_RESISTANT";
   has_hard_water?: boolean;
   water_quality_notes?: string | null;
+  client_age?: number | null;
+  eye_area_application?: boolean;
 }
 
 export interface HairAssessmentInput {

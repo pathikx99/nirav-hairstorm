@@ -23,7 +23,7 @@ export function ToneChip({
       onClick={() => onClick?.(tone)}
       className={`group flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-all ${
         selected
-          ? "border-rose-500 bg-rose-500/10 text-white ring-1 ring-rose-500 shadow-sm"
+          ? "border-amber-500 bg-amber-500/15 text-white ring-1 ring-amber-500 shadow-sm"
           : "border-neutral-800 bg-neutral-900/60 text-neutral-300 hover:border-neutral-700 hover:bg-neutral-800/60"
       }`}
       aria-pressed={selected}

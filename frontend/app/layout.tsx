@@ -1,7 +1,14 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "../components/Navbar";
 import { AppProvider } from "../context/AppContext";
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Nirav Hairstorm — Universal Hair Colour Intelligence Platform",
@@ -15,12 +22,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="h-full antialiased dark">
+    <html lang="en" className={`${inter.variable} h-full antialiased dark`}>
       <body className="min-h-full flex flex-col bg-neutral-950 text-neutral-100 font-sans selection:bg-amber-500/30 selection:text-amber-200">
         <AppProvider>
           <Navbar />
           <main className="flex-1">{children}</main>
-          <footer className="border-t border-neutral-800 bg-neutral-950/80 py-6 text-center text-xs text-neutral-500">
+          <footer className="border-t border-neutral-800 bg-neutral-950/80 py-6 text-center text-xs text-neutral-400">
             <div className="mx-auto max-w-7xl px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
               <p>
                 © 2026 Nirav Hairstorm — Universal Hair Colour Representation (UHCR v1.0).

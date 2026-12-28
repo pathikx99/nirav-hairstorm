@@ -1,11 +1,32 @@
 "use client";
 
 import React, { useMemo } from "react";
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowLeftRight,
+  Beaker,
+  ClipboardList,
+  Clock,
+  FlaskConical,
+  ListOrdered,
+  Scale,
+  Zap,
+} from "lucide-react";
 import { HairAssessmentInput } from "../../types/assessment";
+import { AppIcon } from "../AppIcon";
 import { FormulationResultResponse, TargetColourInput } from "../../types/formulation";
 import {
   buildPlanFromFormulation,
 } from "../../services/hairStepsService";
+import {
+  conciseStepCopy,
+  formatRegionsLabel,
+  formatStepTitle,
+  parseApplicationInstructions,
+  simplifyTimingText,
+} from "../../services/instructionFormatter";
+import { HeadingTooltip } from "../HeadingTooltip";
 
 interface ColourAchievementStepsProps {
   assessment: HairAssessmentInput | null;
@@ -13,6 +34,12 @@ interface ColourAchievementStepsProps {
   formulation?: FormulationResultResponse | null;
   onProceedToFormulation?: () => void;
   className?: string;
+  /** Plain-language view for Easy Mode; Chemist Mode keeps technical terminology. */
+  simple?: boolean;
+  /** Hide Starting -> Target bar when the page header already displays it. */
+  showHeaderSummary?: boolean;
+  /** Hide duplicate metamerism alert when a top advisory chip already covers it. */
+  hideMetamerismAlert?: boolean;
 }
 
 export function ColourAchievementSteps({
@@ -21,6 +48,9 @@ export function ColourAchievementSteps({
   formulation = null,
   onProceedToFormulation,
   className = "",
+  simple = false,
+  showHeaderSummary = true,
+  hideMetamerismAlert = false,
 }: ColourAchievementStepsProps) {
   const plan = useMemo(() => {
     if (!formulation?.stages.length || formulation.status === "BLOCKED") return null;
@@ -65,14 +95,19 @@ export function ColourAchievementSteps({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800 pb-5">
         <div>
           <span className="text-xs font-black text-amber-400 uppercase tracking-widest flex items-center gap-1.5">
-            <span>📋</span> Technical Service Roadmap • Step-by-Step Guide
+            <ClipboardList className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {simple ? "Simple Step-by-Step Plan" : "Technical Service Roadmap • Step-by-Step Guide"}
           </span>
-          <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2 mt-1">
-            Steps to Achieve This Colour
-          </h3>
-          <p className="text-xs text-neutral-400 mt-1">
-            Scientific chemical pathway from client starting hair to target shade • Tap 🔊 for audio
-          </p>
+          <HeadingTooltip
+            as="h3"
+            description={
+              simple
+                ? "Simple plan from the client's hair today to the final colour."
+                : "Scientific chemical pathway from client starting hair to target shade"
+            }
+            className="text-2xl sm:text-3xl font-black text-white tracking-tight flex items-center gap-2 mt-1"
+          >
+            {simple ? "How to Do This Colour" : "Steps to Achieve This Colour"}
+          </HeadingTooltip>
         </div>
 
         <div className="flex items-center gap-2.5">
@@ -80,7 +115,8 @@ export function ColourAchievementSteps({
         </div>
       </div>
 
-      {/* Starting Hair vs Target Colour Transformation Bar */}
+      {/* Starting Hair vs Target Colour Transformation Bar (hidden when shown above tabs) */}
+      {showHeaderSummary ? (
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-2xl border border-neutral-800 bg-neutral-950/80 items-center" suppressHydrationWarning>
         {/* Starting Hair Box */}
         <div className="flex items-center gap-3" suppressHydrationWarning>
@@ -89,13 +125,13 @@ export function ColourAchievementSteps({
           </div>
           <div suppressHydrationWarning>
             <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider block">
-              Starting Base
+              {simple ? "Hair Today" : "Starting Base"}
             </span>
             <span className="text-sm font-black text-white block" suppressHydrationWarning>
-              Level {startingLevel} {plan.hasArtificialColor ? "(Coloured)" : "(Virgin)"}
+              {simple ? `Shade ${startingLevel}` : `Level ${startingLevel}`} {plan.hasArtificialColor ? (simple ? "(Old colour)" : "(Coloured)") : (simple ? "(Natural)" : "(Virgin)")}
             </span>
             <span className="text-[11px] text-neutral-400" suppressHydrationWarning>
-              Grey: {plan.greyPercentage}%
+              {simple ? `${plan.greyPercentage}% white hair` : `Grey: ${plan.greyPercentage}%`}
             </span>
           </div>
         </div>
@@ -104,11 +140,20 @@ export function ColourAchievementSteps({
         <div className="flex flex-col items-center justify-center text-center py-2 px-3 rounded-xl bg-neutral-900 border border-neutral-800" suppressHydrationWarning>
           <span className="text-xs font-black text-amber-400 flex items-center gap-1" suppressHydrationWarning>
             {delta > 0 ? (
-              <span>⚡ +{delta} Levels Lift</span>
+              <span className="inline-flex items-center gap-1">
+                <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                {simple ? `${delta} shades lighter` : `+${delta} Levels Lift`}
+              </span>
             ) : delta < 0 ? (
-              <span>⬇️ {delta} Levels Darken</span>
+              <span className="inline-flex items-center gap-1">
+                <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                {simple ? `${Math.abs(delta)} shades darker` : `${delta} Levels Darken`}
+              </span>
             ) : (
-              <span>🔄 Same Level (Tone Deposit)</span>
+              <span className="inline-flex items-center gap-1">
+                <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                {simple ? "Same darkness (change colour)" : "Same Level (Tone Deposit)"}
+              </span>
             )}
           </span>
           <span className="text-[10px] text-neutral-300 font-medium mt-0.5" suppressHydrationWarning>
@@ -120,14 +165,14 @@ export function ColourAchievementSteps({
         <div className="flex items-center justify-end gap-3 text-right">
           <div>
             <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider block">
-              Target Look
+              {simple ? "Final Colour" : "Target Look"}
             </span>
             <span className="text-sm font-black text-amber-400 block font-mono">
-              Level {targetLevel} {targetColour.primary_tone}
+              {simple ? `Shade ${targetLevel}` : `Level ${targetLevel}`} {targetColour.primary_tone}
               {targetColour.secondary_tone ? ` / ${targetColour.secondary_tone}` : ""}
             </span>
             <span className="text-[11px] text-neutral-400">
-              Intensity: {targetColour.tone_intensity || "STANDARD"}
+              {simple ? `Strength: ${targetColour.tone_intensity === "SOFT" ? "Light" : targetColour.tone_intensity === "STANDARD" ? "Normal" : "Strong"}` : `Intensity: ${targetColour.tone_intensity || "STANDARD"}`}
             </span>
           </div>
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500 text-neutral-950 font-black text-lg shadow-lg shadow-amber-500/20">
@@ -135,6 +180,28 @@ export function ColourAchievementSteps({
           </div>
         </div>
       </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 font-black text-amber-300" suppressHydrationWarning>
+            {delta > 0 ? (
+              <>
+                <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{simple ? `${delta} shades lighter` : `+${delta} Levels Lift`}</span>
+              </>
+            ) : delta < 0 ? (
+              <>
+                <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{simple ? `${Math.abs(delta)} shades darker` : `${delta} Levels Darken`}</span>
+              </>
+            ) : (
+              <>
+                <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{simple ? "Same darkness" : "Same Level"}</span>
+              </>
+            )}
+          </span>
+        </div>
+      )}
 
       {/* Exposed Melanin Undertone Banner (Colour Wheel Science) */}
       <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -146,7 +213,7 @@ export function ColourAchievementSteps({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">
-                Exposed Undertone at Level {targetLevel}:
+                {simple ? "Warm colour inside hair:" : `Exposed Undertone at Level ${targetLevel}:`}
               </span>
               <span className="text-xs font-black text-white font-mono">
                 {plan.exposedPigment.pigmentNameEn}
@@ -160,7 +227,7 @@ export function ColourAchievementSteps({
 
         <div className="sm:text-right shrink-0">
           <span className="text-[10px] text-neutral-400 uppercase font-bold block">
-            Colour Wheel Counteractant:
+            {simple ? "Balances it out:" : "Colour Wheel Counteractant:"}
           </span>
           <span className="text-xs font-black text-amber-300 font-mono">
             {plan.exposedPigment.neutralizingNameEn} ({plan.exposedPigment.neutralizingShadeCode})
@@ -168,96 +235,174 @@ export function ColourAchievementSteps({
         </div>
       </div>
 
-      {/* Safety Alerts if any */}
-      {plan.safetyAlerts.length > 0 && (
-        <div className="space-y-2">
-          {plan.safetyAlerts.map((alert, idx) => (
-            <div
-              key={idx}
-              className={`rounded-2xl border p-4 flex items-start gap-3 ${
-                alert.severity === "BLOCKED"
-                  ? "border-rose-500/60 bg-rose-950/40 text-rose-200"
-                  : "border-amber-500/60 bg-amber-950/40 text-amber-200"
-              }`}
-            >
-              <span className="text-xl">⚠️</span>
-              <div className="text-xs">
-                <strong className="block font-bold leading-relaxed">{alert.en}</strong>
+      {/* Safety Alerts if any (skip metamerism alert if already shown above tabs) */}
+      {(() => {
+        const visibleAlerts = hideMetamerismAlert
+          ? plan.safetyAlerts.filter((a) => !a.en.startsWith("Metamerism Advisory:"))
+          : plan.safetyAlerts;
+        if (visibleAlerts.length === 0) return null;
+        return (
+          <div className="space-y-2">
+            {visibleAlerts.map((alert, idx) => (
+              <div
+                key={idx}
+                className={`rounded-2xl border p-4 flex items-start gap-3 ${
+                  alert.severity === "BLOCKED"
+                    ? "border-rose-500/60 bg-rose-950/40 text-rose-200"
+                    : "border-amber-500/60 bg-amber-950/40 text-amber-200"
+                }`}
+              >
+                <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <div className="text-xs">
+                  <strong className="block font-bold leading-relaxed">{alert.en}</strong>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        );
+      })()}
 
       {/* Step by Step Action Cards */}
       <div className="space-y-4">
         <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
-          <span>🪜</span> Step-by-Step Chemical Procedure:
+          <ListOrdered className="h-4 w-4 text-amber-400 shrink-0" aria-hidden="true" /> {simple ? "Follow these steps:" : "Step-by-Step Chemical Procedure:"}
         </h4>
 
-        {plan.steps.map((step) => (
-          <div
-            key={step.stepNumber}
-            className={`rounded-2xl border p-5 transition-all space-y-3 ${
-              step.isCrucial
-                ? "border-amber-500/70 bg-neutral-950/90 ring-1 ring-amber-500/30"
-                : "border-neutral-800 bg-neutral-950/60 hover:border-neutral-700"
-            }`}
-          >
-            {/* Step Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-800/80 pb-3">
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500 text-neutral-950 font-black text-sm shadow-md">
-                  {step.stepNumber}
-                </span>
-                <div>
+        {plan.steps.map((step) => {
+          const parsed = parseApplicationInstructions(step.instructionEn || "");
+          const isInternalRules = /^Rules:\s*/i.test(step.chemicalActionEn || "");
+          const title = formatStepTitle(step.titleEn, simple);
+          const timing = simplifyTimingText(step.timing, simple);
+          const stepItems = parsed.steps.map((s) =>
+            simple ? { num: s.num, ...conciseStepCopy(s) } : { num: s.num, label: s.title, text: s.body, shortened: false }
+          );
+          const hasShortened = simple && stepItems.some((it) => it.shortened);
+
+          return (
+            <div
+              key={step.stepNumber}
+              className={`rounded-2xl border p-4 sm:p-5 transition-all space-y-3 ${
+                step.isCrucial
+                  ? "border-amber-500/70 bg-neutral-950/90 ring-1 ring-amber-500/30"
+                  : "border-neutral-800 bg-neutral-950/60 hover:border-neutral-700"
+              }`}
+            >
+              {/* Step Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-800/80 pb-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500 text-neutral-950 font-black text-sm shadow-md shrink-0">
+                    {step.stepNumber}
+                  </span>
                   <h5 className="text-base font-black text-white flex items-center gap-2">
-                    <span>{step.icon}</span>
-                    <span>{step.titleEn}</span>
+                    <AppIcon name={step.icon} className="h-4 w-4 text-amber-400 shrink-0" />
+                    <span>{title}</span>
                   </h5>
                 </div>
+
+                {step.isCrucial && (
+                  <span className="self-start sm:self-auto px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-400 text-[10px] font-bold uppercase tracking-wider">
+                    {simple ? "Important" : "Crucial Technique"}
+                  </span>
+                )}
               </div>
 
-              {step.isCrucial && (
-                <span className="self-start sm:self-auto px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-400 text-[10px] font-bold uppercase tracking-wider">
-                  Crucial Technique
-                </span>
-              )}
-            </div>
+              {/* Mix / Area Pills extracted from trailing [...] metadata (omit redundant single-stage Mix shown on Recipe tab) */}
+              {((!simple || plan.steps.length > 1) && parsed.mixSummary) || parsed.regionsSummary ? (
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  {(!simple || plan.steps.length > 1) && parsed.mixSummary && (
+                    <span className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-amber-200 font-semibold">
+                      <strong className="text-amber-400 mr-1">Mix:</strong>
+                      {parsed.mixSummary}
+                    </span>
+                  )}
+                  {parsed.regionsSummary && (
+                    <span className="rounded-lg border border-neutral-700 bg-neutral-900 px-2.5 py-1 text-neutral-200 font-semibold">
+                      <strong className="text-neutral-400 mr-1">{simple ? "Area:" : "Regions:"}</strong>
+                      {formatRegionsLabel(parsed.regionsSummary)}
+                    </span>
+                  )}
+                </div>
+              ) : null}
 
-            {/* Instruction Body */}
-            <div className="space-y-2.5 text-xs">
-              <p className="text-neutral-200 font-medium text-sm leading-relaxed">
-                {step.instructionEn}
-              </p>
+              {/* Structured Instruction Body */}
+              <div className="space-y-2.5 text-xs">
+                {stepItems.length > 0 ? (
+                  <>
+                    <ol className="space-y-2">
+                      {stepItems.map((item) => (
+                        <li
+                          key={item.num}
+                          className="flex items-start gap-2.5 rounded-xl border border-neutral-800/70 bg-neutral-900/50 px-3 py-2 text-xs sm:text-sm leading-snug"
+                        >
+                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-black text-emerald-300">
+                            {item.num}
+                          </span>
+                          <span className="text-neutral-200">
+                            <strong className="text-white">{item.label}:</strong> {item.text}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                    {hasShortened && (
+                      <details className="rounded-xl border border-neutral-800/80 bg-neutral-900/40 px-3 py-2 text-[11px] text-neutral-400">
+                        <summary className="cursor-pointer select-none font-bold text-neutral-300 hover:text-amber-300">
+                          More details
+                        </summary>
+                        <ol className="mt-2 space-y-1 leading-relaxed">
+                          {parsed.steps.map((s) => (
+                            <li key={s.num}>
+                              <strong className="text-neutral-200">{s.num}. {s.title}:</strong> {s.body}
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-neutral-200 font-medium text-sm leading-relaxed">
+                    {parsed.cleanedText}
+                  </p>
+                )}
 
-              {/* Technical / Chemical Note */}
-              {step.chemicalActionEn && (
-                <div className="rounded-xl bg-neutral-900 border border-neutral-800/80 p-2.5 flex items-start gap-2 text-[11px]">
-                  <span className="text-amber-400 font-bold shrink-0">🔬 Chemical Action:</span>
-                  <span className="text-neutral-300 leading-relaxed">{step.chemicalActionEn}</span>
+                {/* Technical / Chemical Note (hide raw rule IDs in simple mode) */}
+                {step.chemicalActionEn && !(simple && isInternalRules) && (
+                  <div className="rounded-xl bg-neutral-900 border border-neutral-800/80 p-2.5 flex items-start gap-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1 text-amber-400 font-bold shrink-0">
+                      {simple ? (
+                        "Why:"
+                      ) : (
+                        <>
+                          <FlaskConical className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>Chemical Action:</span>
+                        </>
+                      )}
+                    </span>
+                    <span className="text-neutral-300 leading-relaxed">{step.chemicalActionEn}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Step Metrics Footer: omit single-stage weights already shown on Recipe tab */}
+              {(!simple || plan.steps.length > 1) && (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-neutral-900 text-[11px]">
+                  {step.developerRequired && (
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-sky-500/10 border border-sky-500/30 px-2.5 py-1 text-sky-300 font-bold font-mono">
+                      <Beaker className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {simple ? "Cream:" : "Developer:"} {step.developerRequired}
+                    </span>
+                  )}
+                  {step.mixingRatio && (
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 text-amber-300 font-bold font-mono">
+                      <Scale className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {simple ? "Mix:" : "Ratio:"} {step.mixingRatio}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-neutral-800 border border-neutral-700 px-2.5 py-1 text-neutral-300 font-bold font-mono sm:ml-auto">
+                    <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {simple ? "Wait:" : "Time:"} {timing}
+                  </span>
                 </div>
               )}
             </div>
-
-            {/* Step Metrics Footer: Developer, Mixing Ratio, Timing */}
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-neutral-900 text-[11px]">
-              {step.developerRequired && (
-                <span className="inline-flex items-center gap-1 rounded-lg bg-blue-500/10 border border-blue-500/30 px-2.5 py-1 text-blue-300 font-bold font-mono">
-                  <span>🧴</span> Developer: {step.developerRequired}
-                </span>
-              )}
-              {step.mixingRatio && (
-                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 text-amber-300 font-bold font-mono">
-                  <span>⚖️</span> Ratio: {step.mixingRatio}
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1 rounded-lg bg-neutral-800 border border-neutral-700 px-2.5 py-1 text-neutral-300 font-bold font-mono ml-auto">
-                <span>⏱️</span> Time: {step.timing}
-              </span>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
     </div>

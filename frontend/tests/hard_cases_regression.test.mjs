@@ -22,7 +22,6 @@ before(() => {
   for (const rel of [
     'types/uhcr.ts',
     'services/consultationStorage.ts',
-    'services/hairShadeReferences.ts',
     'services/hairColorimetryService.ts',
     'services/hairStepsService.ts',
     'services/clientHairPhotoService.ts',

@@ -1,9 +1,11 @@
 "use client";
 
+import { UserRound } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 import { getGreyFibreColor, getHairPreviewShade, type HairShadeSpec } from "../../services/hairColorimetryService";
 import { lightPhotoShade } from "../../services/hairPhotoPreview";
 import { HairPhotoSwatch } from "./HairPhotoSwatch";
+import { HeadingTooltip } from "../HeadingTooltip";
 
 interface VisualGreySelectorProps {
   value: number;
@@ -15,37 +17,38 @@ const GREY_PRESETS = [
   {
     pct: 0,
     label: "0%",
-    title: "Pure Pigment",
-    sublabel: "No White Hairs",
+    title: "None",
+    sublabel: "No white hair",
   },
   {
     pct: 25,
     label: "25%",
-    title: "A Few Strands",
-    sublabel: "Early Salt & Pepper",
+    title: "A few",
+    sublabel: "Some strands",
   },
   {
     pct: 50,
     label: "50%",
-    title: "Salt & Pepper",
-    sublabel: "Half White Canities",
+    title: "Half",
+    sublabel: "Half white",
   },
   {
     pct: 75,
     label: "75%",
-    title: "Mostly Silver",
-    sublabel: "Heavy White Regrowth",
+    title: "Mostly",
+    sublabel: "Mostly white",
   },
   {
     pct: 100,
     label: "100%",
-    title: "Pure Snow White",
-    sublabel: "Total Canities (No Melanin)",
+    title: "All white",
+    sublabel: "Full white",
   },
 ];
 
 export function VisualGreySelector({ value, hair, onChange }: VisualGreySelectorProps) {
-  const { lightingMode } = useApp();
+  const { lightingMode, mode } = useApp();
+  const isChemist = mode === "CHEMIST";
   const shade = lightPhotoShade(getHairPreviewShade(hair), lightingMode);
   const silver = getGreyFibreColor(lightingMode);
   return (
@@ -53,18 +56,23 @@ export function VisualGreySelector({ value, hair, onChange }: VisualGreySelector
       {/* Header with Title and Live Diagnostic Badge */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-800/80 pb-3">
         <div>
-          <label className="text-sm font-black text-white flex items-center gap-2">
-            <span>👵</span>
-            <span>White & Grey Hair Diagnostic (Canities)</span>
-          </label>
-          <p className="text-[11px] text-neutral-400 mt-0.5">
-            Real human white hair lacks melanin completely. Adjust slider to match customer ratio.
-          </p>
+          <HeadingTooltip
+            as="label"
+            description={
+              isChemist
+                ? "Real human white hair lacks melanin completely. Adjust slider to match customer ratio."
+                : "Slide to match how much white hair the client has."
+            }
+            className="text-sm font-black text-white flex items-center gap-2"
+          >
+            <UserRound className="h-4 w-4 text-amber-400 shrink-0" aria-hidden="true" />
+            <span>{isChemist ? "White & Grey Hair Diagnostic (Canities)" : "White Hair"}</span>
+          </HeadingTooltip>
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-center">
           <span className="text-xs font-mono font-black text-amber-300 bg-amber-500/15 border border-amber-500/30 px-3 py-1 rounded-xl shadow-xs">
-            {value}% White Hairs
+            {value}% {isChemist ? "White Hairs" : "white"}
           </span>
         </div>
       </div>
@@ -123,9 +131,9 @@ export function VisualGreySelector({ value, hair, onChange }: VisualGreySelector
       {/* Smooth Precision Slider (0% to 100% in 5% increments) */}
       <div className="space-y-1.5 pt-1">
         <div className="flex items-center justify-between text-[11px] font-mono text-neutral-400">
-          <span>0% (Virgin Black/Brown)</span>
-          <span className="text-amber-400 font-bold">Fine Tuning: {value}%</span>
-          <span>100% (Solid Silver White)</span>
+          <span>{isChemist ? "0% (Virgin Black/Brown)" : "0%"}</span>
+          <span className="text-amber-400 font-bold">{value}%</span>
+          <span>{isChemist ? "100% (Solid Silver White)" : "100%"}</span>
         </div>
         <input
           type="range"
@@ -138,9 +146,11 @@ export function VisualGreySelector({ value, hair, onChange }: VisualGreySelector
         />
       </div>
 
-      <p className="mt-3 rounded-xl bg-neutral-900 px-3 py-2 text-xs text-neutral-300">
-        {value}% grey selected. The coverage plan depends on the full assessment and target colour.
-      </p>
+      {isChemist && (
+        <p className="mt-3 rounded-xl bg-neutral-900 px-3 py-2 text-xs text-neutral-300">
+          {value}% grey selected. The coverage plan depends on the full assessment and target colour.
+        </p>
+      )}
     </div>
   );
 }

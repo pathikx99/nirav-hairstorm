@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { Clock, Pause, Play, RotateCcw } from "lucide-react";
+import { HeadingTooltip } from "../HeadingTooltip";
 
 export interface BowlTimer {
   remaining: number;
@@ -53,17 +55,22 @@ export function VisualKitchenTimer({ initialMinutes, timer, onTimerChange }: Vis
   const progressPercent = totalSeconds > 0 ? ((totalSeconds - secondsLeft) / totalSeconds) * 100 : 0;
 
   return (
-    <div className="flex flex-col items-center rounded-3xl border border-neutral-800 bg-gradient-to-b from-neutral-900 to-neutral-950 p-6 shadow-2xl text-center w-full">
-      <div className="flex items-center gap-2 mb-4">
-        <span className="text-2xl">⏱️</span>
+    <div className="flex flex-col items-center rounded-2xl border border-neutral-800 bg-gradient-to-b from-neutral-900 to-neutral-950 p-4 shadow-xl text-center w-full">
+      <div className="flex items-center gap-2 mb-2">
+        <Clock className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
         <div>
-          <h3 className="text-base font-black text-white">Application Timer</h3>
-          <p className="text-xs text-neutral-400">Track salon processing time</p>
+          <HeadingTooltip
+            as="h3"
+            description="Press Start when colour is on the hair."
+            className="text-sm font-black text-white"
+          >
+            Timer
+          </HeadingTooltip>
         </div>
       </div>
 
       {/* Circular Clock Display */}
-      <div className="relative flex items-center justify-center h-48 w-48 my-2">
+      <div className="relative flex items-center justify-center h-36 w-36 my-1">
         {/* SVG Progress Ring */}
         <svg className="h-full w-full -rotate-90" viewBox="0 0 100 100">
           <circle
@@ -94,32 +101,36 @@ export function VisualKitchenTimer({ initialMinutes, timer, onTimerChange }: Vis
             {formattedTime}
           </span>
           <span className="text-xs font-bold text-amber-400 mt-1 uppercase tracking-wider">
-            {isRunning ? "Ticking ⏳" : secondsLeft === 0 ? "🔔 TIME'S UP!" : "Ready"}
+            {isRunning ? "Running" : secondsLeft === 0 ? "Done! Wash now" : "Ready"}
           </span>
         </div>
       </div>
 
       {/* Giant Start / Pause Buttons */}
-      <div className="grid grid-cols-2 gap-3 w-full max-w-xs mt-4">
+      <div className="grid grid-cols-2 gap-2.5 w-full max-w-xs mt-3">
         <button
           type="button"
           onClick={toggleRun}
-          className={`py-3.5 px-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-xl transition-all active:scale-95 ${
+          className={`py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xl transition-all active:scale-95 cursor-pointer ${
             isRunning
               ? "bg-rose-500 hover:bg-rose-400 text-white"
               : "bg-amber-500 hover:bg-amber-400 text-neutral-950"
           }`}
         >
-          <span>{isRunning ? "⏸️" : "▶️"}</span>
+          {isRunning ? (
+            <Pause className="h-3.5 w-3.5 fill-current shrink-0" aria-hidden="true" />
+          ) : (
+            <Play className="h-3.5 w-3.5 fill-current shrink-0" aria-hidden="true" />
+          )}
           <span>{isRunning ? "PAUSE" : "START"}</span>
         </button>
 
         <button
           type="button"
           onClick={resetTimer}
-          className="py-3.5 px-4 rounded-2xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 font-bold text-sm flex items-center justify-center gap-2 transition-all active:scale-95"
+          className="py-2.5 px-4 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
         >
-          <span>🔄</span> RESET
+          <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> RESET
         </button>
       </div>
     </div>

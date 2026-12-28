@@ -4,6 +4,41 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { readTechnique } from "../services/consultationStorage";
 import { ApplicationTechnique } from "../types/formulation";
 import { ClientHairPhotoAnalysis } from "../services/clientHairPhotoService";
+import { TONE_DETAILS } from "../types/uhcr";
+
+function isValidHairZoneMetrics(zone: unknown): boolean {
+  if (!zone || typeof zone !== "object" || Array.isArray(zone)) return false;
+  const z = zone as Record<string, unknown>;
+  return (
+    Number.isInteger(z.level) &&
+    (z.level as number) >= 1 &&
+    (z.level as number) <= 10 &&
+    typeof z.tone === "string" &&
+    Object.hasOwn(TONE_DETAILS, z.tone) &&
+    typeof z.confidence === "number" &&
+    Number.isFinite(z.confidence) &&
+    typeof z.averageLuminance === "number" &&
+    Number.isFinite(z.averageLuminance) &&
+    Array.isArray(z.averageRgb) &&
+    z.averageRgb.length === 3 &&
+    z.averageRgb.every((c) => typeof c === "number" && Number.isFinite(c))
+  );
+}
+
+function isValidHairAnalysis(value: unknown): value is ClientHairPhotoAnalysis {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const a = value as Record<string, unknown>;
+  return (
+    isValidHairZoneMetrics(a.roots) &&
+    isValidHairZoneMetrics(a.midLengths) &&
+    isValidHairZoneMetrics(a.ends) &&
+    typeof a.overallGreyPercentage === "number" &&
+    Number.isFinite(a.overallGreyPercentage) &&
+    typeof a.hairPixelCount === "number" &&
+    Number.isFinite(a.hairPixelCount) &&
+    typeof a.faceDetected === "boolean"
+  );
+}
 
 export type AppMode = "STYLIST" | "CHEMIST";
 export type ConsultationMode = "EXPRESS" | "PRO";
@@ -67,8 +102,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const savedLight = localStorage.getItem("nh_lighting_mode") as LightingMode;
         if (savedLight) setLightingModeState(savedLight);
 
-        // Load saved customer photo only if it is a safe raster data URL
-        const savedPhoto = localStorage.getItem("nh_client_photo");
+        // Load saved customer photo from sessionStorage (auto-clears on tab close on shared tablets).
+        // Remove any legacy persistent photo copy from localStorage.
+        localStorage.removeItem("nh_client_photo");
+        localStorage.removeItem("nh_is_custom_client_photo");
+        const savedPhoto = sessionStorage.getItem("nh_client_photo");
         if (savedPhoto && /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(savedPhoto)) {
           setClientPhotoState(savedPhoto);
           setIsCustomClientPhoto(true);
@@ -77,11 +115,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setIsCustomClientPhoto(false);
         }
 
-        const savedAnalysis = localStorage.getItem("nh_client_hair_analysis");
+        const savedAnalysis = sessionStorage.getItem("nh_client_hair_analysis");
+        localStorage.removeItem("nh_client_hair_analysis");
         if (savedAnalysis) {
-          const parsedAnalysis = JSON.parse(savedAnalysis);
-          if (parsedAnalysis && typeof parsedAnalysis === "object" && !Array.isArray(parsedAnalysis)) {
+          const parsedAnalysis: unknown = JSON.parse(savedAnalysis);
+          if (isValidHairAnalysis(parsedAnalysis)) {
             setClientHairAnalysis(parsedAnalysis);
+          } else {
+            sessionStorage.removeItem("nh_client_hair_analysis");
           }
         }
       } catch {
@@ -135,28 +176,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setClientPhotoState(photo);
     setIsCustomClientPhoto(isCustom);
     try {
+      localStorage.removeItem("nh_client_photo");
+      localStorage.removeItem("nh_is_custom_client_photo");
       if (photo && isCustom) {
-        localStorage.setItem("nh_client_photo", photo);
-        localStorage.setItem("nh_is_custom_client_photo", "true");
+        sessionStorage.setItem("nh_client_photo", photo);
+        sessionStorage.setItem("nh_is_custom_client_photo", "true");
       } else if (!isCustom) {
-        localStorage.removeItem("nh_client_photo");
-        localStorage.removeItem("nh_is_custom_client_photo");
+        sessionStorage.removeItem("nh_client_photo");
+        sessionStorage.removeItem("nh_is_custom_client_photo");
       }
-    } catch {
-      // ignore storage quota exceeded
+    } catch (err) {
+      console.warn("Could not persist client photo for this tab session (storage quota exceeded).", err);
     }
   };
 
   const setClientHairAnalysisHandler = (analysis: ClientHairPhotoAnalysis | null) => {
     setClientHairAnalysis(analysis);
     try {
+      localStorage.removeItem("nh_client_hair_analysis");
       if (analysis) {
-        localStorage.setItem("nh_client_hair_analysis", JSON.stringify(analysis));
+        sessionStorage.setItem("nh_client_hair_analysis", JSON.stringify(analysis));
       } else {
-        localStorage.removeItem("nh_client_hair_analysis");
+        sessionStorage.removeItem("nh_client_hair_analysis");
       }
-    } catch {
-      // ignore
+    } catch (err) {
+      console.warn("Could not persist hair analysis for this tab session.", err);
     }
   };
 
@@ -166,6 +210,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setIsCustomClientPhoto(false);
     setClientHairAnalysis(null);
     try {
+      for (const key of [
+        "nh_client_photo",
+        "nh_is_custom_client_photo",
+        "nh_client_hair_analysis",
+      ]) {
+        sessionStorage.removeItem(key);
+      }
       for (const key of [
         "nh_hair_assessment",
         "nh_target_colour",
@@ -177,6 +228,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         "nh_target_blend",
         "nh_process_mode",
         "nh_active_technique",
+        "nh_stage_brands",
       ]) {
         localStorage.removeItem(key);
       }

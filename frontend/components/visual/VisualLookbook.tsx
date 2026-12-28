@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
+import { ArrowRight, BookOpen, Check, Flame, Palette } from "lucide-react";
 import { ToneFamily, UniversalLevel } from "../../types/uhcr";
+import { AppIcon } from "../AppIcon";
 import {
   CATEGORY_FILTERS,
   EXPANDED_LOOKBOOK_ITEMS,
@@ -13,6 +15,7 @@ import { HairPhotoSwatch } from "./HairPhotoSwatch";
 import { HAIR_PHOTOS, lightPhotoShade } from "../../services/hairPhotoPreview";
 import { getHairPreviewShade } from "../../services/hairColorimetryService";
 import { useApp } from "../../context/AppContext";
+import { HeadingTooltip } from "../HeadingTooltip";
 
 interface VisualLookbookProps {
   selectedLevel: UniversalLevel;
@@ -29,7 +32,8 @@ export function VisualLookbook({
   onSelectLook,
   startingLevel,
 }: VisualLookbookProps) {
-  const { setActiveTechnique, lightingMode } = useApp();
+  const { setActiveTechnique, lightingMode, mode } = useApp();
+  const isChemist = mode === "CHEMIST";
   const [viewTab, setViewTab] = useState<"TRENDING" | "CATALOG">("TRENDING");
   const [activeCategory, setActiveCategory] = useState<LookCategory>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -59,12 +63,17 @@ export function VisualLookbook({
       {/* Header & View Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800 pb-4">
         <div>
-          <h2 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
-            <span>🎨</span> Salon Shade Lookbook & Presets
-          </h2>
-          <p className="text-xs text-neutral-400 mt-1">
-            Tap any salon creation to auto-configure formulas, techniques, and undertone neutralization
-          </p>
+          <HeadingTooltip
+            as="h2"
+            description={
+              isChemist
+                ? "Tap any salon creation to auto-configure formulas, techniques, and undertone neutralization"
+                : "Tap any photo to pick that colour."
+            }
+            className="text-xl sm:text-2xl font-black text-white flex items-center gap-2"
+          >
+            <Palette className="h-5 w-5 text-amber-400 shrink-0" aria-hidden="true" /> {isChemist ? "Salon Shade Lookbook & Presets" : "Popular Looks"}
+          </HeadingTooltip>
         </div>
 
         {/* Tab Switcher: Trending (12) vs Catalog (36+) */}
@@ -78,8 +87,8 @@ export function VisualLookbook({
                 : "text-neutral-400 hover:text-white"
             }`}
           >
-            <span>🔥</span>
-            <span>12 Trending Presets</span>
+            <Flame className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{isChemist ? "12 Trending Presets" : "Trending (12)"}</span>
           </button>
           <button
             type="button"
@@ -90,8 +99,8 @@ export function VisualLookbook({
                 : "text-neutral-400 hover:text-white"
             }`}
           >
-            <span>📚</span>
-            <span>Full Catalog ({EXPANDED_LOOKBOOK_ITEMS.length})</span>
+            <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{isChemist ? `Full Catalog (${EXPANDED_LOOKBOOK_ITEMS.length})` : `All (${EXPANDED_LOOKBOOK_ITEMS.length})`}</span>
           </button>
         </div>
       </div>
@@ -113,7 +122,7 @@ export function VisualLookbook({
                       : "bg-neutral-800/80 text-neutral-300 hover:bg-neutral-700"
                   }`}
                 >
-                  <span>{cat.icon}</span>
+                  <AppIcon name={cat.icon} className="h-3.5 w-3.5 shrink-0" />
                   <span>{cat.labelEn}</span>
                 </button>
               );
@@ -154,9 +163,9 @@ export function VisualLookbook({
           const getTechniqueBadge = (tech?: string) => {
             switch (tech) {
               case "COLOR_MELT":
-                return { label: "Color Melt", color: "bg-indigo-500/20 text-indigo-300 border-indigo-500/40" };
+                return { label: "Color Melt", color: "bg-sky-500/20 text-sky-300 border-sky-500/40" };
               case "SHADOW_ROOT":
-                return { label: "Shadow Root", color: "bg-purple-500/20 text-purple-300 border-purple-500/40" };
+                return { label: "Shadow Root", color: "bg-neutral-800 text-neutral-200 border-neutral-600" };
               case "GLOSS_TONING":
                 return { label: "Toning Gloss", color: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" };
               default:
@@ -242,13 +251,25 @@ export function VisualLookbook({
                     {item.bestForEn}
                   </span>
                   <span
-                    className={`font-black uppercase tracking-wider text-[10px] px-2.5 py-1 rounded-xl transition-all ${
+                    className={`inline-flex items-center gap-1 font-black uppercase tracking-wider text-[10px] px-2.5 py-1 rounded-xl transition-all ${
                       isSelected
                         ? "bg-amber-500 text-neutral-950 font-black"
                         : "bg-neutral-800 text-neutral-300 group-hover:bg-amber-500 group-hover:text-neutral-950"
                     }`}
                   >
-                    {isSelected ? "Selected ✓" : "Apply Look ➔"}
+                    {isSelected ? (
+                      <>
+                        <span>{isChemist ? "Selected" : "Picked"}</span>
+                        <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      </>
+                    ) : isChemist ? (
+                      <>
+                        <span>Apply Look</span>
+                        <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      </>
+                    ) : (
+                      "Pick"
+                    )}
                   </span>
                 </div>
               </div>

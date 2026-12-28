@@ -833,24 +833,24 @@ function getCartoonReactions(
   primary: ToneFamily,
   secondary?: ToneFamily | null
 ): { en: string; hi: string } {
-  let text = `Level ${lvl} Natural gives silky, healthy depth! ☕`;
+  let text = `Level ${lvl} Natural gives silky, healthy depth.`;
   if (primary === "COPPER") {
     if (secondary === "GOLD") {
-      text = `Level ${lvl} Amber Copper-Gold glows with sunlit radiance! ✨`;
+      text = `Level ${lvl} Amber Copper-Gold glows with sunlit radiance.`;
     } else if (secondary === "RED") {
-      text = `Level ${lvl} Auburn Red-Copper gives rich fiery warmth! 🔥`;
+      text = `Level ${lvl} Auburn Red-Copper gives rich fiery warmth.`;
     } else {
-      text = `Level ${lvl} Copper looks vibrant with luminous shine! ✨`;
+      text = `Level ${lvl} Copper looks vibrant with luminous shine.`;
     }
   } else if (primary === "GOLD") {
-    text = `Level ${lvl} Gold gives gorgeous sunlit warmth! 🌟`;
+    text = `Level ${lvl} Gold gives gorgeous sunlit warmth.`;
   } else if (primary === "ASH" || primary === "PEARL") {
-    text = `Level ${lvl} Cool Ash cancels yellow for a sleek, clean finish! ❄️`;
+    text = `Level ${lvl} Cool Ash cancels yellow for a sleek, clean finish.`;
   } else if (primary === "RED" || primary === "MAHOGANY") {
     if (secondary === "VIOLET") {
-      text = `Level ${lvl} Deep Plum Burgundy gives opulent velvet richness! 🍷`;
+      text = `Level ${lvl} Deep Plum Burgundy gives opulent velvet richness.`;
     } else {
-      text = `Level ${lvl} Crimson Wine is bold, rich, and festive! 🍷`;
+      text = `Level ${lvl} Crimson Wine is bold, rich, and festive.`;
     }
   }
 

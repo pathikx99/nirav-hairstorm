@@ -19,6 +19,7 @@ export interface CrossBrandComparePayload {
   require_verified_mapping?: boolean;
   max_level_difference?: number;
   limit?: number;
+  excluded_shade_codes_by_brand?: Record<string, string[]>;
 }
 
 export async function compareShades(

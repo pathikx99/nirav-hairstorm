@@ -1,8 +1,18 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Dna,
+  FlaskConical,
+  Hash,
+  Palette,
+  Pencil,
+  Scale,
+  Target,
+} from "lucide-react";
 import { ToneFamily, ToneIntensity, UniversalLevel } from "../../types/uhcr";
 import { useApp } from "../../context/AppContext";
+import { HeadingTooltip } from "../HeadingTooltip";
 import { lightPhotoShade } from "../../services/hairPhotoPreview";
 import { getHairPreviewShade } from "../../services/hairColorimetryService";
 import {
@@ -1728,9 +1738,17 @@ export function HairColourWheel({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-neutral-800 pb-4">
         <div className="space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg sm:text-xl font-black text-white tracking-tight flex items-center gap-2">
-              <span aria-hidden="true">🎡</span> Colour Wheel
-            </h2>
+            <HeadingTooltip
+              as="h2"
+              description={
+                isMixMode
+                  ? "Click any slice to preview it, adjust its depth, then press ✓ Add / Update / Replace. Finish with ✓ Apply Mix."
+                  : "Click any slice to preview it, then press the ✓ tick button to confirm your colour."
+              }
+              className="text-lg sm:text-xl font-black text-white tracking-tight flex items-center gap-2"
+            >
+              <Palette className="h-5 w-5 text-amber-400 shrink-0" aria-hidden="true" /> Colour Wheel
+            </HeadingTooltip>
             <span className="rounded-full bg-neutral-800 border border-neutral-700 px-2 py-0.5 text-[10px] font-mono font-bold text-neutral-300">
               24 Tones + Natural
             </span>
@@ -1746,11 +1764,6 @@ export function HairColourWheel({
               </span>
             )}
           </div>
-          <p className="text-xs text-neutral-400">
-            {isMixMode
-              ? "Click any slice to preview it, adjust its depth, then press ✓ Add / Update / Replace. Finish with ✓ Apply Mix."
-              : "Click any slice to preview it, then press the ✓ tick button to confirm your colour."}
-          </p>
         </div>
 
         <div
@@ -1762,25 +1775,27 @@ export function HairColourWheel({
             type="button"
             aria-pressed={!isMixMode}
             onClick={() => handleToggleMixMode(false)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
               !isMixMode
                 ? "bg-amber-400 text-neutral-950 shadow-xs"
                 : "text-neutral-300 hover:text-white hover:bg-neutral-800"
             }`}
           >
-            🎯 1 Colour
+            <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>1 Colour</span>
           </button>
           <button
             type="button"
             aria-pressed={isMixMode}
             onClick={() => handleToggleMixMode(true)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer ${
               isMixMode
                 ? "bg-amber-400 text-neutral-950 shadow-xs"
                 : "text-neutral-300 hover:text-white hover:bg-neutral-800"
             }`}
           >
-            🧪 Mix 2–3 {isMixMode ? `(${draftBlend.length}/3)` : ""}
+            <FlaskConical className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Mix 2–3 {isMixMode ? `(${draftBlend.length}/3)` : ""}</span>
           </button>
         </div>
       </div>
@@ -1965,7 +1980,7 @@ export function HairColourWheel({
                           fill={starAnchor.color}
                           fontSize="10"
                           fontWeight="900"
-                          fontFamily="sans-serif"
+                          fontFamily="var(--font-inter), sans-serif"
                         >
                           {starAnchor.letter}
                         </text>
@@ -1979,7 +1994,8 @@ export function HairColourWheel({
                           fill="#a3a3a3"
                           fontSize="9"
                           fontWeight="bold"
-                          fontFamily="monospace"
+                          fontFamily="var(--font-inter), sans-serif"
+                          style={{ fontVariantNumeric: "tabular-nums" }}
                         >
                           {sec.angleDeg}°
                         </text>
@@ -2075,7 +2091,8 @@ export function HairColourWheel({
                       fill={isPreviewed ? "#171717" : "#ffffff"}
                       fontSize={sector.tier === "CORE" ? "10" : "9"}
                       fontWeight="900"
-                      fontFamily="monospace"
+                      fontFamily="var(--font-inter), sans-serif"
+                      style={{ fontVariantNumeric: "tabular-nums" }}
                       className="pointer-events-none select-none"
                     >
                       .{sector.iccCode}
@@ -2272,7 +2289,7 @@ export function HairColourWheel({
                   fill={naturalText}
                   fontSize="11"
                   fontWeight="900"
-                  fontFamily="sans-serif"
+                  fontFamily="var(--font-inter), sans-serif"
                 >
                   NATURAL
                 </text>
@@ -2283,7 +2300,8 @@ export function HairColourWheel({
                   fill={naturalText}
                   fontSize="14"
                   fontWeight="900"
-                  fontFamily="monospace"
+                  fontFamily="var(--font-inter), sans-serif"
+                  style={{ fontVariantNumeric: "tabular-nums" }}
                 >
                   {previewLevel}.0 / {previewLevel}/0
                 </text>
@@ -2331,7 +2349,8 @@ export function HairColourWheel({
                       fill={safeEditingIdx === idx ? "#171717" : "#ffffff"}
                       fontSize="11"
                       fontWeight="900"
-                      fontFamily="monospace"
+                      fontFamily="var(--font-inter), sans-serif"
+                      style={{ fontVariantNumeric: "tabular-nums" }}
                     >
                       {idx + 1}
                     </text>
@@ -2723,7 +2742,7 @@ export function HairColourWheel({
               </div>
             ) : isMixMode && !hasPreview ? (
               <div className="rounded-xl border border-dashed border-neutral-700 bg-neutral-900/60 h-24 sm:h-28 flex flex-col items-center justify-center text-center px-4">
-                <span className="text-lg text-neutral-400" aria-hidden="true">🎡</span>
+                <Palette className="h-5 w-5 text-neutral-400" aria-hidden="true" />
                 <p className="text-xs font-bold text-neutral-200 mt-1">
                   Start from scratch: tap any slice on the wheel
                 </p>
@@ -3028,7 +3047,7 @@ export function HairColourWheel({
                             }`}
                             title="Change this colour on the wheel"
                           >
-                            ✎
+                            <Pencil className="h-3 w-3 shrink-0" aria-hidden="true" />
                           </button>
                           <button
                             type="button"
@@ -3113,8 +3132,9 @@ export function HairColourWheel({
           {/* Card 3: Brand Shade Codes */}
           <div className="rounded-2xl border border-neutral-800 bg-neutral-950/85 p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
-                🔢 Brand Shade Codes
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-neutral-400 uppercase tracking-wider">
+                <Hash className="h-3.5 w-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+                <span>Brand Shade Codes</span>
               </span>
               <span className="text-[10px] font-mono text-neutral-400">
                 Matrix: <strong className="text-neutral-200">{matrixNumber}</strong>
@@ -3131,12 +3151,12 @@ export function HairColourWheel({
                 <span className={`${isMultiDraft ? "text-[11px]" : "text-sm"} font-black font-mono text-amber-300 block mt-0.5 break-words`}>{wellaNumber}</span>
               </div>
               <div className="rounded-xl border border-neutral-800/80 bg-neutral-900/90 p-2">
-                <span className="text-[9px] text-blue-400 font-bold block uppercase">L&apos;Oréal</span>
-                <span className={`${isMultiDraft ? "text-[11px]" : "text-sm"} font-black font-mono text-blue-300 block mt-0.5 break-words`}>{lorealNumber}</span>
+                <span className="text-[9px] text-sky-400 font-bold block uppercase">L&apos;Oréal</span>
+                <span className={`${isMultiDraft ? "text-[11px]" : "text-sm"} font-black font-mono text-sky-300 block mt-0.5 break-words`}>{lorealNumber}</span>
               </div>
               <div className="rounded-xl border border-neutral-800/80 bg-neutral-900/90 p-2">
-                <span className="text-[9px] text-red-400 font-bold block uppercase">Schwarzkopf</span>
-                <span className={`${isMultiDraft ? "text-[11px]" : "text-sm"} font-black font-mono text-red-300 block mt-0.5 break-words`}>{schwarzkopfNumber}</span>
+                <span className="text-[9px] text-neutral-300 font-bold block uppercase">Schwarzkopf</span>
+                <span className={`${isMultiDraft ? "text-[11px]" : "text-sm"} font-black font-mono text-neutral-100 block mt-0.5 break-words`}>{schwarzkopfNumber}</span>
               </div>
             </div>
           </div>
@@ -3145,7 +3165,7 @@ export function HairColourWheel({
           <details className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4">
             <summary className="flex items-center justify-between text-xs font-bold text-amber-300 cursor-pointer select-none">
               <span className="flex items-center gap-1.5">
-                <span aria-hidden="true">⚖️</span>
+                <Scale className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Neutralization &amp; Underlying Pigment (NRP)</span>
               </span>
               <span className="font-mono text-[10px] text-neutral-300 bg-neutral-900 px-2 py-0.5 rounded border border-neutral-700">
@@ -3191,8 +3211,9 @@ export function HairColourWheel({
               </p>
 
               <div className="pt-2 border-t border-neutral-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="text-neutral-300">
-                  🧬 NRP: <strong className="text-white">{levelMetric.eupName}</strong>
+                <span className="inline-flex items-center gap-1.5 text-neutral-300">
+                  <Dna className="h-3.5 w-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+                  <span>NRP: <strong className="text-white">{levelMetric.eupName}</strong></span>
                 </span>
                 <span className="font-mono text-[10px] text-sky-400">
                   Anti-Warmth: {levelMetric.eupCancelReflect} • Wella {oppWellaNumber}

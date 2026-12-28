@@ -2,14 +2,15 @@
 
 import React from "react";
 import Link from "next/link";
+import { OctagonAlert } from "lucide-react";
 
 export function VisualHazardModal({ reasons }: { reasons: string[] }) {
   return (
     <div className="rounded-3xl border-2 border-rose-500 bg-rose-950/30 p-6 sm:p-10 text-center space-y-6 shadow-2xl backdrop-blur-md">
       {/* Flashing Stop Sign */}
       <div className="flex justify-center">
-        <div className="flex h-24 w-24 items-center justify-center rounded-3xl bg-rose-600 text-white text-5xl shadow-[0_0_50px_rgba(225,29,72,0.6)] animate-pulse">
-          🛑
+        <div className="flex h-24 w-24 items-center justify-center rounded-3xl bg-rose-600 text-white shadow-[0_0_50px_rgba(225,29,72,0.6)] animate-pulse">
+          <OctagonAlert className="h-12 w-12" aria-hidden="true" />
         </div>
       </div>
 

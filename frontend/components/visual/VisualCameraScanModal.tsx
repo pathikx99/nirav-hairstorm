@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
+import { Camera, Check, Crosshair, Sparkles, Upload } from "lucide-react";
 import { HairRegionInput } from "../../types/assessment";
 import { useApp } from "../../context/AppContext";
+import { HeadingTooltip } from "../HeadingTooltip";
 import {
   segmentHairFromImageData,
   analyzeHairFromImageData,
@@ -144,6 +146,7 @@ export function VisualCameraScanModal({
       context.setClientHairAnalysis(analysis);
     } catch (err) {
       console.error("Hair analysis error:", err);
+      setCameraError("Could not read this photo. Please try a different JPEG, PNG, or WebP image.");
     } finally {
       setIsAnalyzing(false);
     }
@@ -198,28 +201,62 @@ export function VisualCameraScanModal({
   };
 
   // Upload Photo File
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith("image/") || file.type === "image/svg+xml") {
-      setCameraError("Unsupported file type. Upload a raster image (JPEG, PNG, or WebP).");
+    const allowedMime = new Set(["image/jpeg", "image/png", "image/webp"]);
+    if (!allowedMime.has(file.type)) {
+      setCameraError("Unsupported file type. Upload a JPEG, PNG, or WebP image.");
+      e.target.value = "";
       return;
     }
     if (file.size > 15 * 1024 * 1024) {
       setCameraError("Photo exceeds the 15 MB upload limit.");
+      e.target.value = "";
+      return;
+    }
+
+    // Verify file header magic bytes rather than trusting client-supplied MIME alone
+    try {
+      const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+      const isJpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+      const isPng =
+        head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
+      const isWebp =
+        head[0] === 0x52 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x46 &&
+        head[8] === 0x57 && head[9] === 0x45 && head[10] === 0x42 && head[11] === 0x50;
+      if (!isJpeg && !isPng && !isWebp) {
+        setCameraError("Invalid image file content. Upload a valid JPEG, PNG, or WebP photo.");
+        e.target.value = "";
+        return;
+      }
+    } catch {
+      setCameraError("Could not verify uploaded file. Please try again.");
+      e.target.value = "";
       return;
     }
     setCameraError(null);
 
     stopCamera();
     const reader = new FileReader();
+    reader.onerror = () => {
+      setCameraError("Could not read uploaded photo. Please try another file.");
+    };
     reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
+      const dataUrl = event.target?.result;
+      if (typeof dataUrl !== "string") {
+        setCameraError("Could not read uploaded photo. Please try another file.");
+        return;
+      }
       const img = new Image();
-      img.src = dataUrl;
+      img.onerror = () => {
+        setCameraError("Image appears corrupted or unsupported. Please upload a valid JPEG, PNG, or WebP photo.");
+      };
       img.onload = () => processImage(img);
+      img.src = dataUrl;
     };
     reader.readAsDataURL(file);
+    e.target.value = "";
   };
 
   const handleConfirm = () => {
@@ -260,12 +297,17 @@ export function VisualCameraScanModal({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/20 text-xl border border-amber-500/30">
-              📸
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 shrink-0">
+              <Camera className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h3 className="text-lg font-black text-white">Customer Hair Photo & Scanner</h3>
-              <p className="text-xs text-amber-300">Live camera capture & exact pixel hair analysis</p>
+              <HeadingTooltip
+                as="h3"
+                description="Live camera capture & exact pixel hair analysis"
+                className="text-lg font-black text-white"
+              >
+                Customer Hair Photo &amp; Scanner
+              </HeadingTooltip>
             </div>
           </div>
           <button
@@ -337,7 +379,7 @@ export function VisualCameraScanModal({
           {/* Camera Error / Standby Screen */}
           {!cameraActive && !capturedPhoto && (
             <div className="z-10 text-center space-y-3 p-4">
-              <span className="text-4xl block">📷</span>
+              <Camera className="mx-auto h-9 w-9 text-neutral-400" aria-hidden="true" />
               <p className="text-sm font-bold text-white">
                 {cameraError ? "Camera Access Blocked" : "Live Camera Standby"}
               </p>
@@ -377,19 +419,31 @@ export function VisualCameraScanModal({
           <div className="rounded-2xl border border-neutral-800 bg-neutral-950 p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-900 pb-2">
               <span className="text-xs font-black text-white flex items-center gap-1.5">
-                <span>✨</span> Exact Measured Hair Levels:
+                <Sparkles className="h-3.5 w-3.5 text-amber-400 shrink-0" aria-hidden="true" /> Exact Measured Hair Levels:
               </span>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setWbPickMode((v) => !v)}
-                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
                     wbPickMode
                       ? "bg-amber-500 text-neutral-950 border-amber-300"
                       : "bg-neutral-900 text-sky-300 border-sky-500/40 hover:bg-neutral-800"
                   }`}
                 >
-                  {wbPickMode ? "Cancel Card Sample" : wbPoint ? "✓ Re-Calibrate White Card" : "🎯 Sample White/Grey Card"}
+                  {wbPickMode ? (
+                    "Cancel Card Sample"
+                  ) : wbPoint ? (
+                    <>
+                      <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Re-Calibrate White Card</span>
+                    </>
+                  ) : (
+                    <>
+                      <Crosshair className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>Sample White/Grey Card</span>
+                    </>
+                  )}
                 </button>
                 <span
                   className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
@@ -419,7 +473,7 @@ export function VisualCameraScanModal({
                 </span>
               )}
               {analysisResult.roots.greyPercentage !== undefined && analysisResult.roots.greyPercentage > 0 && (
-                <span className="block text-[10px] text-slate-300 font-mono">
+                <span className="block text-[10px] text-neutral-300 font-mono">
                   {analysisResult.roots.greyPercentage}% Grey
                 </span>
               )}
@@ -443,7 +497,7 @@ export function VisualCameraScanModal({
               onClick={handleCaptureSnapshot}
               className="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-black text-sm shadow-xl flex items-center justify-center gap-2 transition-all active:scale-95"
             >
-              <span>📸</span> CAPTURE CUSTOMER PHOTO
+              <Camera className="h-4 w-4 shrink-0" aria-hidden="true" /> CAPTURE CUSTOMER PHOTO
             </button>
           ) : capturedPhoto && analysisResult ? (
             <>
@@ -474,7 +528,7 @@ export function VisualCameraScanModal({
               onClick={() => fileInputRef.current?.click()}
               className="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-black text-sm shadow-xl flex items-center justify-center gap-2 transition-all active:scale-95"
             >
-              <span>📁</span> UPLOAD CUSTOMER PHOTO
+              <Upload className="h-4 w-4 shrink-0" aria-hidden="true" /> UPLOAD CUSTOMER PHOTO
             </button>
           )}
         </div>

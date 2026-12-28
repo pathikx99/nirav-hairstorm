@@ -1,6 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  ArrowRight,
+  Blend,
+  CircleDot,
+  Gem,
+  Palette,
+  Scale,
+  SlidersHorizontal,
+  Sparkles,
+  Sprout,
+  Sun,
+  Waves,
+} from "lucide-react";
 import { readAssessment, readTarget, readBlend, readTechnique, readProcessMode } from "../../services/consultationStorage";
 import { useRouter } from "next/navigation";
 import { ApplicationTechnique, ProcessMode, TargetColourInput } from "../../types/formulation";
@@ -41,6 +54,7 @@ export default function TargetColourPage() {
     activeTechnique,
     setActiveTechnique,
   } = useApp();
+  const isChemist = appMode === "CHEMIST";
 
   const [activeTab, setActiveTab] = useState<SelectionTab>(() => {
     return appMode === "CHEMIST" ? "SLIDERS" : "WHEEL";
@@ -147,6 +161,7 @@ export default function TargetColourPage() {
       localStorage.setItem("nh_manufacturer_id", selectedManufacturerId);
       localStorage.setItem("nh_active_technique", selectedTechnique);
       localStorage.setItem("nh_lighting_mode", lightingMode);
+      localStorage.removeItem("nh_stage_brands");
       localStorage.removeItem("nh_custom_roots");
       localStorage.removeItem("nh_custom_mid");
       localStorage.removeItem("nh_custom_ends");
@@ -219,7 +234,7 @@ export default function TargetColourPage() {
   });
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8 space-y-4 pb-28 sm:pb-24">
+    <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8 space-y-4 pb-8">
       {brandError && (
         <p role="alert" className="rounded-xl border border-amber-500 p-3 text-amber-200">
           No salon brand is available. Check your connection and reload to try again.
@@ -233,11 +248,11 @@ export default function TargetColourPage() {
       {/* 1. Compact Header + Start -> Target Summary */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-neutral-800 pb-3.5" suppressHydrationWarning>
         <div>
-          <span className="text-[11px] font-black text-rose-400 uppercase tracking-widest">
-            Step 2 of 3 • Target Colour
+          <span className="text-[11px] font-black text-amber-400 uppercase tracking-widest">
+            {isChemist ? "Step 2 of 3 • Target Colour" : "Step 2 of 3"}
           </span>
           <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-            Pick Desired Colour
+            {isChemist ? "Pick Desired Colour" : "Pick New Colour"}
           </h1>
         </div>
 
@@ -246,8 +261,9 @@ export default function TargetColourPage() {
             <span className="text-[10px] font-bold text-neutral-400 uppercase" suppressHydrationWarning>
               Start L{startingLevel}
             </span>
-            <span className="text-xs font-black text-amber-400" suppressHydrationWarning>
-              {level - startingLevel > 0 ? `+${level - startingLevel} Lift` : level - startingLevel < 0 ? `${level - startingLevel} Dark` : "Same"} ➔
+            <span className="inline-flex items-center gap-1 text-xs font-black text-amber-400" suppressHydrationWarning>
+              <span>{level - startingLevel > 0 ? `+${level - startingLevel} Lift` : level - startingLevel < 0 ? `${level - startingLevel} Dark` : "Same"}</span>
+              <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
             </span>
             <div
               className="h-7 w-7 rounded-lg border border-white/25 shrink-0"
@@ -271,12 +287,12 @@ export default function TargetColourPage() {
         <div
           role="tablist"
           aria-label="Colour Selection Views"
-          className="flex items-center gap-1.5 flex-wrap"
+          className="grid grid-cols-3 sm:flex items-center gap-1.5"
         >
           {[
-            { id: "WHEEL" as const, icon: "🎡", label: "Colour Wheel" },
-            { id: "LOOKBOOK" as const, icon: "🎨", label: "160+ Swatches" },
-            { id: "SLIDERS" as const, icon: "🎚️", label: "Custom Sliders" },
+            { id: "WHEEL" as const, Icon: CircleDot, label: "Colour Wheel", shortLabel: "Wheel" },
+            { id: "LOOKBOOK" as const, Icon: Palette, label: "160+ Swatches", shortLabel: "Swatches" },
+            { id: "SLIDERS" as const, Icon: SlidersHorizontal, label: "Custom Sliders", shortLabel: "Sliders" },
           ].map((tab) => {
             const isSelected = activeTab === tab.id;
             return (
@@ -289,14 +305,15 @@ export default function TargetColourPage() {
                   setActiveTab(tab.id);
                   if (tab.id !== "WHEEL") setLiveWheelPreview(null);
                 }}
-                className={`shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-black transition-colors cursor-pointer ${
+                className={`min-h-[38px] shrink-0 flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 rounded-xl text-xs font-black transition-colors cursor-pointer ${
                   isSelected
                     ? "bg-amber-400 text-neutral-950 shadow-xs"
                     : "bg-neutral-900/70 text-neutral-300 border border-neutral-800 hover:bg-neutral-800 hover:text-white"
                 }`}
               >
-                <span aria-hidden="true">{tab.icon}</span>
-                <span>{tab.label}</span>
+                <tab.Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="sm:hidden">{tab.shortLabel}</span>
+                <span className="hidden sm:inline">{tab.label}</span>
               </button>
             );
           })}
@@ -355,20 +372,31 @@ export default function TargetColourPage() {
 
       {/* 4. Organized Service Options (Technique + Brand) */}
       <div className="rounded-3xl border border-neutral-800 bg-neutral-900/80 p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_auto] gap-4 items-center">
-        <div className="space-y-2" role="radiogroup" aria-label="Application Technique">
+        <div className="space-y-2" role="radiogroup" aria-label={isChemist ? "Application Technique" : "Where to Colour"}>
           <span className="text-[11px] font-black text-neutral-400 uppercase tracking-wider block">
-            Application Technique
+            {isChemist ? "Application Technique" : "Where to Colour"}
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              { id: "ALL_OVER" as ApplicationTechnique, icon: "✨", label: "Full Head" },
-              { id: "ROOT_TOUCH_UP" as ApplicationTechnique, icon: "🌱", label: "Roots" },
-              { id: "DUAL_APPLICATION" as ApplicationTechnique, icon: "⚖️", label: "Dual Zone" },
-              { id: "SHADOW_ROOT" as ApplicationTechnique, icon: "🌑", label: "Shadow Root" },
-              { id: "COLOR_MELT" as ApplicationTechnique, icon: "🌊", label: "Melt" },
-              { id: "GLOSS_TONING" as ApplicationTechnique, icon: "💎", label: "Gloss" },
-              { id: "BALAYAGE" as ApplicationTechnique, icon: "☀️", label: "Balayage" },
-            ].map((t) => {
+            {(isChemist
+              ? [
+                  { id: "ALL_OVER" as ApplicationTechnique, Icon: Sparkles, label: "Full Head" },
+                  { id: "ROOT_TOUCH_UP" as ApplicationTechnique, Icon: Sprout, label: "Roots" },
+                  { id: "DUAL_APPLICATION" as ApplicationTechnique, Icon: Scale, label: "Dual Zone" },
+                  { id: "SHADOW_ROOT" as ApplicationTechnique, Icon: Blend, label: "Shadow Root" },
+                  { id: "COLOR_MELT" as ApplicationTechnique, Icon: Waves, label: "Melt" },
+                  { id: "GLOSS_TONING" as ApplicationTechnique, Icon: Gem, label: "Gloss" },
+                  { id: "BALAYAGE" as ApplicationTechnique, Icon: Sun, label: "Balayage" },
+                ]
+              : [
+                  { id: "ALL_OVER" as ApplicationTechnique, Icon: Sparkles, label: "Full Hair" },
+                  { id: "ROOT_TOUCH_UP" as ApplicationTechnique, Icon: Sprout, label: "Roots" },
+                  { id: "DUAL_APPLICATION" as ApplicationTechnique, Icon: Scale, label: "Roots + Ends" },
+                  { id: "SHADOW_ROOT" as ApplicationTechnique, Icon: Blend, label: "Dark Roots" },
+                  { id: "COLOR_MELT" as ApplicationTechnique, Icon: Waves, label: "Blend" },
+                  { id: "GLOSS_TONING" as ApplicationTechnique, Icon: Gem, label: "Shine" },
+                  { id: "BALAYAGE" as ApplicationTechnique, Icon: Sun, label: "Highlights" },
+                ]
+            ).map((t) => {
               const active = selectedTechnique === t.id;
               return (
                 <button
@@ -386,7 +414,7 @@ export default function TargetColourPage() {
                       : "bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-600 hover:text-white"
                   }`}
                 >
-                  <span aria-hidden="true">{t.icon}</span>
+                  <t.Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{t.label}</span>
                 </button>
               );
@@ -394,23 +422,64 @@ export default function TargetColourPage() {
           </div>
         </div>
 
-        <label className="flex flex-col gap-1.5 shrink-0 lg:min-w-[220px]">
-          <span className="text-[11px] font-black text-neutral-400 uppercase tracking-wider">
-            Salon Brand
-          </span>
-          <select
-            aria-label="Salon Brand"
-            value={selectedManufacturerId}
-            onChange={(e) => setSelectedManufacturerId(e.target.value)}
-            className="rounded-xl border border-neutral-700 bg-neutral-950 px-3.5 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none cursor-pointer"
-          >
-            {manufacturers.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex flex-col sm:flex-row gap-3 shrink-0 lg:min-w-[360px]">
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[11px] font-black text-neutral-400 uppercase tracking-wider">
+              {isChemist ? "Brand Mode" : "Brands"}
+            </span>
+            <div className="flex items-center gap-1 bg-neutral-950 p-1 rounded-xl border border-neutral-800">
+              <button
+                type="button"
+                aria-pressed={processMode === "PREFERRED_MANUFACTURER"}
+                onClick={() => setProcessMode("PREFERRED_MANUFACTURER")}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black transition-colors cursor-pointer whitespace-nowrap ${
+                  processMode === "PREFERRED_MANUFACTURER"
+                    ? "bg-amber-400 text-neutral-950"
+                    : "text-neutral-300 hover:text-white hover:bg-neutral-800"
+                }`}
+              >
+                {isChemist ? "Single Brand" : "1 Brand"}
+              </button>
+              <button
+                type="button"
+                aria-pressed={processMode === "CROSS_BRAND_COMPARISON"}
+                onClick={() => setProcessMode("CROSS_BRAND_COMPARISON")}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black transition-colors cursor-pointer whitespace-nowrap ${
+                  processMode === "CROSS_BRAND_COMPARISON"
+                    ? "bg-sky-500 text-neutral-950"
+                    : "text-neutral-300 hover:text-white hover:bg-neutral-800"
+                }`}
+              >
+                {isChemist ? `Compare All (${manufacturers.length || 8})` : "All"}
+              </button>
+            </div>
+          </div>
+
+          <label className="flex flex-col gap-1.5 flex-1 min-w-[180px]">
+            <span className="text-[11px] font-black text-neutral-400 uppercase tracking-wider">
+              {isChemist ? "Salon Brand" : "Brand"}
+            </span>
+            <select
+              aria-label="Salon Brand"
+              disabled={processMode === "CROSS_BRAND_COMPARISON"}
+              value={selectedManufacturerId}
+              onChange={(e) => setSelectedManufacturerId(e.target.value)}
+              className="rounded-xl border border-neutral-700 bg-neutral-950 px-3.5 py-2 text-xs font-bold text-white focus:border-amber-400 focus:outline-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {processMode === "CROSS_BRAND_COMPARISON" ? (
+                <option value={selectedManufacturerId}>
+                  Auto-Rank All {manufacturers.length || 8} Brands
+                </option>
+              ) : (
+                manufacturers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))
+              )}
+            </select>
+          </label>
+        </div>
       </div>
 
       {/* 5. Live Hair Strand & Lighting Preview */}
@@ -457,14 +526,14 @@ export default function TargetColourPage() {
           </>
         }
         backAction={{
-          label: "Hair Check",
+          label: isChemist ? "Hair Check" : "Back",
           href: "/starting-hair",
-          icon: "←",
         }}
         nextAction={{
-          label: assessmentData ? "MAKE MIXING RECIPE" : "COMPLETE HAIR CHECK",
+          label: isChemist
+            ? assessmentData ? "MAKE MIXING RECIPE" : "COMPLETE HAIR CHECK"
+            : assessmentData ? "GET RECIPE" : "CHECK HAIR FIRST",
           onClick: handleProceedToFormulation,
-          icon: "➔",
         }}
       />
     </div>

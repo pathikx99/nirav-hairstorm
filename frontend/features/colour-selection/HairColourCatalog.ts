@@ -45,15 +45,15 @@ export const CATEGORY_FILTERS: Array<{
   labelHi: string;
   icon: string;
 }> = [
-  { id: "ALL", labelEn: "All Looks", labelHi: "All Looks", icon: "✨" },
-  { id: "NATURAL", labelEn: "Natural & Espresso", labelHi: "Natural & Espresso", icon: "☕" },
-  { id: "ASH", labelEn: "Cool Ash & Silver", labelHi: "Cool Ash & Silver", icon: "❄️" },
-  { id: "GOLD", labelEn: "Warm Gold & Honey", labelHi: "Warm Gold & Honey", icon: "🌟" },
-  { id: "COPPER", labelEn: "Copper & Cinnamon", labelHi: "Copper & Cinnamon", icon: "🍂" },
-  { id: "RED", labelEn: "Ruby Red & Crimson", labelHi: "Ruby Red & Crimson", icon: "🌹" },
-  { id: "VIOLET", labelEn: "Burgundy & Wine", labelHi: "Burgundy & Wine", icon: "🍷" },
-  { id: "MOCHA", labelEn: "Mocha & Chocolate", labelHi: "Mocha & Chocolate", icon: "🍫" },
-  { id: "MATTE", labelEn: "Matte & Olive", labelHi: "Matte & Olive", icon: "🌿" },
+  { id: "ALL", labelEn: "All Looks", labelHi: "All Looks", icon: "sparkles" },
+  { id: "NATURAL", labelEn: "Natural & Espresso", labelHi: "Natural & Espresso", icon: "coffee" },
+  { id: "ASH", labelEn: "Cool Ash & Silver", labelHi: "Cool Ash & Silver", icon: "snowflake" },
+  { id: "GOLD", labelEn: "Warm Gold & Honey", labelHi: "Warm Gold & Honey", icon: "sun" },
+  { id: "COPPER", labelEn: "Copper & Cinnamon", labelHi: "Copper & Cinnamon", icon: "flame" },
+  { id: "RED", labelEn: "Ruby Red & Crimson", labelHi: "Ruby Red & Crimson", icon: "palette" },
+  { id: "VIOLET", labelEn: "Burgundy & Wine", labelHi: "Burgundy & Wine", icon: "wine" },
+  { id: "MOCHA", labelEn: "Mocha & Chocolate", labelHi: "Mocha & Chocolate", icon: "droplets" },
+  { id: "MATTE", labelEn: "Matte & Olive", labelHi: "Matte & Olive", icon: "leaf" },
 ];
 
 export const TRENDING_12_LOOKS: HairLookItem[] = [

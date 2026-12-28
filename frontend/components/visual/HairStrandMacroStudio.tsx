@@ -1,6 +1,18 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import {
+  Building2,
+  Camera,
+  Dna,
+  FlaskConical,
+  Hand,
+  Lightbulb,
+  Microscope,
+  Scale,
+  Sun,
+  Zap,
+} from "lucide-react";
 import { ToneFamily, ToneIntensity, UniversalLevel } from "../../types/uhcr";
 import { ApplicationTechnique } from "../../types/formulation";
 import {
@@ -17,6 +29,7 @@ import {
   type StrandTexture,
 } from "./GeneratedHairStrands";
 import { HairPhotoSwatch } from "./HairPhotoSwatch";
+import { HeadingTooltip } from "../HeadingTooltip";
 import { HAIR_PHOTOS, lightPhotoShade } from "../../services/hairPhotoPreview";
 import { LightingMode, useApp } from "../../context/AppContext";
 
@@ -330,23 +343,24 @@ export function HairStrandMacroStudio({
       {/* Studio Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-neutral-800/80 pb-3">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/15 text-base border border-amber-500/30 shrink-0">
-            🔬
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
+            <Microscope className="h-4 w-4" aria-hidden="true" />
           </span>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-xs font-black uppercase tracking-wider text-white">
+              <HeadingTooltip
+                as="h3"
+                description="Scroll or pinch to zoom"
+                className="text-xs font-black uppercase tracking-wider text-white"
+              >
                 Strand Close-up
-              </h3>
+              </HeadingTooltip>
               {isBleached && (
-                <span className="text-[10px] font-mono font-black text-amber-400 bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-500/40">
-                  ⚡ Bleached
+                <span className="inline-flex items-center gap-1 text-[10px] font-mono font-black text-amber-400 bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-500/40">
+                  <Zap className="h-3 w-3 shrink-0" aria-hidden="true" /> Bleached
                 </span>
               )}
             </div>
-            <p className="text-[10px] text-neutral-400">
-              Scroll or pinch to zoom
-            </p>
           </div>
         </div>
 
@@ -382,25 +396,25 @@ export function HairStrandMacroStudio({
               type="button"
               aria-pressed={renderMode === "FIBRES"}
               onClick={() => setRenderMode("FIBRES")}
-              className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg transition-all cursor-pointer ${
                 renderMode === "FIBRES"
                   ? "bg-sky-500 text-neutral-950 font-black"
                   : "text-neutral-400 hover:text-white"
               }`}
             >
-              🧬 Fibres
+              <Dna className="h-3 w-3 shrink-0" aria-hidden="true" /> Fibres
             </button>
             <button
               type="button"
               aria-pressed={renderMode === "PHOTO"}
               onClick={() => setRenderMode("PHOTO")}
-              className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg transition-all cursor-pointer ${
                 renderMode === "PHOTO"
                   ? "bg-sky-500 text-neutral-950 font-black"
                   : "text-neutral-400 hover:text-white"
               }`}
             >
-              📷 Photo
+              <Camera className="h-3 w-3 shrink-0" aria-hidden="true" /> Photo
             </button>
           </div>
         </div>
@@ -557,7 +571,9 @@ export function HairStrandMacroStudio({
           <div className="pointer-events-auto">
             {zoom > 1.0 ? (
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-neutral-950/85 backdrop-blur-md border border-amber-500/40 text-[10px] font-mono text-amber-300 shadow-xl animate-in fade-in duration-150">
-                <span>✋ Drag to pan</span>
+                <span className="inline-flex items-center gap-1">
+                  <Hand className="h-3 w-3 shrink-0" aria-hidden="true" /> Drag to pan
+                </span>
                 <span className="text-white/30">•</span>
                 <button
                   type="button"
@@ -603,9 +619,9 @@ export function HairStrandMacroStudio({
           {/* Bottom-Right: Quick 1-Tap Lighting Switcher */}
           <div className="flex items-center gap-0.5 p-0.5 rounded-full bg-neutral-950/85 backdrop-blur-md border border-neutral-700/60 text-[10px] font-bold shadow-xl pointer-events-auto shrink-0">
             {[
-              { id: "DAYLIGHT" as LightingMode, label: "☀️ Sun", title: "Outdoor Sunlight (6500K)" },
-              { id: "WARM" as LightingMode, label: "💡 Salon", title: "Warm Salon Mirror (3000K)" },
-              { id: "COOL" as LightingMode, label: "🏢 Cool", title: "Clean Indoor Light (4000K)" },
+              { id: "DAYLIGHT" as LightingMode, label: "Sun", Icon: Sun, title: "Outdoor Sunlight (6500K)" },
+              { id: "WARM" as LightingMode, label: "Salon", Icon: Lightbulb, title: "Warm Salon Mirror (3000K)" },
+              { id: "COOL" as LightingMode, label: "Cool", Icon: Building2, title: "Clean Indoor Light (4000K)" },
             ].map((lt) => (
               <button
                 key={lt.id}
@@ -615,13 +631,14 @@ export function HairStrandMacroStudio({
                   handleSelectLighting(lt.id);
                 }}
                 title={lt.title}
-                className={`px-2 py-0.5 rounded-full transition-all cursor-pointer whitespace-nowrap leading-tight ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full transition-all cursor-pointer whitespace-nowrap leading-tight ${
                   activeLight === lt.id
                     ? "bg-amber-500 text-neutral-950 font-black"
                     : "text-neutral-300 hover:text-white hover:bg-white/10"
                 }`}
               >
-                {lt.label}
+                <lt.Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{lt.label}</span>
               </button>
             ))}
           </div>
@@ -633,7 +650,7 @@ export function HairStrandMacroStudio({
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider flex items-center gap-1">
-              <span>⚖️</span>
+              <Scale className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>Real-World Lighting Environments:</span>
             </span>
             <span className="text-[10px] text-neutral-500 font-mono">
@@ -655,7 +672,7 @@ export function HairStrandMacroStudio({
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
-                  <span>☀️</span> Direct Sunlight
+                  <Sun className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Direct Sunlight
                 </span>
                 <span className="text-[9px] font-mono text-neutral-400">6500K D65</span>
               </div>
@@ -702,7 +719,7 @@ export function HairStrandMacroStudio({
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-black text-amber-300 flex items-center gap-1.5">
-                  <span>💡</span> Inside Salon
+                  <Lightbulb className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Inside Salon
                 </span>
                 <span className="text-[9px] font-mono text-neutral-400">3000K Warm</span>
               </div>
@@ -740,7 +757,7 @@ export function HairStrandMacroStudio({
             <button
               type="button"
               onClick={() => handleSelectLighting("COOL")}
-              className={`p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer group focus:outline-none focus:ring-2 focus:ring-blue-400 active:scale-[0.98] ${
+              className={`p-3 rounded-2xl border text-left transition-all duration-200 cursor-pointer group focus:outline-none focus:ring-2 focus:ring-sky-400 active:scale-[0.98] ${
                 activeLight === "COOL"
                   ? "border-amber-400 bg-amber-500/15 shadow-lg shadow-amber-500/10 ring-1 ring-amber-400/60"
                   : "border-neutral-800 bg-neutral-900/60 hover:bg-neutral-900/90 hover:border-neutral-700"
@@ -748,8 +765,8 @@ export function HairStrandMacroStudio({
               title="Click to view hair color in 4000K cool indoor/office light"
             >
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-black text-blue-300 flex items-center gap-1.5">
-                  <span>🏢</span> Inside Cool Light
+                <span className="text-xs font-black text-sky-300 flex items-center gap-1.5">
+                  <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Inside Cool Light
                 </span>
                 <span className="text-[9px] font-mono text-neutral-400">4000K Clean</span>
               </div>
@@ -770,12 +787,12 @@ export function HairStrandMacroStudio({
                 <span
                   className={`relative text-[9px] font-black px-2.5 py-0.5 rounded shadow-xs transition-all flex items-center gap-1 ${
                     activeLight === "COOL"
-                      ? "bg-blue-50 text-neutral-950 ring-1 ring-blue-400 scale-105 font-black"
-                      : "bg-blue-50/70 text-neutral-950 group-hover:bg-blue-50/90"
+                      ? "bg-sky-50 text-neutral-950 ring-1 ring-sky-400 scale-105 font-black"
+                      : "bg-sky-50/70 text-neutral-950 group-hover:bg-sky-50/90"
                   }`}
                 >
                   <span>Cool / Ash Reveal</span>
-                  {activeLight === "COOL" && <span className="text-blue-600 font-black">✓</span>}
+                  {activeLight === "COOL" && <span className="text-sky-700 font-black">✓</span>}
                 </span>
               </div>
               <p className="text-[10px] text-neutral-400 mt-2 leading-relaxed">
@@ -793,7 +810,7 @@ export function HairStrandMacroStudio({
       >
         <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-neutral-300 hover:text-white py-1 select-none">
           <span className="flex items-center gap-2">
-            <span>🧪</span>
+            <FlaskConical className="h-3.5 w-3.5 text-amber-400 shrink-0" aria-hidden="true" />
             <span>Hair Science Details (Level {level} • {nrpInfo.pigment})</span>
           </span>
           <span className="text-[10px] text-amber-400 font-semibold group-open:rotate-180 transition-transform">
@@ -815,7 +832,7 @@ export function HairStrandMacroStudio({
 
           <div className="p-2.5 rounded-xl bg-neutral-900/50 border border-neutral-800">
             <span className="text-[9px] font-bold text-neutral-500 uppercase block">Counter-Toner</span>
-            <strong className="text-indigo-400 font-bold text-xs">{nrpInfo.counterToner}</strong>
+            <strong className="text-sky-300 font-bold text-xs">{nrpInfo.counterToner}</strong>
             <span className="text-[10px] text-neutral-400 block mt-0.5">Balances brassiness</span>
           </div>
 

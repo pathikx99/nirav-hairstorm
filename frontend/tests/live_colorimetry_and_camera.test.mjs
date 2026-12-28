@@ -19,7 +19,6 @@ let clientHairPhoto;
 before(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hairstorm-ts-test-'));
   const filesToCompile = [
-    'services/hairShadeReferences.ts',
     'services/hairColorimetryService.ts',
     'services/hairStepsService.ts',
     'services/clientHairPhotoService.ts',

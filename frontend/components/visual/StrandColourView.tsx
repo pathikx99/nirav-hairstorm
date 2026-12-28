@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { Building2, Lightbulb, Palette, Sun } from "lucide-react";
 import { ToneFamily, UniversalLevel } from "../../types/uhcr";
 import { ApplicationTechnique } from "../../types/formulation";
 import { LightingMode, useApp } from "../../context/AppContext";
@@ -141,7 +142,7 @@ export function StrandColourView({
         <div className="flex items-center justify-between gap-2 border-b border-neutral-800/80 pb-2.5">
           <div className="flex items-center gap-1.5 min-w-0">
             <h3 className="text-xs font-black uppercase tracking-wider text-white flex items-center gap-1.5">
-              <span>🎨</span> Colour Palette
+              <Palette className="h-3.5 w-3.5 text-amber-400 shrink-0" aria-hidden="true" /> Colour Palette
             </h3>
             {isLivePreview && (
               <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-amber-400 text-neutral-950 shrink-0">
@@ -247,9 +248,9 @@ export function StrandColourView({
         <div className="rounded-2xl border border-neutral-800 bg-neutral-900/70 p-3 space-y-2.5">
           <div className="grid grid-cols-3 gap-1.5">
             {[
-              { mode: "DAYLIGHT" as LightingMode, label: "☀️ Sun", hex: displayDayHex },
-              { mode: "WARM" as LightingMode, label: "💡 Salon", hex: displayWarmHex },
-              { mode: "COOL" as LightingMode, label: "🏢 Cool", hex: displayCoolHex },
+              { mode: "DAYLIGHT" as LightingMode, label: "Sun", Icon: Sun, hex: displayDayHex },
+              { mode: "WARM" as LightingMode, label: "Salon", Icon: Lightbulb, hex: displayWarmHex },
+              { mode: "COOL" as LightingMode, label: "Cool", Icon: Building2, hex: displayCoolHex },
             ].map((lt) => (
               <button
                 key={lt.mode}
@@ -267,8 +268,9 @@ export function StrandColourView({
                   shade={lightPhotoShade(previewShade, lt.mode)}
                   greyPercentage={activeSpec.greyPercentage || 0}
                 />
-                <span className="text-[9px] font-bold text-neutral-200 block text-center">
-                  {lt.label}
+                <span className="flex items-center justify-center gap-1 text-[9px] font-bold text-neutral-200">
+                  <lt.Icon className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                  <span>{lt.label}</span>
                 </span>
               </button>
             ))}

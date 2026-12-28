@@ -24,6 +24,8 @@ export function readAssessment(raw: string | null): HairAssessmentInput | null {
   const history = assessment?.history;
   if (!history || assessment.market !== "IN" ||
       (history.has_hard_water != null && typeof history.has_hard_water !== "boolean") ||
+      (history.client_age != null && (!Number.isInteger(history.client_age) || history.client_age < 0 || history.client_age > 120)) ||
+      (history.eye_area_application != null && typeof history.eye_area_application !== "boolean") ||
       (history.hair_texture != null && !["FINE", "MEDIUM", "COARSE_RESISTANT"].includes(history.hair_texture)) ||
       (history.allergy_details != null && typeof history.allergy_details !== "string") ||
       typeof history.has_allergy_history !== "boolean" ||
