@@ -88,13 +88,14 @@ function paintStrands(
   caliber: StrandCaliber = "MEDIUM",
   density: StrandDensity = "MEDIUM",
   lightAngle = 0,
+  exposure = 0.56,
 ) {
   const profile = profiles[texture];
   const { bend, frequency, drift, coilDepth, steps: numSteps, spacing: lockSpacing } = profile;
-  const base = dimLinear(rgb(shade.base));
-  const shadow = dimLinear(rgb(shade.shadow));
+  const base = dimLinear(rgb(shade.base), exposure);
+  const shadow = dimLinear(rgb(shade.shadow), exposure);
   const rootDark: RGB = blend(shadow, [12, 10, 9], 0.56);
-  const rawHighlight = dimLinear(rgb(shade.highlight));
+  const rawHighlight = dimLinear(rgb(shade.highlight), exposure);
   const highlightLuma = rawHighlight[0] * 0.2126 + rawHighlight[1] * 0.7152 + rawHighlight[2] * 0.0722;
   const highlight = bleached
     ? blend(rawHighlight, [highlightLuma, highlightLuma, highlightLuma], 0.26)
@@ -305,8 +306,9 @@ export function GeneratedHairStrands({
   density = "MEDIUM",
   lightAngle = 0,
   width = 480,
+  exposure = 0.56,
   className,
-}: GeneratedHairStrandsProps) {
+}: GeneratedHairStrandsProps & { exposure?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { base, shadow, highlight, greyShare } = shade;
 
@@ -326,9 +328,10 @@ export function GeneratedHairStrands({
         caliber,
         density,
         lightAngle,
+        exposure,
       );
     }
-  }, [texture, base, shadow, highlight, greyShare, silver, glossy, bleached, technique, caliber, density, lightAngle, width]);
+  }, [texture, base, shadow, highlight, greyShare, silver, glossy, bleached, technique, caliber, density, lightAngle, width, exposure]);
 
   return (
     <canvas

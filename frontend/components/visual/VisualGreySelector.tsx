@@ -105,6 +105,7 @@ export function VisualGreySelector({ value, hair, onChange }: VisualGreySelector
                 <HairPhotoSwatch
                   shade={{ ...shade, greyShare: opt.pct / 100 }}
                   silver={silver}
+                  exposure={0.36}
                   className="block h-full w-full object-cover"
                 />
                 {isSelected && (

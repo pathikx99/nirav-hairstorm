@@ -69,7 +69,7 @@ export function RealisticHairSwatch({
       aria-pressed={selected}
     >
       <div className="relative w-full h-24 rounded-xl overflow-hidden border border-neutral-700/50">
-        <HairPhotoSwatch shade={shade} className="block h-full w-full object-cover" />
+        <HairPhotoSwatch shade={shade} exposure={0.36} className="block h-full w-full object-cover" />
 
         {/* Level Badge Overlay */}
         <div className="absolute top-2 left-2 flex items-center justify-center h-8 w-8 rounded-full bg-black/80 backdrop-blur-md border border-white/20 text-white font-black text-sm shadow-md">

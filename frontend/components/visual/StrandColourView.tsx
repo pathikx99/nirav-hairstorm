@@ -36,6 +36,7 @@ interface StrandColourViewProps {
   predictedResult?: PredictedResult | null;
   onLevelChange?: (level: UniversalLevel) => void;
   onShadeChange?: (level: UniversalLevel, primary: ToneFamily, secondary: ToneFamily | null) => void;
+  swatchExposure?: number;
 }
 
 function parseLabTuple(lab?: LabMeasurement | null): [number, number, number] | null {
@@ -87,6 +88,7 @@ export function StrandColourView({
   predictedResult = null,
   onLevelChange,
   onShadeChange,
+  swatchExposure,
 }: StrandColourViewProps) {
   const context = useApp();
   const isChemist = context?.mode === "CHEMIST";
@@ -195,6 +197,7 @@ export function StrandColourView({
           showLightingComparison={showLightingComparison}
           proofingMat={greyMat}
           predictedDisplayHexes={predictedHexMap}
+          swatchExposure={swatchExposure}
           className="h-full"
         />
       </div>
@@ -229,6 +232,7 @@ export function StrandColourView({
                   className="block h-full w-full object-cover scale-105"
                   shade={swatchShadeForMode(lightingMode)}
                   greyPercentage={activeSpec.greyPercentage || 0}
+                  exposure={swatchExposure}
                 />
                 {/* Ultra-subtle cylindrical edge shading (avoids shifting perceived mean tone/hue) */}
                 <div
@@ -382,6 +386,7 @@ export function StrandColourView({
                   className="w-full h-5 rounded-md border border-white/15 mb-1 object-cover block"
                   shade={swatchShadeForMode(lt.mode)}
                   greyPercentage={activeSpec.greyPercentage || 0}
+                  exposure={swatchExposure}
                 />
                 <span className="flex items-center justify-center gap-1 text-[9px] font-bold text-neutral-200">
                   <lt.Icon className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />

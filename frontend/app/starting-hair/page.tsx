@@ -279,6 +279,7 @@ export default function StartingHairPage() {
             lightingMode={lightingMode}
             onLightingModeChange={setLightingMode}
             onLevelChange={handleHairLevelChange}
+            swatchExposure={0.36}
           />
         ) : (
           <div

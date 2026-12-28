@@ -52,6 +52,7 @@ interface HairStrandMacroStudioProps {
   showLightingComparison?: boolean;
   proofingMat?: boolean;
   predictedDisplayHexes?: Partial<Record<LightingMode, string>>;
+  swatchExposure?: number;
 }
 
 export function HairStrandMacroStudio({
@@ -63,6 +64,7 @@ export function HairStrandMacroStudio({
   lightingMode: propLightingMode,
   onLightingModeChange,
   greyPercentage = 0,
+  swatchExposure,
   customColor,
   previewShade,
   isBleached = false,
@@ -521,6 +523,7 @@ export function HairStrandMacroStudio({
               caliber={caliber}
               coily={strandTexture === "COILY"}
               maxSize={zoom > 1.8 ? 1400 : 1000}
+              exposure={swatchExposure}
               className="block h-full w-full object-cover pointer-events-none"
             />
           ) : (
@@ -534,6 +537,7 @@ export function HairStrandMacroStudio({
               silver={getGreyFibreColor(activeLight)}
               glossy={technique === "GLOSS_TONING"}
               width={zoom >= 2.5 ? 2200 : 1600}
+              exposure={swatchExposure}
               className="block h-full w-full object-cover pointer-events-none"
             />
           )}
@@ -714,6 +718,7 @@ export function HairStrandMacroStudio({
                   shade={lightPhotoShade({ ...shade, greyShare: greyPercentage / 100 }, "DAYLIGHT")}
                   silver={getGreyFibreColor("DAYLIGHT")}
                   glossy={technique === "GLOSS_TONING"}
+                  exposure={swatchExposure}
                   className="absolute inset-0 h-full w-full object-cover"
                 />
                 <span
@@ -761,6 +766,7 @@ export function HairStrandMacroStudio({
                   shade={lightPhotoShade({ ...shade, greyShare: greyPercentage / 100 }, "WARM")}
                   silver={getGreyFibreColor("WARM")}
                   glossy={technique === "GLOSS_TONING"}
+                  exposure={swatchExposure}
                   className="absolute inset-0 h-full w-full object-cover"
                 />
                 <span
@@ -808,6 +814,7 @@ export function HairStrandMacroStudio({
                   shade={lightPhotoShade({ ...shade, greyShare: greyPercentage / 100 }, "COOL")}
                   silver={getGreyFibreColor("COOL")}
                   glossy={technique === "GLOSS_TONING"}
+                  exposure={swatchExposure}
                   className="absolute inset-0 h-full w-full object-cover"
                 />
                 <span

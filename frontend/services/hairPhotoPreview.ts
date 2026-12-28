@@ -11,6 +11,7 @@ export interface HairPhotoPaintOptions {
   technique?: string;
   caliber?: "FINE" | "MEDIUM" | "COARSE_RESISTANT";
   coily?: boolean;
+  exposure?: number;
 }
 
 export const HAIR_PHOTOS = {
@@ -245,7 +246,8 @@ export function paintHairPhoto(
 
       // Tone down overall hair swatch luminance slightly in linear light so dark-UI L1-L10
       // swatches match real hair depth while keeping white/grey strands clearly readable.
-      const displayExposure = mix(0.56, 0.90, grey);
+      const baseExposure = options.exposure ?? 0.56;
+      const displayExposure = mix(baseExposure, 0.90, grey);
       const specTarget = Math.min(0.76, 0.34 + material.baseLuma * 1.15);
       for (let channel = 0; channel < 3; channel++) {
         const targetPigment = material.diffuse[tone + channel];
