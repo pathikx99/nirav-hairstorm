@@ -16,6 +16,7 @@ import {
 import { ToneFamily, ToneIntensity, UniversalLevel } from "../../types/uhcr";
 import { ApplicationTechnique } from "../../types/formulation";
 import {
+  buildShadeFromHex,
   computeHairColorimetry,
   getDisplayedHairColor,
   getSalonShadeCode,
@@ -49,6 +50,8 @@ interface HairStrandMacroStudioProps {
   blendCount?: number;
   className?: string;
   showLightingComparison?: boolean;
+  proofingMat?: boolean;
+  predictedDisplayHexes?: Partial<Record<LightingMode, string>>;
 }
 
 export function HairStrandMacroStudio({
@@ -66,6 +69,8 @@ export function HairStrandMacroStudio({
   blendCount = 0,
   className = "",
   showLightingComparison = true,
+  proofingMat = false,
+  predictedDisplayHexes,
 }: HairStrandMacroStudioProps) {
   const context = useApp();
   const [internalLight, setInternalLight] = useState<LightingMode | null>(null);
@@ -307,9 +312,15 @@ export function HairStrandMacroStudio({
     level, primaryTone, secondaryTone, intensity, customColor, isBleached,
   });
   const baseHexToUse = shade.base;
-  const sunlightColor = getDisplayedHairColor(baseHexToUse, "DAYLIGHT", shade.referenceColour);
-  const insideSalonColor = getDisplayedHairColor(baseHexToUse, "WARM", shade.referenceColour);
-  const coolIndoorColor = getDisplayedHairColor(baseHexToUse, "COOL", shade.referenceColour);
+  const sunlightColor =
+    predictedDisplayHexes?.DAYLIGHT ??
+    getDisplayedHairColor(baseHexToUse, "DAYLIGHT", shade.referenceColour);
+  const insideSalonColor =
+    predictedDisplayHexes?.WARM ??
+    getDisplayedHairColor(baseHexToUse, "WARM", shade.referenceColour);
+  const coolIndoorColor =
+    predictedDisplayHexes?.COOL ??
+    getDisplayedHairColor(baseHexToUse, "COOL", shade.referenceColour);
 
   const activeColor =
     activeLight === "WARM"
@@ -317,6 +328,9 @@ export function HairStrandMacroStudio({
       : activeLight === "COOL"
       ? coolIndoorColor
       : sunlightColor;
+  const renderedPhotoShade = predictedDisplayHexes?.[activeLight]
+    ? { ...buildShadeFromHex(activeColor), greyShare: greyPercentage / 100, technique }
+    : lightPhotoShade({ ...shade, greyShare: greyPercentage / 100, technique }, activeLight);
 
   const isChemistMode = context?.mode === "CHEMIST";
 
@@ -462,6 +476,13 @@ export function HairStrandMacroStudio({
 
       {/* Main High-Definition Hair Strand Canvas Viewport */}
       <div
+        className={`rounded-2xl transition-colors ${
+          proofingMat
+            ? "bg-[#777777] p-3 border border-neutral-500/60 shadow-inner"
+            : ""
+        }`}
+      >
+      <div
         ref={containerRef}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
@@ -471,7 +492,11 @@ export function HairStrandMacroStudio({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        className="relative w-full h-60 sm:h-72 rounded-2xl overflow-hidden border border-neutral-800 shadow-2xl group select-none touch-none bg-neutral-950"
+        className={`relative w-full h-60 sm:h-72 overflow-hidden border shadow-2xl group select-none touch-none ${
+          proofingMat
+            ? "rounded-xl border-neutral-600/70 bg-[#777777]"
+            : "rounded-2xl border-neutral-800 bg-neutral-950"
+        }`}
         style={{
           cursor: zoom > 1.0 ? (isDragging ? "grabbing" : "grab") : "default",
         }}
@@ -489,7 +514,7 @@ export function HairStrandMacroStudio({
           {renderMode === "PHOTO" ? (
             <HairPhotoSwatch
               source={HAIR_PHOTOS[strandTexture]}
-              shade={lightPhotoShade({ ...shade, greyShare: greyPercentage / 100, technique }, activeLight)}
+              shade={renderedPhotoShade}
               silver={getGreyFibreColor(activeLight)}
               glossy={technique === "GLOSS_TONING"}
               technique={technique}
@@ -505,7 +530,7 @@ export function HairStrandMacroStudio({
               technique={technique}
               caliber={caliber}
               lightAngle={lightAngle}
-              shade={lightPhotoShade({ ...shade, greyShare: greyPercentage / 100 }, activeLight)}
+              shade={renderedPhotoShade}
               silver={getGreyFibreColor(activeLight)}
               glossy={technique === "GLOSS_TONING"}
               width={zoom >= 2.5 ? 2200 : 1600}
@@ -514,6 +539,7 @@ export function HairStrandMacroStudio({
           )}
         </div>
 
+      </div>
       </div>
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">

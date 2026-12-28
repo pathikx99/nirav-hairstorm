@@ -81,12 +81,20 @@ async def audit_manufacturer_catalogue(
     products = store.list_manufacturer_products(manufacturer_id)
     developers = store.list_developers(manufacturer_id=manufacturer_id)
     product_ids = {p.id for p in products}
+    prod_line_by_pid = {
+        p.id: (p.product_line.name if p.product_line is not None else None)
+        for p in products
+    }
     shades = [s for s in store.shades.values() if s.product_id in product_ids]
 
     calibrated_count = 0
     present_core: set[tuple[int, str]] = set()
     for s in shades:
-        if lookup_physical_swatch_lab(mfg.name, s.shade_code) is not None:
+        if lookup_physical_swatch_lab(
+            mfg.name,
+            s.shade_code,
+            product_line=prod_line_by_pid.get(s.product_id),
+        ) is not None:
             calibrated_count += 1
         if s.shade_mappings:
             m = s.shade_mappings[0]

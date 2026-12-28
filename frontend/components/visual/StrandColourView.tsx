@@ -1,12 +1,14 @@
 "use client";
 
-import React from "react";
-import { Building2, Lightbulb, Palette, Sun } from "lucide-react";
+import React, { useState } from "react";
+import { Building2, Contrast, Info, Lightbulb, Palette, Sun } from "lucide-react";
 import { ToneFamily, UniversalLevel } from "../../types/uhcr";
-import { ApplicationTechnique } from "../../types/formulation";
+import { ApplicationTechnique, LabMeasurement, PredictedResult } from "../../types/formulation";
 import { LightingMode, useApp } from "../../context/AppContext";
 import { ClientPhotoTryOn } from "./ClientPhotoTryOn";
 import {
+  buildShadeFromHex,
+  cielabD65ToHex,
   getDisplayedHairColor,
   computeHairColorimetry,
   getSalonShadeCode,
@@ -15,6 +17,7 @@ import {
   estimateIlluminantShiftDeltaE,
   type HairShadeSpec,
 } from "../../services/hairColorimetryService";
+import { deltaEToMatchPercent, getMatchAccuracyInfo } from "../../services/matchAccuracy";
 import { HairPhotoSwatch } from "./HairPhotoSwatch";
 import { lightPhotoShade } from "../../services/hairPhotoPreview";
 import { HairStrandMacroStudio } from "./HairStrandMacroStudio";
@@ -31,8 +34,18 @@ interface StrandColourViewProps {
   showLightingComparison?: boolean;
   showPaletteReference?: boolean;
   isLivePreview?: boolean;
+  predictedResult?: PredictedResult | null;
   onLevelChange?: (level: UniversalLevel) => void;
   onShadeChange?: (level: UniversalLevel, primary: ToneFamily, secondary: ToneFamily | null) => void;
+}
+
+function parseLabTuple(lab?: LabMeasurement | null): [number, number, number] | null {
+  if (!lab || lab.l_star == null || lab.a_star == null || lab.b_star == null) return null;
+  const L = Number(lab.l_star);
+  const a = Number(lab.a_star);
+  const b = Number(lab.b_star);
+  if (!Number.isFinite(L) || !Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return [L, a, b];
 }
 
 const PALETTE_SWATCHES: Array<{
@@ -72,12 +85,46 @@ export function StrandColourView({
   showLightingComparison = false,
   showPaletteReference = false,
   isLivePreview = false,
+  predictedResult = null,
   onLevelChange,
   onShadeChange,
 }: StrandColourViewProps) {
   const context = useApp();
+  const isChemist = context?.mode === "CHEMIST";
+  const [greyMat, setGreyMat] = useState<boolean>(Boolean(predictedResult));
   const isMultiBlend = (activeSpec.blendShades?.length ?? 0) >= 2;
   const previewShade = getHairPreviewShade(activeSpec);
+
+  const labD65 = parseLabTuple(predictedResult?.illuminant_labs?.D65 ?? predictedResult?.lab_measurement);
+  const labWarm = parseLabTuple(predictedResult?.illuminant_labs?.A);
+  const labCool = parseLabTuple(predictedResult?.illuminant_labs?.SALON_LED);
+  const hasSpectralPrediction = labD65 !== null;
+
+  const targetDayHex = getDisplayedHairColor(
+    previewShade.base,
+    "DAYLIGHT",
+    previewShade.referenceColour
+  );
+  const predictedDayHex = labD65 ? cielabD65ToHex(labD65[0], labD65[1], labD65[2]) : null;
+  const predictedWarmHex = labWarm
+    ? cielabD65ToHex(labWarm[0], labWarm[1], labWarm[2])
+    : predictedDayHex
+      ? getDisplayedHairColor(predictedDayHex, "WARM", true)
+      : null;
+  const predictedCoolHex = labCool
+    ? cielabD65ToHex(labCool[0], labCool[1], labCool[2])
+    : predictedDayHex
+      ? getDisplayedHairColor(predictedDayHex, "COOL", true)
+      : null;
+  const predictedHexMap =
+    predictedDayHex && predictedWarmHex && predictedCoolHex
+      ? {
+          DAYLIGHT: predictedDayHex,
+          WARM: predictedWarmHex,
+          COOL: predictedCoolHex,
+        }
+      : undefined;
+
   const activeColorimetry = computeHairColorimetry(
     activeSpec.level,
     activeSpec.primaryTone,
@@ -90,27 +137,40 @@ export function StrandColourView({
     activeSpec.primaryTone,
     activeSpec.secondaryTone ?? null
   );
-  const displayDayHex = getDisplayedHairColor(
-    previewShade.base,
-    "DAYLIGHT",
-    previewShade.referenceColour
-  );
-  const displayWarmHex = getDisplayedHairColor(
-    previewShade.base,
-    "WARM",
-    previewShade.referenceColour
-  );
-  const displayCoolHex = getDisplayedHairColor(
-    previewShade.base,
-    "COOL",
-    previewShade.referenceColour
-  );
+  const displayDayHex = predictedHexMap?.DAYLIGHT ?? targetDayHex;
+  const displayWarmHex =
+    predictedHexMap?.WARM ??
+    getDisplayedHairColor(previewShade.base, "WARM", previewShade.referenceColour);
+  const displayCoolHex =
+    predictedHexMap?.COOL ??
+    getDisplayedHairColor(previewShade.base, "COOL", previewShade.referenceColour);
   const activeDisplayHex =
     lightingMode === "WARM"
       ? displayWarmHex
       : lightingMode === "COOL"
       ? displayCoolHex
       : displayDayHex;
+  const swatchShadeForMode = (mode: LightingMode) => {
+    const predHex = predictedHexMap?.[mode];
+    if (predHex) return buildShadeFromHex(predHex);
+    return lightPhotoShade(previewShade, mode);
+  };
+  const activeDeltaEShift = hasSpectralPrediction
+    ? lightingMode === "WARM"
+      ? (predictedResult?.metamerism_d65_to_a ?? estimateIlluminantShiftDeltaE(displayDayHex, "WARM"))
+      : lightingMode === "COOL"
+        ? (predictedResult?.metamerism_d65_to_led ?? estimateIlluminantShiftDeltaE(displayDayHex, "COOL"))
+        : 0
+    : lightingMode === "WARM"
+      ? estimateIlluminantShiftDeltaE(previewShade.base, "WARM")
+      : lightingMode === "COOL"
+        ? estimateIlluminantShiftDeltaE(previewShade.base, "COOL")
+        : 0;
+  const matchPct =
+    predictedResult?.predicted_delta_e00 != null
+      ? deltaEToMatchPercent(predictedResult.predicted_delta_e00)
+      : null;
+  const matchInfo = matchPct != null ? getMatchAccuracyInfo(matchPct, !isChemist) : null;
 
   const selectedPreset = PALETTE_SWATCHES.find((swatch) =>
     swatch.level === activeSpec.level &&
@@ -134,6 +194,8 @@ export function StrandColourView({
           isBleached={activeSpec.isBleached}
           blendCount={isMultiBlend ? activeSpec.blendShades!.length : 0}
           showLightingComparison={showLightingComparison}
+          proofingMat={greyMat}
+          predictedDisplayHexes={predictedHexMap}
           className="h-full"
         />
       </div>
@@ -156,35 +218,87 @@ export function StrandColourView({
         </div>
 
         <figure className="space-y-2.5 text-center">
-          {/* Realistic curved cylindrical hair tress swatch with directional specular luster */}
-          <div className="mx-auto w-full max-w-48 overflow-hidden rounded-2xl border border-white/20 bg-neutral-900 shadow-lg">
-            <div className="relative h-28 w-full">
-              <HairPhotoSwatch
-                className="block h-full w-full object-cover scale-105"
-                shade={lightPhotoShade(previewShade, lightingMode)}
-                greyPercentage={activeSpec.greyPercentage || 0}
-              />
-              {/* Cylindrical hair-bundle shadow & dual specular rim */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  background:
-                    "linear-gradient(90deg, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.08) 28%, rgba(255,255,255,0.14) 50%, rgba(0,0,0,0.12) 74%, rgba(0,0,0,0.48) 100%)",
-                }}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-1/3 h-6 opacity-45 mix-blend-screen"
-                style={{
-                  background: `radial-gradient(ellipse at 50% 50%, ${activeDisplayHex} 0%, transparent 72%)`,
-                }}
-              />
-              <span className="absolute bottom-1.5 right-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white/90 border border-white/15">
-                {lightingMode === "WARM" ? "3000K" : lightingMode === "COOL" ? "4000K" : "D65"}
-              </span>
+          {/* Neutral 18% grey proofing mat eliminates Obsidian simultaneous-contrast brightening */}
+          <div
+            className={`mx-auto w-full max-w-52 rounded-2xl transition-colors ${
+              greyMat ? "bg-[#777777] p-2.5 border border-neutral-500/60" : ""
+            }`}
+          >
+            <div className="overflow-hidden rounded-xl border border-white/20 bg-neutral-900 shadow-lg">
+              <div className="relative h-28 w-full">
+                <HairPhotoSwatch
+                  className="block h-full w-full object-cover scale-105"
+                  shade={swatchShadeForMode(lightingMode)}
+                  greyPercentage={activeSpec.greyPercentage || 0}
+                />
+                {/* Ultra-subtle cylindrical edge shading (avoids shifting perceived mean tone/hue) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background:
+                      "linear-gradient(90deg, rgba(0,0,0,0.12) 0%, rgba(0,0,0,0) 22%, rgba(255,255,255,0.06) 50%, rgba(0,0,0,0) 78%, rgba(0,0,0,0.12) 100%)",
+                  }}
+                />
+                <span className="absolute bottom-1.5 right-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white/90 border border-white/15">
+                  {lightingMode === "WARM" ? "3000K" : lightingMode === "COOL" ? "4000K" : "D65"}
+                </span>
+                {hasSpectralPrediction && (
+                  <span
+                    data-testid="spectral-preview-badge"
+                    className="absolute top-1.5 left-1.5 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-300 border border-emerald-500/40"
+                  >
+                    {isChemist ? "KM Spectral" : "Formula Preview"}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
+          <div className="flex justify-center">
+            <button
+              type="button"
+              aria-pressed={greyMat}
+              onClick={() => setGreyMat((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+                greyMat
+                  ? "border-neutral-400 bg-neutral-700 text-white"
+                  : "border-neutral-700 bg-neutral-900 text-neutral-400 hover:text-white"
+              }`}
+            >
+              <Contrast className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>{greyMat ? "18% Grey Mat: On" : "18% Grey Mat: Off"}</span>
+            </button>
+          </div>
+          {hasSpectralPrediction && predictedDayHex && (
+            <div className="mx-auto max-w-52 rounded-xl border border-neutral-800 bg-neutral-900/70 p-2 space-y-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
+                <div className="space-y-0.5">
+                  <div
+                    className={`h-7 rounded-md border border-white/15 ${greyMat ? "ring-2 ring-[#777777]" : ""}`}
+                    style={{ backgroundColor: targetDayHex }}
+                  />
+                  <span className="block text-[9px] font-bold text-neutral-400">Target (D65)</span>
+                </div>
+                <div className="space-y-0.5">
+                  <div
+                    className={`h-7 rounded-md border border-white/15 ${greyMat ? "ring-2 ring-[#777777]" : ""}`}
+                    style={{ backgroundColor: activeDisplayHex }}
+                  />
+                  <span className="block text-[9px] font-bold text-amber-300">
+                    Predicted ({lightingMode === "WARM" ? "3000K" : lightingMode === "COOL" ? "4000K" : "D65"})
+                  </span>
+                </div>
+              </div>
+              {matchInfo && (
+                <span className={`inline-flex items-center justify-center rounded-md border px-2 py-0.5 text-[10px] font-bold ${matchInfo.badgeClass}`}>
+                  {matchInfo.badgeText}
+                  {isChemist && predictedResult?.predicted_delta_e00 != null
+                    ? ` · ΔE₀₀ ${predictedResult.predicted_delta_e00.toFixed(1)}`
+                    : ""}
+                </span>
+              )}
+            </div>
+          )}
           <figcaption>
             <span className="block text-xs font-black text-white">
               {exposedPigment?.name ?? (isMultiBlend ? `Custom ${activeSpec.blendShades!.length}-Colour Blend` : activeShadeInfo.name)}
@@ -192,18 +306,20 @@ export function StrandColourView({
             <span className="block text-[10px] text-neutral-400">
               {exposedPigment
                 ? "Exposed pigment"
-                : isMultiBlend
-                  ? "Blended Kubelka-Munk shade"
-                  : activeColorimetry.undertoneSummaryEn}
+                : hasSpectralPrediction
+                  ? isChemist
+                    ? `Kubelka-Munk 380–750 nm · ${predictedResult?.swatch_lab_calibrated ? "Lab-calibrated" : "Provisional"}`
+                    : "Predicted result for your mixed bowl"
+                  : isMultiBlend
+                    ? "Blended Kubelka-Munk shade"
+                    : activeColorimetry.undertoneSummaryEn}
             </span>
             <span className="mt-0.5 block font-mono text-[10px] text-amber-300/90">
-              {activeDisplayHex.toUpperCase()} • ΔE₀₀ shift{" "}
-              {lightingMode === "WARM"
-                ? estimateIlluminantShiftDeltaE(previewShade.base, "WARM").toFixed(1)
-                : lightingMode === "COOL"
-                  ? estimateIlluminantShiftDeltaE(previewShade.base, "COOL").toFixed(1)
-                  : "0.0"}{" "}
-              vs D65
+              {activeDisplayHex.toUpperCase()} • ΔE₀₀ shift {activeDeltaEShift.toFixed(1)} vs D65
+            </span>
+            <span className="mt-1 inline-flex items-center justify-center gap-1 text-[10px] text-neutral-400">
+              <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Turn off Night Shift / True Tone for accurate colour</span>
             </span>
           </figcaption>
         </figure>
@@ -265,7 +381,7 @@ export function StrandColourView({
               >
                 <HairPhotoSwatch
                   className="w-full h-5 rounded-md border border-white/15 mb-1 object-cover block"
-                  shade={lightPhotoShade(previewShade, lt.mode)}
+                  shade={swatchShadeForMode(lt.mode)}
                   greyPercentage={activeSpec.greyPercentage || 0}
                 />
                 <span className="flex items-center justify-center gap-1 text-[9px] font-bold text-neutral-200">
@@ -320,8 +436,8 @@ export function StrandColourView({
         <div className="lg:col-span-12">
           <ClientPhotoTryOn
             photoDataUrl={context.clientPhoto}
-            targetHex={previewShade.base}
-            rootHex={technique === "SHADOW_ROOT" || technique === "BALAYAGE" ? previewShade.shadow : previewShade.base}
+            targetHex={activeDisplayHex}
+            rootHex={technique === "SHADOW_ROOT" || technique === "BALAYAGE" ? previewShade.shadow : activeDisplayHex}
             targetLevel={activeSpec.level}
             greyPercentage={activeSpec.greyPercentage || 0}
             technique={technique}

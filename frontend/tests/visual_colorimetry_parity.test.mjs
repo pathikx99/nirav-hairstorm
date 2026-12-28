@@ -127,3 +127,19 @@ test('Production TONE_CURVES & compound blend match physical spectrophotometric 
   const meanDe00 = deltaEs.reduce((a, b) => a + b, 0) / deltaEs.length;
   assert.ok(meanDe00 <= 0.35, `Mean physical CIEDE2000 (${meanDe00.toFixed(3)}) exceeds 0.35`);
 });
+
+test('cielabD65ToHex round-trips accurately and getDisplayedHairColor applies no darkening bias', () => {
+  const { TONE_CURVES, cielabD65ToHex, hexToCielab, ciede2000Lab, getDisplayedHairColor } = hairColorimetry;
+
+  for (const tone of ['NATURAL', 'GOLD', 'COPPER', 'RED', 'VIOLET', 'ASH']) {
+    for (const lvl of [2, 4, 6, 8, 10]) {
+      const hex = TONE_CURVES[tone].levels[lvl].base;
+      const [L, a, b] = hexToCielab(hex);
+      const roundTripped = cielabD65ToHex(L, a, b);
+      const [L2, a2, b2] = hexToCielab(roundTripped);
+      const err = ciede2000Lab(L, a, b, L2, a2, b2);
+      assert.ok(err <= 0.5, `Round-trip CIEDE2000=${err.toFixed(3)} too high for ${tone} L${lvl} (${hex} -> ${roundTripped})`);
+      assert.equal(getDisplayedHairColor(hex, 'DAYLIGHT', false), hex);
+    }
+  }
+});

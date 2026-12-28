@@ -126,6 +126,13 @@ export interface RegionFormulationPlan {
   porosity_compensation_notes?: string | null;
 }
 
+export interface LabMeasurement {
+  l_star?: number | string | null;
+  a_star?: number | string | null;
+  b_star?: number | string | null;
+  status?: string;
+}
+
 export interface PredictedResult {
   universal_colour?: {
     level: UniversalLevel;
@@ -133,11 +140,12 @@ export interface PredictedResult {
     secondary_tone?: ToneFamily | null;
     tone_intensity: ToneIntensity;
   } | null;
-  lab_measurement?: {
-    l_star?: number | string | null;
-    a_star?: number | string | null;
-    b_star?: number | string | null;
-    status?: string;
+  lab_measurement?: LabMeasurement | null;
+  illuminant_labs?: {
+    D65?: LabMeasurement;
+    A?: LabMeasurement;
+    SALON_LED?: LabMeasurement;
+    [key: string]: LabMeasurement | undefined;
   } | null;
   predicted_delta_e00?: number | null;
   metamerism_d65_to_a?: number | null;

@@ -659,6 +659,7 @@ def get_physical_swatch_lab_map() -> dict[str, Any]:
         return _PHYSICAL_SWATCH_CACHE
 
     by_brand_code: dict[tuple[str, str], tuple[float, float, float]] = {}
+    by_brand_line_code: dict[tuple[str, str, str], tuple[float, float, float]] = {}
     by_uhcr_key: dict[tuple[int, str, str | None], tuple[float, float, float]] = {}
 
     swatches_path = (
@@ -677,9 +678,12 @@ def get_physical_swatch_lab_map() -> dict[str, Any]:
                     float(lab["b_star"]),
                 )
                 mfg = str(sw.get("manufacturer", "")).strip().lower()
+                line = str(sw.get("product_line", "")).strip().lower()
                 code = str(sw.get("shade_code", "")).strip().upper()
                 if mfg and code:
                     by_brand_code[(mfg, code)] = coords
+                    if line:
+                        by_brand_line_code[(mfg, line, code)] = coords
                 lvl = int(sw.get("uhcr_level", 7))
                 p_tone = str(sw.get("primary_tone", "NATURAL")).upper()
                 s_tone_raw = sw.get("secondary_tone")
@@ -690,6 +694,7 @@ def get_physical_swatch_lab_map() -> dict[str, Any]:
 
     _PHYSICAL_SWATCH_CACHE = {
         "by_brand_code": by_brand_code,
+        "by_brand_line_code": by_brand_line_code,
         "by_uhcr_key": by_uhcr_key,
     }
     return _PHYSICAL_SWATCH_CACHE
@@ -698,12 +703,34 @@ def get_physical_swatch_lab_map() -> dict[str, Any]:
 def lookup_physical_swatch_lab(
     manufacturer_name: str,
     shade_code: str,
+    product_line: str | None = None,
 ) -> tuple[float, float, float] | None:
-    """Returns measured Konica Minolta CIELAB coordinates for a brand shade if available."""
+    """Returns measured Konica Minolta CIELAB coordinates for a brand shade if available.
+
+    When ``product_line`` is supplied, matches strictly within that product line so
+    shared shade notations across lines (e.g. Koleston Perfect vs Color Touch) do not collide.
+    """
     cache = get_physical_swatch_lab_map()
-    by_brand_code: dict[tuple[str, str], tuple[float, float, float]] = cache["by_brand_code"]
     mfg_lower = (manufacturer_name or "").strip().lower()
     code_upper = (shade_code or "").strip().upper()
+
+    if product_line is not None:
+        line_lower = product_line.strip().lower()
+        by_brand_line_code: dict[tuple[str, str, str], tuple[float, float, float]] = cache.get(
+            "by_brand_line_code", {}
+        )
+        if (mfg_lower, line_lower, code_upper) in by_brand_line_code:
+            return by_brand_line_code[(mfg_lower, line_lower, code_upper)]
+        for (mfg_key, line_key, c_key), coords in by_brand_line_code.items():
+            if (
+                c_key == code_upper
+                and line_key == line_lower
+                and (mfg_key in mfg_lower or mfg_lower in mfg_key)
+            ):
+                return coords
+        return None
+
+    by_brand_code: dict[tuple[str, str], tuple[float, float, float]] = cache["by_brand_code"]
     if (mfg_lower, code_upper) in by_brand_code:
         return by_brand_code[(mfg_lower, code_upper)]
     for (mfg_key, c_key), coords in by_brand_code.items():
@@ -893,6 +920,8 @@ def predict_formulation_spectral_outcome(
 
     return {
         "predicted_lab": (round(lab_d65[0], 2), round(lab_d65[1], 2), round(lab_d65[2], 2)),
+        "predicted_lab_a": (round(lab_a[0], 2), round(lab_a[1], 2), round(lab_a[2], 2)),
+        "predicted_lab_led": (round(lab_led[0], 2), round(lab_led[1], 2), round(lab_led[2], 2)),
         "predicted_lch": (round(lab_d65[0], 2), round(chroma, 2), round(hue_deg, 2)),
         "target_reference_lab": (
             round(target_lab[0], 2),

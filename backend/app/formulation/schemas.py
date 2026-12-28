@@ -593,6 +593,10 @@ class PredictedResult(BaseModel):
         default=None,
         description="Predicted CIELAB coordinates if empirical model available.",
     )
+    illuminant_labs: dict[str, CIELABMeasurement] | None = Field(
+        default=None,
+        description="Predicted CIELAB coordinates per standard illuminant (D65, A, SALON_LED) from 38-band Kubelka-Munk simulation.",
+    )
     predicted_delta_e00: float | None = Field(
         default=None,
         description="Predicted CIEDE2000 colour difference ΔE00 from ideal target colour under D65.",

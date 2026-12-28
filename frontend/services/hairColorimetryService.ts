@@ -491,6 +491,46 @@ export function hexToCielab(hex: string): [number, number, number] {
   ];
 }
 
+/**
+ * Exact inverse of hexToCielab under D65 reference white (0.95047, 1.0, 1.08883).
+ * Used to render Kubelka-Munk spectral CIELAB predictions (including CIE-adapted
+ * Illuminant A / 4000K Salon LED values) faithfully on sRGB displays.
+ */
+export function cielabD65ToHex(L: number, a: number, b: number): string {
+  const fy = (Math.max(0, Math.min(100, L)) + 16.0) / 116.0;
+  const fx = fy + a / 500.0;
+  const fz = fy - b / 200.0;
+
+  const invF = (t: number) => {
+    const t3 = t * t * t;
+    return t3 > 0.008856451679 ? t3 : (t - 16.0 / 116.0) / 7.787037;
+  };
+
+  const X = Math.max(0, invF(fx) * 0.95047);
+  const Y = Math.max(0, invF(fy) * 1.0);
+  const Z = Math.max(0, invF(fz) * 1.08883);
+
+  const linR = +3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z;
+  const linG = -0.969266 * X + 1.8760108 * Y + 0.041556 * Z;
+  const linB = +0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z;
+
+  return rgbToHex(linearToSrgbByte(linR), linearToSrgbByte(linG), linearToSrgbByte(linB));
+}
+
+export function buildShadeFromHex(baseHex: string): {
+  base: string;
+  shadow: string;
+  highlight: string;
+  referenceColour: boolean;
+} {
+  return {
+    base: baseHex,
+    shadow: adjustLightness(baseHex, 0.62),
+    highlight: adjustLightness(baseHex, 1.32),
+    referenceColour: true,
+  };
+}
+
 export function ciede2000Lab(
   L1: number,
   a1: number,
@@ -570,18 +610,15 @@ export function getGreyFibreColor(mode: "DAYLIGHT" | "WARM" | "COOL"): string {
   return applyMetamerism("#a49f98", mode);
 }
 
-// Perceptual lightness normalization in OKLab so dark levels keep rich melanin depth
-// without crushing highlights or shifting hue in gamma-encoded sRGB.
+// Applies illuminant adaptation without artificial darkening/desaturation so
+// screen swatches stay aligned with calibrated CIELAB reference measurements.
 export function getDisplayedHairColor(
   hex: string,
   mode: Parameters<typeof applyMetamerism>[1],
   referenceColour = false
 ): string {
-  const lit = applyMetamerism(hex, mode);
-  if (referenceColour) return lit;
-  const [L, a, b] = hexToOklab(lit);
-  const scaledL = Math.max(0.02, Math.min(0.98, L * 0.935));
-  return oklabToHex(scaledL, a * 0.98, b * 0.98);
+  void referenceColour;
+  return applyMetamerism(hex, mode);
 }
 
 /**

@@ -840,11 +840,19 @@ class FormulationEngine:
             warnings=warnings,
         )
 
+        target_prod = getattr(target_shade, "product", None) if target_shade is not None else None
+        target_line = getattr(target_prod, "product_line", None) if target_prod is not None else None
+        target_line_name = getattr(target_line, "name", None) if target_line is not None else None
         if (
             target_shade is not None
             and not is_closest_target_match
             and not any("TIER1_SAME_BRAND_BLEND" in stg.rules_applied for stg in stages)
-            and lookup_physical_swatch_lab(manufacturer.name, target_shade.shade_code) is not None
+            and lookup_physical_swatch_lab(
+                manufacturer.name,
+                target_shade.shade_code,
+                product_line=target_line_name,
+            )
+            is not None
         ):
             predicted_result = predicted_result.model_copy(
                 update={"swatch_lab_calibrated": True}
@@ -4165,6 +4173,8 @@ class FormulationEngine:
         )
 
         pred_lab = spec["predicted_lab"]
+        pred_lab_a = spec["predicted_lab_a"]
+        pred_lab_led = spec["predicted_lab_led"]
         delta_e = float(spec["delta_e00_from_target"])
         meta_a = float(spec["metamerism_d65_to_a"])
         meta_led = float(spec["metamerism_d65_to_led"])
@@ -4202,6 +4212,26 @@ class FormulationEngine:
                 b_star=Decimal(str(pred_lab[2])),
                 status=MeasurementStatusEnum.PROVISIONAL,
             ),
+            illuminant_labs={
+                "D65": CIELABMeasurement(
+                    l_star=Decimal(str(pred_lab[0])),
+                    a_star=Decimal(str(pred_lab[1])),
+                    b_star=Decimal(str(pred_lab[2])),
+                    status=MeasurementStatusEnum.PROVISIONAL,
+                ),
+                "A": CIELABMeasurement(
+                    l_star=Decimal(str(pred_lab_a[0])),
+                    a_star=Decimal(str(pred_lab_a[1])),
+                    b_star=Decimal(str(pred_lab_a[2])),
+                    status=MeasurementStatusEnum.PROVISIONAL,
+                ),
+                "SALON_LED": CIELABMeasurement(
+                    l_star=Decimal(str(pred_lab_led[0])),
+                    a_star=Decimal(str(pred_lab_led[1])),
+                    b_star=Decimal(str(pred_lab_led[2])),
+                    status=MeasurementStatusEnum.PROVISIONAL,
+                ),
+            },
             predicted_delta_e00=delta_e,
             metamerism_d65_to_a=meta_a,
             metamerism_d65_to_led=meta_led,

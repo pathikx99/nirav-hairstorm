@@ -219,3 +219,27 @@ def test_grey_coverage_calibration_no_two_tone_inversions():
             f"Inverted {grey}% grey ΔE00 for L7 COPPER/GOLD: "
             f"exact={ex['delta_e00_from_target']} vs missing={ms['delta_e00_from_target']}"
         )
+
+
+def test_multi_illuminant_labs_and_product_line_swatch_keying():
+    """Spectral predictions expose D65/A/SALON_LED CIELAB and swatch lookup scopes by product_line."""
+    from backend.app.universal_colour.kubelka_munk import lookup_physical_swatch_lab
+
+    outcome = predict_formulation_spectral_outcome(
+        start_level=5,
+        target_level=7,
+        target_primary_tone="COPPER",
+        target_secondary_tone="GOLD",
+        target_intensity="STANDARD",
+        dye_components=[("COPPER", "GOLD", 1.0)],
+        developer_pct=9.0,
+    )
+    for key in ("predicted_lab", "predicted_lab_a", "predicted_lab_led"):
+        lab = outcome[key]
+        assert len(lab) == 3
+        assert 0.0 <= lab[0] <= 100.0
+    assert outcome["predicted_lab"] != outcome["predicted_lab_a"]
+
+    assert lookup_physical_swatch_lab("Wella Professionals", "7/1", product_line="Koleston Perfect ME+") is not None
+    assert lookup_physical_swatch_lab("Wella Professionals", "7/1", product_line="Color Touch") is None
+    assert lookup_physical_swatch_lab("Wella Professionals", "7/1") is not None
