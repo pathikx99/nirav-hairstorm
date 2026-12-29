@@ -336,18 +336,13 @@ export function EasyStylistRecipeView({
         </div>
       )}
 
-      {/* Side-by-Side Mixing & Apply Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* CARD A: 1. MIX */}
-        <div className="lg:col-span-7 rounded-3xl border border-neutral-800 bg-neutral-900/90 p-4 sm:p-5 flex flex-col gap-3.5 shadow-xl">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-2.5">
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-neutral-950 text-xs font-black">
-                1
-              </span>
-              <h2 className="text-sm sm:text-base font-black text-white">
-                Mix{targetRegionName !== "All Hair" ? ` (${targetRegionName})` : ""}
-              </h2>
+      {/* Full-Width Mixing Card */}
+      <div className="w-full rounded-3xl border border-neutral-800 bg-neutral-900/90 p-4 sm:p-5 flex flex-col gap-3.5 shadow-xl">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-2.5">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm sm:text-base font-black text-white">
+              Mix{targetRegionName !== "All Hair" ? ` (${targetRegionName})` : ""}
+            </h2>
               {stages.length > 1 && manufacturers && manufacturers.length > 1 && onStageBrandChange && (
                 <select
                   aria-label={`Bowl ${primaryStage.stage_number} brand`}
@@ -389,6 +384,13 @@ export function EasyStylistRecipeView({
               </div>
               <span className="rounded-lg bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-1 text-xs font-mono font-black text-emerald-300">
                 {totalBowlWeight}g total
+              </span>
+              <span
+                title={`Keep on hair for ${dwellMinutes} minutes; check visually before rinsing.`}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-1 text-xs font-mono font-black text-emerald-200 whitespace-nowrap"
+              >
+                <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+                <span>Keep for {dwellMinutes} min</span>
               </span>
             </div>
           </div>
@@ -539,27 +541,20 @@ export function EasyStylistRecipeView({
               </>
             )}
           </div>
-          {!hasDev && (
-            <p className="text-[11px] text-sky-200/90">No mixing cream needed for this step.</p>
-          )}
-        </div>
+        {!hasDev && (
+          <p className="text-[11px] text-sky-200/90">No mixing cream needed for this step.</p>
+        )}
 
-        {/* CARD B: 2. PROCESSING TIME */}
-        <div className="lg:col-span-5 rounded-3xl border border-emerald-500/35 bg-neutral-900/90 p-4 sm:p-5 flex flex-col justify-between shadow-xl space-y-3">
-          <div className="flex items-center justify-between gap-2 border-b border-neutral-800 pb-2.5">
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-neutral-950 text-xs font-black">
-                2
-              </span>
-              <h2 className="text-sm sm:text-base font-black text-white">
-                Processing Time
-              </h2>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-800/80 pt-3">
+          <p className="text-[11px] text-neutral-400">
+            Check visually before rinsing{stages.length > 1 ? ` (Bowl ${primaryStage.stage_number})` : ""}.
+          </p>
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handleSpeakRecipe}
               aria-label={speaking ? "Stop reading recipe aloud" : "Read recipe aloud"}
-              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-black transition-all cursor-pointer ${
+              className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-black transition-all cursor-pointer ${
                 speaking
                   ? "bg-rose-500 text-white animate-pulse"
                   : "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35"
@@ -572,31 +567,16 @@ export function EasyStylistRecipeView({
               )}
               <span>{speaking ? "Stop" : "Listen"}</span>
             </button>
+            {onViewSteps && (
+              <button
+                type="button"
+                onClick={onViewSteps}
+                className="rounded-lg border border-neutral-700 bg-neutral-950/70 hover:bg-neutral-800 px-3 py-1.5 text-[11px] font-bold text-amber-300 transition-colors cursor-pointer"
+              >
+                See how to apply →
+              </button>
+            )}
           </div>
-
-          <div className="rounded-2xl border border-emerald-500/30 bg-neutral-950/80 px-4 py-6 text-center space-y-2">
-            <Clock className="mx-auto h-6 w-6 text-emerald-400" aria-hidden="true" />
-            <p className="text-4xl font-mono font-black text-white tracking-tight">
-              {dwellMinutes} <span className="text-xl text-emerald-300">min</span>
-            </p>
-            <p className="text-xs font-bold text-emerald-200">
-              Keep on hair for {dwellMinutes} minutes
-              {stages.length > 1 ? ` (Bowl ${primaryStage.stage_number})` : ""}
-            </p>
-            <p className="text-[11px] text-neutral-400">
-              Check visually before rinsing.
-            </p>
-          </div>
-
-          {onViewSteps && (
-            <button
-              type="button"
-              onClick={onViewSteps}
-              className="w-full rounded-xl border border-neutral-800 bg-neutral-950/70 hover:bg-neutral-800 px-3 py-2 text-xs font-bold text-amber-300 transition-colors cursor-pointer"
-            >
-              See how to apply →
-            </button>
-          )}
         </div>
       </div>
     </div>
