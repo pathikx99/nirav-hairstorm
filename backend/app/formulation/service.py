@@ -991,7 +991,6 @@ class FormulationService:
                     f"Close Match Only (ΔE₀₀ {best_de:.1f} > 4.0): True pastel/vivid accuracy may require "
                     "pre-lightening or a direct/semi-permanent dye — always run a strand test first."
                 )
-                switch_reason = f"{switch_reason} {close_match_note}"
                 updated_warnings.append(close_match_note)
             if updated_rec is not None:
                 updated_rec = updated_rec.model_copy(

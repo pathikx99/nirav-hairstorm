@@ -477,7 +477,7 @@ export default function StartingHairPage() {
 
             <div className="flex items-center gap-2 shrink-0">
               <span className="text-xs font-bold text-amber-400 hidden sm:inline">
-                {safetyExpanded ? (isChemist ? "Collapse Checkpoints ▲" : "Hide ▲") : (isChemist ? "Review All Checkpoints ▼" : "Open ▼")}
+                {safetyExpanded ? (isChemist ? "Collapse Checkpoints" : "Hide") : (isChemist ? "Review All Checkpoints" : "Open")}
               </span>
               <span className="text-sm text-neutral-400">
                 {safetyExpanded ? "▲" : "▼"}

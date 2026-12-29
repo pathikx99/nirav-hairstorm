@@ -200,7 +200,7 @@ export function LogStrandTestModal({
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="p-5 space-y-3.5 text-xs">
+      <form onSubmit={handleSubmit} noValidate className="p-5 space-y-3.5 text-xs">
         {brandStatus && (
           <div className="rounded-xl border border-neutral-800 bg-neutral-900/70 px-3 py-2 text-[11px] text-neutral-300">
             <span className="font-bold text-white">{brandStatus.manufacturer}:</span>{" "}

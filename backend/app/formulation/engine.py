@@ -924,7 +924,37 @@ class FormulationEngine:
                                             }
                                         )
                                     synced_products.append(prod)
-                                stages[stg_idx] = stg.model_copy(update={"products": synced_products})
+                                # Merge duplicate tubes sharing (product_id, shade_code) within one bowl
+                                # (e.g. solver blend + appended secondary-tone booster both picking 0-55).
+                                merged_products: list[ProductComponentFormula] = []
+                                merged_idx: dict[tuple[object, str], int] = {}
+                                for mp in synced_products:
+                                    m_key = (mp.product_id, (mp.shade_code or "").strip().upper())
+                                    if m_key[1] and m_key in merged_idx:
+                                        existing_i = merged_idx[m_key]
+                                        prev = merged_products[existing_i]
+                                        comb_w = (
+                                            (prev.weight_grams or Decimal("0.0"))
+                                            + (mp.weight_grams or Decimal("0.0"))
+                                        ).quantize(Decimal("0.1"))
+                                        comb_p = (prev.parts + mp.parts).quantize(Decimal("0.01"))
+                                        comb_note = (
+                                            f"{prev.notes} + {mp.notes}"
+                                            if (prev.notes and mp.notes and mp.notes not in prev.notes)
+                                            else (prev.notes or mp.notes)
+                                        )
+                                        merged_products[existing_i] = prev.model_copy(
+                                            update={
+                                                "weight_grams": comb_w,
+                                                "parts": comb_p,
+                                                "notes": comb_note,
+                                            }
+                                        )
+                                    else:
+                                        if m_key[1]:
+                                            merged_idx[m_key] = len(merged_products)
+                                        merged_products.append(mp)
+                                stages[stg_idx] = stg.model_copy(update={"products": merged_products})
 
                             stages_by_num = {s.stage_number: s for s in stages}
                             region_plans = [
