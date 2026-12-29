@@ -1063,23 +1063,30 @@ export function HairColourWheel({
   const [browserOpen, setBrowserOpen] = useState(false);
   const [wheelColorMode, setWheelColorMode] = useState<WheelColorMode>("BRAND_PIGMENT");
   const [justApplied, setJustApplied] = useState(false);
+  const [selfCommittedKey, setSelfCommittedKey] = useState<string | null>(null);
 
   // Sync smoothly when parent props change externally (e.g. Quick Picks, Lookbook, hydration)
+  // — but ignore echoes of our own commitSingle / commitMix updates so Mix 2-3 stays open after slot #1!
   if (externalKey !== prevExternalKey) {
     setPrevExternalKey(externalKey);
-    const isExtMulti = Boolean(blendSelections && blendSelections.length >= 2);
-    setDraftBlend(isExtMulti ? confirmedBlend : []);
-    setPreviewIntensity(intensity);
-    setEditingSlotIdx(null);
-    setPreviewSectorId(null);
-    setJustApplied(false);
-    if (isExtMulti) {
-      setMixModeEnabled(true);
-      setPreviewLevel(confirmedBlend[0].level);
+    if (selfCommittedKey !== null && externalKey === selfCommittedKey) {
+      setSelfCommittedKey(null);
     } else {
-      setPreviewLevel(selectedLevel);
-      if (blendSelections === undefined || blendSelections.length < 2) {
-        setMixModeEnabled(false);
+      const isExtMulti = Boolean(blendSelections && blendSelections.length >= 2);
+      setSelfCommittedKey(null);
+      setDraftBlend(isExtMulti ? confirmedBlend : []);
+      setPreviewIntensity(intensity);
+      setEditingSlotIdx(null);
+      setPreviewSectorId(null);
+      setJustApplied(false);
+      if (isExtMulti) {
+        setMixModeEnabled(true);
+        setPreviewLevel(confirmedBlend[0].level);
+      } else {
+        setPreviewLevel(selectedLevel);
+        if (blendSelections === undefined || blendSelections.length < 2) {
+          setMixModeEnabled(false);
+        }
       }
     }
   }
@@ -1388,11 +1395,20 @@ export function HairColourWheel({
         percentage: 100,
       },
     ];
+    const summary = summarizeWheelBlend(single, nextInt, 60);
+    const nextKey = buildExternalKey(
+      summary.level,
+      summary.primaryTone,
+      summary.secondaryTone,
+      summary.intensity,
+      undefined
+    );
+    setSelfCommittedKey(nextKey !== externalKey ? nextKey : null);
     setDraftBlend(single);
     setPreviewSectorId(null);
     setJustApplied(true);
     if (onBlendChange) {
-      onBlendChange(single, summarizeWheelBlend(single, nextInt, 60));
+      onBlendChange(single, summary);
     } else {
       onSelect(lvl, targetTone, targetSecTone, nextInt);
     }
@@ -1409,6 +1425,14 @@ export function HairColourWheel({
       return;
     }
     const summary = summarizeWheelBlend(nextBlend, nextInt, 60);
+    const nextKey = buildExternalKey(
+      summary.level,
+      summary.primaryTone,
+      summary.secondaryTone,
+      summary.intensity,
+      nextBlend.length >= 2 ? nextBlend : undefined
+    );
+    setSelfCommittedKey(nextKey !== externalKey ? nextKey : null);
     setJustApplied(true);
     if (onBlendChange) {
       onBlendChange(nextBlend, summary);
@@ -1417,38 +1441,16 @@ export function HairColourWheel({
     }
   };
 
-  // Actions: selecting immediately confirms (both single-colour and multi-colour mix!)
+  // Actions:
+  // - Single colour: selecting immediately confirms (no confirm button).
+  // - Mix 2-3: selecting stages a preview; one ✓ tick adds/updates/replaces AND confirms the whole mix.
   const handleStageSector = (sectorId: string) => {
     if (!isMixMode) {
       commitSingle(sectorId, previewLevel, previewIntensity);
       return;
     }
-    const targetSec = findSectorById(sectorId);
-    const candidate = {
-      id: makeBlendSelectionId(sectorId, previewLevel),
-      sectorId,
-      level: previewLevel,
-      tone: targetSec ? targetSec.tone : ("NATURAL" as ToneFamily),
-      secondaryTone: targetSec ? targetSec.secondaryTone : null,
-    };
-    if (safeEditingIdx !== null) {
-      const next = replaceWheelBlendSlot(draftBlend, safeEditingIdx, candidate);
-      setEditingSlotIdx(null);
-      commitMix(next);
-      return;
-    }
-    const dupIdx = draftBlend.findIndex(
-      (item) => getSelectionSectorId(item) === sectorId && item.level === previewLevel
-    );
-    if (draftBlend.length < 3) {
-      if (dupIdx !== -1) return;
-      const next = toggleWheelBlendSelection(draftBlend, candidate, 3);
-      commitMix(next);
-      return;
-    }
-    if (dupIdx !== -1) return;
-    const next = replaceWheelBlendSlot(draftBlend, safeReplaceIdx, candidate);
-    commitMix(next);
+    setPreviewSectorId(sectorId);
+    setJustApplied(false);
   };
 
   const handleStageLevel = (lvl: UniversalLevel) => {
@@ -1466,9 +1468,37 @@ export function HairColourWheel({
       commitSingle(previewSectorId ?? confirmedSectorId, previewLevel, nextInt);
       return;
     }
-    if (draftBlend.length > 0) {
+    if (!hasPreview && draftBlend.length > 0) {
       commitMix(draftBlend, nextInt);
     }
+  };
+
+  // Single-tick confirmation for Mix 2-3 (adds/updates/replaces AND confirms the mix in one step!)
+  const handleCommitPreviewToMix = () => {
+    if (!previewSectorId) return;
+    const targetSec = findSectorById(previewSectorId);
+    const candidate = {
+      id: makeBlendSelectionId(previewSectorId, previewLevel),
+      sectorId: previewSectorId,
+      level: previewLevel,
+      tone: targetSec ? targetSec.tone : ("NATURAL" as ToneFamily),
+      secondaryTone: targetSec ? targetSec.secondaryTone : null,
+    };
+    if (safeEditingIdx !== null) {
+      const next = replaceWheelBlendSlot(draftBlend, safeEditingIdx, candidate);
+      setEditingSlotIdx(null);
+      commitMix(next);
+      return;
+    }
+    if (draftBlend.length < 3) {
+      if (alreadyInDraftIdx !== -1) return;
+      const next = toggleWheelBlendSelection(draftBlend, candidate, 3);
+      commitMix(next);
+      return;
+    }
+    if (alreadyInDraftIdx !== -1) return;
+    const next = replaceWheelBlendSlot(draftBlend, safeReplaceIdx, candidate);
+    commitMix(next);
   };
 
   // Switch between 1 Colour and Mix 2-3 modes
@@ -1476,6 +1506,7 @@ export function HairColourWheel({
     setEditingSlotIdx(null);
     setPreviewSectorId(null);
     setJustApplied(false);
+    setSelfCommittedKey(null);
     setMixModeEnabled(enableMix);
     if (enableMix) {
       // Start completely empty (0/3) unless a multi-colour mix is already saved!
@@ -1690,6 +1721,22 @@ export function HairColourWheel({
     return WHEEL_SECTORS.filter((s) => s.family === browserFilter);
   }, [browserFilter]);
 
+  const canAddToMix =
+    hasPreview &&
+    (safeEditingIdx !== null || alreadyInDraftIdx === -1);
+
+  const mixPrimaryActionLabel = !hasPreview
+    ? "Pick a Colour First"
+    : safeEditingIdx !== null
+      ? `Confirm #${safeEditingIdx + 1}`
+      : draftBlend.length < 3
+        ? alreadyInDraftIdx !== -1
+          ? `Already #${alreadyInDraftIdx + 1}`
+          : `Confirm & Add (${draftBlend.length + 1}/3)`
+        : alreadyInDraftIdx !== -1
+          ? `Already #${alreadyInDraftIdx + 1}`
+          : `Confirm & Replace #${safeReplaceIdx + 1}`;
+
   return (
     <div
       className={`rounded-3xl border border-neutral-800 bg-neutral-900/90 p-4 sm:p-6 shadow-2xl space-y-5 ${className}`}
@@ -1703,7 +1750,7 @@ export function HairColourWheel({
               as="h2"
               description={
                 isMixMode
-                  ? "Tap slices on the wheel to add up to 3 colours — every selection confirms automatically."
+                  ? "Tap a slice to preview, then press the ✓ tick to add and confirm your mix — no second apply step needed."
                   : "Tap any slice on the wheel to select and confirm your colour automatically."
               }
               className="text-lg sm:text-xl font-black text-white tracking-tight flex items-center gap-2"
@@ -1713,13 +1760,17 @@ export function HairColourWheel({
             <span className="rounded-full bg-neutral-800 border border-neutral-700 px-2 py-0.5 text-[10px] font-mono font-bold text-neutral-300">
               24 Tones + Natural
             </span>
-            {isMixMode && draftBlend.length === 0 ? (
+            {isMixMode && hasPreview ? (
               <span className="rounded-full bg-amber-500/20 border border-amber-400/50 px-2.5 py-0.5 text-[10px] font-black text-amber-300">
-                0/3 selected — tap slices to add
+                ● Previewing — press ✓ to confirm
+              </span>
+            ) : isMixMode && draftBlend.length === 0 ? (
+              <span className="rounded-full bg-amber-500/20 border border-amber-400/50 px-2.5 py-0.5 text-[10px] font-black text-amber-300">
+                0/3 selected — pick colours
               </span>
             ) : (
               <span className="rounded-full bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-0.5 text-[10px] font-black text-emerald-300">
-                ✓ {justApplied ? "Confirmed" : "Auto-confirmed"}
+                ✓ {isMixMode ? `${draftBlend.length}-colour mix confirmed` : justApplied ? "Confirmed" : "Auto-confirmed"}
               </span>
             )}
           </div>
@@ -2335,8 +2386,8 @@ export function HairColourWheel({
                     </p>
                     <p className="text-[10px] text-neutral-400 truncate">
                       {draftBlend.length < 3
-                        ? "Tap another slice to add & confirm automatically"
-                        : `3/3 confirmed — next tap replaces #${safeReplaceIdx + 1}`}
+                        ? "Tap a slice on the wheel to preview, then press ✓"
+                        : `3/3 confirmed — tap a slice to replace #${safeReplaceIdx + 1}`}
                     </p>
                   </div>
                 </>
@@ -2357,10 +2408,10 @@ export function HairColourWheel({
                     <p className="text-[10px] text-neutral-400 truncate">
                       {isMixMode
                         ? safeEditingIdx !== null
-                          ? `Editing Slot #${safeEditingIdx + 1} — tap a slice to replace`
+                          ? `Editing Slot #${safeEditingIdx + 1} — press ✓ to confirm`
                           : draftBlend.length < 3
-                            ? `Selected ${draftBlend.length}/3 — tap another slice to add`
-                            : `3/3 confirmed — next tap replaces #${safeReplaceIdx + 1}`
+                            ? "Previewing — press ✓ to add & confirm"
+                            : `Previewing — press ✓ to replace #${safeReplaceIdx + 1}`
                         : "Confirmed automatically — tap any slice to change"}
                     </p>
                   </div>
@@ -2368,18 +2419,40 @@ export function HairColourWheel({
               )}
             </div>
 
-            {isMixMode && safeEditingIdx !== null && (
-              <button
-                type="button"
-                aria-label="Cancel slot edit"
-                onClick={() => {
-                  setEditingSlotIdx(null);
-                  setPreviewSectorId(null);
-                }}
-                className="h-8 px-2.5 rounded-xl border border-neutral-700 bg-neutral-900 hover:bg-neutral-800 text-xs font-bold text-neutral-300 flex items-center justify-center cursor-pointer shrink-0"
-              >
-                Cancel
-              </button>
+            {isMixMode && (hasPreview || safeEditingIdx !== null) && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={!canAddToMix}
+                  onClick={handleCommitPreviewToMix}
+                  aria-label={mixPrimaryActionLabel}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
+                    canAddToMix
+                      ? "bg-emerald-400 hover:bg-emerald-300 text-neutral-950 cursor-pointer shadow-xs"
+                      : "bg-neutral-800 text-neutral-400 cursor-not-allowed"
+                  }`}
+                >
+                  <span aria-hidden="true">✓</span>
+                  <span className="hidden sm:inline">
+                    {safeEditingIdx !== null
+                      ? `Confirm #${safeEditingIdx + 1}`
+                      : draftBlend.length < 3
+                        ? "Confirm"
+                        : `Replace #${safeReplaceIdx + 1}`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Cancel preview"
+                  onClick={() => {
+                    setEditingSlotIdx(null);
+                    setPreviewSectorId(null);
+                  }}
+                  className="h-8 w-8 rounded-xl border border-neutral-700 bg-neutral-900 hover:bg-neutral-800 text-xs font-bold text-neutral-300 flex items-center justify-center cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
             )}
           </div>
 
@@ -2721,13 +2794,13 @@ export function HairColourWheel({
             </div>
             )}
 
-            {/* Mix slot selector (only when editing or 3/3 full in Mix mode) */}
-            {isMixMode && (safeEditingIdx !== null || draftBlend.length >= 3) && (
+            {/* Mix 2-3 single-tick confirmation (no separate Apply Mix button!) */}
+            {isMixMode && (
               <div className="space-y-2">
                 {safeEditingIdx === null && draftBlend.length >= 3 && (
                   <div className="flex items-center justify-between gap-2 rounded-xl border border-neutral-800 bg-neutral-900/80 px-3 py-2">
                     <span className="text-[11px] font-bold text-neutral-300">
-                      Mix is full (3/3). Next tap replaces:
+                      Mix is full (3/3). Replace slot:
                     </span>
                     <div className="flex items-center gap-1" role="group" aria-label="Choose slot to replace">
                       {draftBlend.map((slot, idx) => (
@@ -2748,18 +2821,34 @@ export function HairColourWheel({
                     </div>
                   </div>
                 )}
-                {safeEditingIdx !== null && (
+
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      setEditingSlotIdx(null);
-                      setPreviewSectorId(null);
-                    }}
-                    className="w-full rounded-xl border border-neutral-700 bg-neutral-900 hover:bg-neutral-800 px-3.5 py-2 text-xs font-bold text-neutral-200 cursor-pointer"
+                    disabled={!canAddToMix}
+                    onClick={handleCommitPreviewToMix}
+                    className={`flex-1 inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-black transition-all ${
+                      canAddToMix
+                        ? "bg-emerald-400 hover:bg-emerald-300 text-neutral-950 shadow-sm cursor-pointer"
+                        : "bg-neutral-800 text-neutral-400 cursor-not-allowed"
+                    }`}
                   >
-                    Cancel Slot #{safeEditingIdx + 1} Edit
+                    <span aria-hidden="true">✓</span>
+                    <span>{mixPrimaryActionLabel}</span>
                   </button>
-                )}
+                  {(hasPreview || safeEditingIdx !== null) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingSlotIdx(null);
+                        setPreviewSectorId(null);
+                      }}
+                      className="rounded-xl border border-neutral-700 bg-neutral-900 hover:bg-neutral-800 px-3.5 py-2.5 text-xs font-bold text-neutral-200 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -2949,19 +3038,19 @@ export function HairColourWheel({
 
               {draftBlend.length === 0 && (
                 <p className="text-[11px] text-neutral-300 bg-neutral-900/70 border border-dashed border-neutral-700 rounded-xl px-3 py-3 text-center">
-                  No colours in your mix yet. Tap any slice on the wheel to add and confirm automatically.
+                  No colours in your mix yet. Tap a slice on the wheel and press <strong>✓ Confirm &amp; Add</strong>.
                 </p>
               )}
 
               {draftBlend.length === 1 && (
                 <p className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-500/25 rounded-xl px-3 py-2">
-                  Tap 1–2 more slices on the wheel to blend — every change is confirmed automatically.
+                  Tap 1–2 more slices and press <strong>✓ Confirm &amp; Add</strong> — that tick confirms the whole mix.
                 </p>
               )}
 
               {draftBlend.length >= 2 && (
                 <p className="text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2 font-semibold">
-                  ✓ {draftBlend.length}-colour mix confirmed automatically.
+                  ✓ {draftBlend.length}-colour mix confirmed — adjust sliders or add/replace with ✓.
                 </p>
               )}
             </div>
