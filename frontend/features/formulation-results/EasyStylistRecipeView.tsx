@@ -1,12 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import { Square, Volume2 } from "lucide-react";
+import { Clock, Square, Volume2 } from "lucide-react";
 import { FormulationResultResponse, ProductComponentFormula, TargetColourInput } from "../../types/formulation";
 import { CandidateShadeMatch, Manufacturer } from "../../types/manufacturer";
 import { ToneFamily, UniversalLevel } from "../../types/uhcr";
 import { computeHairColorimetry } from "../../services/hairColorimetryService";
-import { VisualKitchenTimer, type BowlTimer } from "../../components/visual/VisualKitchenTimer";
 
 interface EasyStylistRecipeViewProps {
   result: FormulationResultResponse;
@@ -18,8 +17,6 @@ interface EasyStylistRecipeViewProps {
   activeStageIdx: number;
   batchSize?: 30 | 60 | 120;
   onBatchSizeChange?: (size: 30 | 60 | 120) => void;
-  timers: Record<number, BowlTimer>;
-  onTimerChange: (stage: number, timer: BowlTimer) => void;
   notices: string[];
   onActiveStageChange: (stageIdx: number) => void;
   manufacturers?: Manufacturer[];
@@ -143,7 +140,7 @@ export function EasyStylistRecipeView({
   activeStageIdx,
   batchSize: controlledBatchSize,
   onBatchSizeChange,
-  timers, onTimerChange, notices, onActiveStageChange,
+  notices, onActiveStageChange,
   manufacturers, onStageBrandChange, onExcludeShade,
 }: EasyStylistRecipeViewProps) {
   const [localBatchSize, setLocalBatchSize] = useState<30 | 60 | 120>(60);
@@ -547,7 +544,7 @@ export function EasyStylistRecipeView({
           )}
         </div>
 
-        {/* CARD B: 2. TIMER */}
+        {/* CARD B: 2. PROCESSING TIME */}
         <div className="lg:col-span-5 rounded-3xl border border-emerald-500/35 bg-neutral-900/90 p-4 sm:p-5 flex flex-col justify-between shadow-xl space-y-3">
           <div className="flex items-center justify-between gap-2 border-b border-neutral-800 pb-2.5">
             <div className="flex items-center gap-2">
@@ -555,39 +552,41 @@ export function EasyStylistRecipeView({
                 2
               </span>
               <h2 className="text-sm sm:text-base font-black text-white">
-                Timer
+                Processing Time
               </h2>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleSpeakRecipe}
-                aria-label={speaking ? "Stop reading recipe aloud" : "Read recipe aloud"}
-                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-black transition-all cursor-pointer ${
-                  speaking
-                    ? "bg-rose-500 text-white animate-pulse"
-                    : "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35"
-                }`}
-              >
-                {speaking ? (
-                  <Square className="h-3 w-3 fill-current shrink-0" aria-hidden="true" />
-                ) : (
-                  <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                )}
-                <span>{speaking ? "Stop" : "Listen"}</span>
-              </button>
-              <span className="text-xs font-mono font-black text-emerald-400">
-                {dwellMinutes}m
-              </span>
-            </div>
+            <button
+              type="button"
+              onClick={handleSpeakRecipe}
+              aria-label={speaking ? "Stop reading recipe aloud" : "Read recipe aloud"}
+              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-black transition-all cursor-pointer ${
+                speaking
+                  ? "bg-rose-500 text-white animate-pulse"
+                  : "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35"
+              }`}
+            >
+              {speaking ? (
+                <Square className="h-3 w-3 fill-current shrink-0" aria-hidden="true" />
+              ) : (
+                <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>{speaking ? "Stop" : "Listen"}</span>
+            </button>
           </div>
 
-          <VisualKitchenTimer
-            key={primaryStage.stage_number}
-            initialMinutes={dwellMinutes}
-            timer={timers[primaryStage.stage_number]}
-            onTimerChange={timer => onTimerChange(primaryStage.stage_number, timer)}
-          />
+          <div className="rounded-2xl border border-emerald-500/30 bg-neutral-950/80 px-4 py-6 text-center space-y-2">
+            <Clock className="mx-auto h-6 w-6 text-emerald-400" aria-hidden="true" />
+            <p className="text-4xl font-mono font-black text-white tracking-tight">
+              {dwellMinutes} <span className="text-xl text-emerald-300">min</span>
+            </p>
+            <p className="text-xs font-bold text-emerald-200">
+              Keep on hair for {dwellMinutes} minutes
+              {stages.length > 1 ? ` (Bowl ${primaryStage.stage_number})` : ""}
+            </p>
+            <p className="text-[11px] text-neutral-400">
+              Check visually before rinsing.
+            </p>
+          </div>
 
           {onViewSteps && (
             <button
