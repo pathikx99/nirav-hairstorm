@@ -347,8 +347,16 @@ export function StrandColourView({
                     ? "Blended Kubelka-Munk shade"
                     : activeColorimetry.undertoneSummaryEn}
             </span>
-            <span className="mt-0.5 block font-mono text-[10px] text-amber-300/90">
-              {activeDisplayHex.toUpperCase()} • ΔE₀₀ shift {activeDeltaEShift.toFixed(1)} vs D65
+            <span className={`mt-0.5 block text-[10px] text-amber-300/90 ${isChemist ? "font-mono" : "font-semibold"}`}>
+              {isChemist
+                ? `${activeDisplayHex.toUpperCase()} • ΔE₀₀ shift ${activeDeltaEShift.toFixed(1)} vs D65`
+                : lightingMode === "DAYLIGHT"
+                  ? "Outdoor daylight (true shade)"
+                  : activeDeltaEShift < 1.0
+                    ? "Looks almost the same indoors"
+                    : activeDeltaEShift <= 3.0
+                      ? "Looks slightly different in this light"
+                      : "Noticeable shift in this light"}
             </span>
             <span className="mt-1 inline-flex items-center justify-center gap-1 text-[10px] text-neutral-400">
               <Info className="h-3 w-3 shrink-0" aria-hidden="true" />
