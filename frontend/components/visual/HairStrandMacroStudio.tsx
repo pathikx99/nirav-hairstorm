@@ -481,7 +481,7 @@ export function HairStrandMacroStudio({
         className={`rounded-2xl transition-colors ${
           proofingMat
             ? "bg-[#777777] p-3 border border-neutral-500/60 shadow-inner"
-            : ""
+            : "bg-black p-2 border border-neutral-800/80 shadow-inner"
         }`}
       >
       <div
@@ -497,7 +497,7 @@ export function HairStrandMacroStudio({
         className={`relative w-full h-60 sm:h-72 overflow-hidden border shadow-2xl group select-none touch-none ${
           proofingMat
             ? "rounded-xl border-neutral-600/70 bg-[#777777]"
-            : "rounded-2xl border-neutral-800 bg-neutral-950"
+            : "rounded-xl border-neutral-900 bg-black"
         }`}
         style={{
           cursor: zoom > 1.0 ? (isDragging ? "grabbing" : "grab") : "default",

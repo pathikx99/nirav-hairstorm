@@ -1518,6 +1518,28 @@
     }
   },
   {
+    "shade_code": "P-Mix",
+    "shade_name": "Topchic P-Mix Pearl Concentrate",
+    "manufacturer_family": "Mixtones",
+    "manufacturer_depth": "0",
+    "manufacturer_tone_code": "P",
+    "original_description": "Goldwell Topchic P-Mix Pearl Concentrate (verified on goldwell.com; cool pearl booster for Level 7 and lighter)",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "goldwell_topchic_guide",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 8,
+      "primary_tone": "PEARL",
+      "secondary_tone": null,
+      "tone_intensity": "INTENSE",
+      "colour_family": "SPECIAL_MIX",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 1.0,
+      "verification_status": "VERIFIED"
+    }
+  },
+  {
     "shade_code": "G-Mix",
     "shade_name": "Topchic G-Mix Gold Concentrate",
     "manufacturer_family": "Mixtones",

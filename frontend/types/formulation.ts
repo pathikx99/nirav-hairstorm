@@ -259,3 +259,68 @@ export interface FormulationResultResponse {
   exposed_underlying_pigment?: string | null;
   counter_toner_recommendation?: string | null;
 }
+
+export interface SalonStockState {
+  excluded_manufacturer_ids: string[];
+  excluded_shade_codes_by_brand: Record<string, string[]>;
+  updated_at?: string | null;
+}
+
+export interface BrandCalibrationStatus {
+  manufacturer_id: string;
+  manufacturer: string;
+  swatch_count: number;
+  total_shades: number;
+  coverage_pct: number;
+  logged_test_count: number;
+  measured_n: number;
+  mean_delta_l?: number | null;
+  mean_delta_a?: number | null;
+  mean_delta_b?: number | null;
+  mean_delta_e00?: number | null;
+}
+
+export interface CalibrationStatusResponse {
+  total_swatches: number;
+  total_logged_tests: number;
+  brands: BrandCalibrationStatus[];
+}
+
+export interface StrandTestCreateRequest {
+  manufacturer_id?: string | null;
+  manufacturer?: string | null;
+  product_line?: string;
+  shade_code: string;
+  shade_name?: string;
+  uhcr_level: number;
+  primary_tone: ToneFamily;
+  secondary_tone?: ToneFamily | null;
+  start_level?: number;
+  developer_pct?: number;
+  grey_percentage?: number;
+  measured_l_star: number;
+  measured_a_star: number;
+  measured_b_star: number;
+  notes?: string;
+}
+
+export interface StrandTestEntryResponse {
+  logged_at: string;
+  manufacturer: string;
+  product_line: string;
+  shade_code: string;
+  shade_name: string;
+  uhcr_level: number;
+  primary_tone: string;
+  secondary_tone: string | null;
+  start_level: number;
+  developer_pct: number;
+  grey_percentage: number;
+  measured_lab: number[];
+  predicted_lab: number[];
+  delta_e00: number;
+  delta_l_star: number;
+  delta_c_star: number;
+  delta_h_star: number;
+  notes: string;
+}

@@ -92,7 +92,7 @@ export function StrandColourView({
 }: StrandColourViewProps) {
   const context = useApp();
   const isChemist = context?.mode === "CHEMIST";
-  const [greyMat, setGreyMat] = useState<boolean>(Boolean(predictedResult));
+  const [greyMat, setGreyMat] = useState<boolean>(false);
   const isMultiBlend = (activeSpec.blendShades?.length ?? 0) >= 2;
   const previewShade = getHairPreviewShade(activeSpec);
 
@@ -233,10 +233,12 @@ export function StrandColourView({
         </div>
 
         <figure className="space-y-2.5 text-center">
-          {/* Neutral 18% grey proofing mat eliminates Obsidian simultaneous-contrast brightening */}
+          {/* Pure black default background for hair previews; optional 18% grey proofing mat */}
           <div
             className={`mx-auto w-full max-w-52 rounded-2xl transition-colors ${
-              greyMat ? "bg-[#777777] p-2.5 border border-neutral-500/60" : ""
+              greyMat
+                ? "bg-[#777777] p-2.5 border border-neutral-500/60"
+                : "bg-black p-2 border border-neutral-800/80"
             }`}
           >
             <div className="overflow-hidden rounded-xl border border-white/20 bg-neutral-900 shadow-lg">

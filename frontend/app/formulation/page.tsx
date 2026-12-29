@@ -14,6 +14,7 @@ import {
   Check,
   ClipboardList,
   Copy,
+  FlaskConical,
   Info,
   Lightbulb,
   ListChecks,
@@ -48,10 +49,13 @@ import { StickyBottomBar } from "../../components/StickyBottomBar";
 import { HeadingTooltip } from "../../components/HeadingTooltip";
 import type { BowlTimer } from "../../components/visual/VisualKitchenTimer";
 import { EasyStylistRecipeView } from "../../features/formulation-results/EasyStylistRecipeView";
+import { LogStrandTestModal } from "../../features/formulation-results/LogStrandTestModal";
 import {
   evaluateFormulation,
   getManufacturerAudit,
   getManufacturers,
+  getSalonStock,
+  saveSalonStock,
 } from "../../services/formulationService";
 import { compareShades } from "../../services/shadeMappingService";
 import { cielabD65ToHex, getHairPreviewShade, getSalonShadeCode } from "../../services/hairColorimetryService";
@@ -145,6 +149,8 @@ export default function FormulationPage() {
   const [excludedBrands, setExcludedBrands] = useState<string[]>([]);
   const [excludedShadesByBrand, setExcludedShadesByBrand] = useState<Record<string, string[]>>({});
   const [showStockPanel, setShowStockPanel] = useState(false);
+  const [stockSyncStatus, setStockSyncStatus] = useState<"SHARED" | "LOCAL">("LOCAL");
+  const [showStrandTestModal, setShowStrandTestModal] = useState(false);
 
   const readMixStrategy = (): MixStrategy => {
     try {
@@ -201,27 +207,56 @@ export default function FormulationPage() {
     }
   };
 
+  const fmtGrams = (g?: number | string | null): string => {
+    const n = Number(g ?? 0);
+    if (!Number.isFinite(n)) return "0g";
+    return `${n.toFixed(1).replace(/\.0$/, "")}g`;
+  };
+
+  const roleLabel = (role?: string | null): string => {
+    if (role === "CLEAR") return "Clear";
+    if (role === "CORRECTOR") return "Corrector";
+    if (role === "LIGHTENER") return "Lightener";
+    if (role === "BASE") return "Base";
+    return "Colour";
+  };
+
   const formatRecipeText = () => {
     if (!result || !result.stages || result.stages.length === 0) return "";
     const mfg = result.manufacturer_name || "Salon Professional";
     const techName = result.technique || activeTechnique || "ALL_OVER";
+    const matchPct =
+      result.predicted_result?.match_percentage ??
+      deltaEToMatchPercent(result.predicted_result?.predicted_delta_e00);
+    const matchInfo = matchPct != null ? getMatchAccuracyInfo(matchPct, !isChemist) : null;
 
     const notices = reviewNotices(result);
+    let hasMicroDose = false;
     let stagesText = "";
     result.stages.forEach((stg) => {
       const bowlBrand = stg.manufacturer_name || mfg;
+      const dyeTotal = stg.products.reduce((acc, p) => acc + Number(p.weight_grams || 0), 0);
+      const isMulti = stg.products.length >= 2;
       const prodText = stg.products
-        .map((p) => `• Colour: ${p.shade_code || p.product_name} (${p.weight_grams}g) - ${p.product_name}`)
+        .map((p) => {
+          const wg = Number(p.weight_grams || 0);
+          if (Math.abs(wg - Math.round(wg)) >= 0.05) hasMicroDose = true;
+          const pctTxt = isMulti && dyeTotal > 0 ? ` [${Math.round((wg / dyeTotal) * 100)}%]` : "";
+          return `• ${roleLabel(p.component_role)}: ${p.shade_code || p.product_name} (${fmtGrams(wg)})${pctTxt} - ${p.product_name}`;
+        })
         .join("\n");
       const dev = stg.developer;
+      const devWeight = Number(dev?.weight_grams || 0);
       const devText = dev
-        ? `• Developer: ${dev.developer_name || `${dev.volume_in_vol} Vol`} (${dev.weight_grams}g)`
+        ? `• Developer: ${dev.developer_name || `${dev.volume_in_vol} Vol`} (${fmtGrams(devWeight)})`
         : "• No developer (Treatment)";
+      const bowlTotal = dyeTotal + devWeight;
+      const mixHeading = isMulti ? ` (${stg.products.length}-tube mix)` : " (1 tube)";
       stagesText += `
-BOWL / STAGE ${stg.stage_number} [${bowlBrand}]: ${stg.stage_description}
+BOWL / STAGE ${stg.stage_number} [${bowlBrand}]${mixHeading}: ${stg.stage_description}
 ${prodText}
 ${devText}
-• Ratio: ${stg.mixing_ratio_text || "See stage instructions"} | Time: ${stg.development_time_minutes} min
+• Total bowl: ${fmtGrams(bowlTotal)} | Ratio: ${stg.mixing_ratio_text || "See stage instructions"} | Time: ${stg.development_time_minutes} min
 • Brush Target: ${stg.target_regions.join(" + ")}
 ${stg.application_instructions}
 `;
@@ -230,15 +265,18 @@ ${stg.application_instructions}
     const multiBrandNote = result.is_cross_brand_multi_bowl
       ? "*Separate-Bowl Cross-Brand Workflow (Principle 4):* Rinse/separate bowls & tools between brands. Never mix two brands in the same bowl.\n"
       : "";
+    const microNote = hasMicroDose
+      ? "*Scale:* Use 0.5g digital scale precision for corrector/micro-dose weights.\n"
+      : "";
 
     return `*NIRAV HAIRSTORM SALON RECIPE*
 ━━━━━━━━━━━━━━━━━━━━
 ${multiBrandNote}${notices.length ? "WARNING: Professional review required\n" + notices.join("\n") + "\n" : ""}*Target:* Level ${targetData.universal_level} ${targetData.primary_tone}${
       targetData.secondary_tone ? ` / ${targetData.secondary_tone}` : ""
     }
-*Technique:* ${techName}
+${matchInfo ? `*Match:* ${matchInfo.badgeText}\n` : ""}*Technique:* ${techName}
 *Brand:* ${mfg}
-${result.exposed_underlying_pigment ? `*Exposed Pigment (NRP):* ${result.exposed_underlying_pigment}\n` : ""}${
+${microNote}${result.exposed_underlying_pigment ? `*Exposed Pigment (NRP):* ${result.exposed_underlying_pigment}\n` : ""}${
       result.counter_toner_recommendation ? `*Counter-Toner:* ${result.counter_toner_recommendation}\n` : ""
     }━━━━━━━━━━━━━━━━━━━━
 ${stagesText.trim()}
@@ -329,8 +367,20 @@ Generated by Nirav Hairstorm Platform`;
         const savedStageBrands = savedMode === "PREFERRED_MANUFACTURER" ? readPersistedStageBrands(mfgId) : {};
         setStageBrands(savedStageBrands);
         const savedMixStrategy = readMixStrategy();
-        const savedExclBrands = readExcludedBrands();
-        const savedExclShades = readExcludedShades();
+        let savedExclBrands = readExcludedBrands();
+        let savedExclShades = readExcludedShades();
+        try {
+          const sharedStock = await getSalonStock();
+          if (!cancelled) {
+            setStockSyncStatus("SHARED");
+            savedExclBrands = sharedStock.excluded_manufacturer_ids.filter((id) => isUuid(id));
+            savedExclShades = sharedStock.excluded_shade_codes_by_brand || {};
+            localStorage.setItem("nh_excluded_brands", JSON.stringify(savedExclBrands));
+            localStorage.setItem("nh_excluded_shades", JSON.stringify(savedExclShades));
+          }
+        } catch {
+          if (!cancelled) setStockSyncStatus("LOCAL");
+        }
         setMixStrategy(savedMixStrategy);
         setExcludedBrands(savedExclBrands);
         setExcludedShadesByBrand(savedExclShades);
@@ -629,6 +679,17 @@ Generated by Nirav Hairstorm Platform`;
         localStorage.setItem("nh_excluded_shades", JSON.stringify(nextExclShades));
       } catch {
         // ignore storage errors
+      }
+      if (
+        nextExclBrands !== excludedBrands ||
+        nextExclShades !== excludedShadesByBrand
+      ) {
+        saveSalonStock({
+          excluded_manufacturer_ids: nextExclBrands,
+          excluded_shade_codes_by_brand: nextExclShades,
+        })
+          .then(() => setStockSyncStatus("SHARED"))
+          .catch(() => setStockSyncStatus("LOCAL"));
       }
       if (formResult.manufacturer_id) {
         localStorage.setItem("nh_manufacturer_id", formResult.manufacturer_id);
@@ -1324,8 +1385,15 @@ Generated by Nirav Hairstorm Platform`;
 
   const renderMixAndStockControls = () => {
     const totalExcludedShades = Object.values(excludedShadesByBrand).reduce((s, arr) => s + arr.length, 0);
+    const firstDyeStage =
+      result?.stages?.find((st) => st.service_type !== "LIGHTENING") ?? result?.stages?.[0];
+    const firstProduct = firstDyeStage?.products?.[0];
+    const devPct =
+      firstDyeStage?.developer?.concentration_percent != null
+        ? Number(firstDyeStage.developer.concentration_percent)
+        : 6.0;
     return (
-      <div className="space-y-2">
+      <div className="space-y-2 print:hidden">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Tube mixing mode">
           {(
             [
@@ -1366,14 +1434,35 @@ Generated by Nirav Hairstorm Platform`;
               ? ` (${excludedBrands.length} brand off, ${totalExcludedShades} tube off)`
               : ""}
           </button>
+          {result && result.status !== "BLOCKED" && (
+            <button
+              type="button"
+              onClick={() => setShowStrandTestModal(true)}
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-500/35 bg-sky-950/30 px-2.5 py-1 text-[11px] font-bold text-sky-200 hover:bg-sky-950/60 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <FlaskConical className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Log Strand Test</span>
+            </button>
+          )}
         </div>
 
         {showStockPanel && (
           <div className="rounded-2xl border border-neutral-800 bg-neutral-950/90 p-3 space-y-2.5 text-xs">
             <div>
-              <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400 block mb-1.5">
-                Available Brands (uncheck any brand you don&apos;t stock — auto-switches to next best)
-              </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <span className="text-[10px] font-black uppercase tracking-wider text-neutral-400">
+                  Available Brands (uncheck any brand you don&apos;t stock — auto-switches to next best)
+                </span>
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-[9px] font-bold ${
+                    stockSyncStatus === "SHARED"
+                      ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                      : "border-neutral-700 bg-neutral-900 text-neutral-400"
+                  }`}
+                >
+                  {stockSyncStatus === "SHARED" ? "Shared across salon" : "Saved locally"}
+                </span>
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {manufacturers.map((m) => {
                   const isAvailable = !excludedBrands.includes(m.id);
@@ -1419,6 +1508,25 @@ Generated by Nirav Hairstorm Platform`;
             )}
           </div>
         )}
+        <LogStrandTestModal
+          open={showStrandTestModal}
+          onClose={() => setShowStrandTestModal(false)}
+          manufacturerId={result?.manufacturer_id}
+          manufacturerName={result?.manufacturer_name}
+          productLine={firstProduct?.product_name?.split(" (")[0] || ""}
+          shadeCode={
+            firstDyeStage && firstDyeStage.products.length > 1
+              ? firstDyeStage.products.map((p) => p.shade_code || p.product_name).join("+")
+              : firstProduct?.shade_code || ""
+          }
+          shadeName={firstProduct?.shade_name || ""}
+          uhcrLevel={Number(targetData.universal_level) || 7}
+          primaryTone={targetData.primary_tone}
+          secondaryTone={targetData.secondary_tone ?? null}
+          startLevel={Number(assessmentData?.roots?.observed_level) || 7}
+          developerPct={Number.isFinite(devPct) ? devPct : 6.0}
+          greyPercentage={Number(assessmentData?.roots?.grey_percentage) || 0}
+        />
       </div>
     );
   };
@@ -1452,7 +1560,7 @@ Generated by Nirav Hairstorm Platform`;
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 print:hidden">
                 <button
                   type="button"
                   onClick={handleShareToWhatsApp}
@@ -1978,7 +2086,7 @@ Generated by Nirav Hairstorm Platform`;
               </div>
             </div>
             {result.predicted_result.illuminant_labs && (
-              <div className="rounded-xl bg-[#777777] p-2.5 border border-neutral-500/60">
+              <div className="rounded-xl bg-black p-2.5 border border-neutral-800">
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
@@ -1999,13 +2107,13 @@ Generated by Nirav Hairstorm Platform`;
                     return (
                       <div key={key} className="space-y-1 text-center">
                         <div
-                          className="h-9 w-full rounded-lg border border-black/25 shadow-sm"
+                          className="h-9 w-full rounded-lg border border-white/20 shadow-sm"
                           style={{ backgroundColor: hex }}
                         />
-                        <span className="block text-[10px] font-bold text-neutral-950 leading-tight">
+                        <span className="block text-[10px] font-bold text-neutral-200 leading-tight">
                           {label}
                         </span>
-                        <span className="block font-mono text-[9px] text-neutral-900">
+                        <span className="block font-mono text-[9px] text-neutral-400">
                           {hex.toUpperCase()}
                         </span>
                       </div>
