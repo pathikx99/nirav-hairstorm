@@ -4,12 +4,9 @@
 
 import { apiClient } from "./api";
 import {
-  CalibrationStatusResponse,
   FormulationEvaluateRequest,
   FormulationResultResponse,
   SalonStockState,
-  StrandTestCreateRequest,
-  StrandTestEntryResponse,
 } from "../types/formulation";
 import { Manufacturer, ManufacturerAudit } from "../types/manufacturer";
 
@@ -42,19 +39,6 @@ export async function saveSalonStock(payload: {
 }): Promise<SalonStockState> {
   return apiClient<SalonStockState>("/salon-stock", {
     method: "PUT",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function getCalibrationStatus(): Promise<CalibrationStatusResponse> {
-  return apiClient<CalibrationStatusResponse>("/calibration/status");
-}
-
-export async function logStrandTest(
-  payload: StrandTestCreateRequest
-): Promise<StrandTestEntryResponse> {
-  return apiClient<StrandTestEntryResponse>("/calibration/strand-tests", {
-    method: "POST",
     body: JSON.stringify(payload),
   });
 }
