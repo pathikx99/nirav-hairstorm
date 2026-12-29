@@ -9,6 +9,7 @@ import {
   ClipboardList,
   Clock,
   FlaskConical,
+  Info,
   ListOrdered,
   Scale,
   Zap,
@@ -22,6 +23,7 @@ import {
 import {
   formatRegionsLabel,
   formatStepTitle,
+  humanizeWarningText,
   parseApplicationInstructions,
   simplifyTimingText,
 } from "../../services/instructionFormatter";
@@ -248,12 +250,20 @@ export function ColourAchievementSteps({
                 className={`rounded-2xl border p-4 flex items-start gap-3 ${
                   alert.severity === "BLOCKED"
                     ? "border-rose-500/60 bg-rose-950/40 text-rose-200"
-                    : "border-amber-500/60 bg-amber-950/40 text-amber-200"
+                    : alert.severity === "INFO"
+                      ? "border-sky-500/40 bg-sky-950/25 text-sky-100"
+                      : "border-amber-500/60 bg-amber-950/40 text-amber-200"
                 }`}
               >
-                <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                {alert.severity === "INFO" ? (
+                  <Info className="h-5 w-5 shrink-0 text-sky-300" aria-hidden="true" />
+                ) : (
+                  <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                )}
                 <div className="text-xs">
-                  <strong className="block font-bold leading-relaxed">{alert.en}</strong>
+                  <strong className="block font-bold leading-relaxed">
+                    {humanizeWarningText(alert.en, simple)}
+                  </strong>
                 </div>
               </div>
             ))}

@@ -1,3 +1,5 @@
+import { deltaEToMatchPercent } from "./matchAccuracy";
+
 export interface ParsedInstructionStep {
   num: string;
   title: string;
@@ -122,4 +124,40 @@ export function formatRegionsLabel(rawRegions: string): string {
       return map[k] || r.trim().toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
     })
     .join(" · ");
+}
+
+export function humanizeWarningText(raw: string, simple: boolean): string {
+  const text = (raw || "").trim();
+  if (!simple) return text;
+
+  const blendMatch = text.match(
+    /Tier\s+1\s+Same-Brand\s+Auto-Blend:\s*Same-brand\s+(\d+)-tube\s+blend\s*\(([^)]+)\)\s*shifts\s*ΔE₀₀\s*([\d.]+)\s*(?:→|->)\s*([\d.]+)\.?/i
+  );
+  if (blendMatch) {
+    const [, count, parts, fromDeStr, toDeStr] = blendMatch;
+    const pFrom = deltaEToMatchPercent(Number(fromDeStr));
+    const pTo = deltaEToMatchPercent(Number(toDeStr));
+    const liftTxt = pFrom != null && pTo != null ? ` (${pTo}% match vs ${pFrom}% with 1 tube)` : "";
+    return `Mixing ${count} tubes from this brand (${parts}) gives a closer colour match than using 1 tube alone${liftTxt}.`;
+  }
+
+  if (/^Tier\s+2\s+Whole-Bowl\s+Brand\s+Switch\s+Available:/i.test(text)) {
+    return "A closer colour match is available in another brand — switch the whole bowl instead of mixing two brands together.";
+  }
+
+  const crossLineMatch = text.match(/Same-brand cross-line bowl\s*\(([^)]+)\)/i);
+  if (crossLineMatch) {
+    return `Uses two compatible lines from the same brand (${crossLineMatch[1]}) — stir until smooth and even.`;
+  }
+
+  const closeMatch = text.match(/Close Match Only\s*\([^)]+\):\s*(.+)/i);
+  if (closeMatch) {
+    return `Closest match available — ${closeMatch[1]}`;
+  }
+
+  return text
+    .replace(/\s*\(ΔE₀₀\s*[\d.]+\)/gi, "")
+    .replace(/ΔE₀₀\s*[\d.]+/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
