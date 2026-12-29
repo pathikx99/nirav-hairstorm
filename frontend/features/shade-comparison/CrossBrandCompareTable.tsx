@@ -145,6 +145,14 @@ export function CrossBrandCompareTable({
                           ? ` • ${plan.service_type === "DEMI_PERMANENT_COLOUR" ? "Demi" : "Permanent"}`
                           : ""}
                       </span>
+                      {plan.status === "REQUIRES_PROFESSIONAL_REVIEW" && (
+                        <span
+                          className="mt-1 inline-block rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-bold text-amber-300"
+                          title="Closest tone fallback — verify visually with a strand test"
+                        >
+                          {simple ? "Strand test" : "Review"}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="inline-flex items-center gap-1">
@@ -201,7 +209,7 @@ export function CrossBrandCompareTable({
                         <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
                         <span>{accStyle.badgeText}</span>
                       </span>
-                      {!simple && (
+                      {!simple ? (
                         <span className="block text-[10px] text-neutral-400 mt-1 font-mono">
                           {plan.predicted_delta_e00 != null
                             ? `ΔE₀₀ ${plan.predicted_delta_e00.toFixed(2)}`
@@ -212,6 +220,12 @@ export function CrossBrandCompareTable({
                             </span>
                           )}
                         </span>
+                      ) : (
+                        gainVsSingle > 0 && (
+                          <span className="block text-[10px] text-emerald-400 mt-1 font-bold">
+                            +{gainVsSingle}% vs 1 tube
+                          </span>
+                        )
                       )}
                     </td>
                     <td className="px-4 py-3.5 text-right">

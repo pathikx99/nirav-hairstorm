@@ -952,6 +952,37 @@ class FormulationEngine:
                                     ),
                                 )
                             else:
+                                # Sync banner blend_components with ALL poured tubes in the primary
+                                # dye stage (including any appended secondary-tone boosters like 0/11).
+                                if replaced_stage_indices:
+                                    p_prods = [
+                                        p
+                                        for p in stages[replaced_stage_indices[0]].products
+                                        if (p.weight_grams or Decimal("0.0")) > Decimal("0.0")
+                                    ]
+                                    tot_g = sum(
+                                        (p.weight_grams or Decimal("0.0") for p in p_prods),
+                                        Decimal("0.0"),
+                                    )
+                                    if p_prods and tot_g > Decimal("0.0"):
+                                        synced_recs: list[FallbackBlendComponent] = []
+                                        pct_used = 0
+                                        for idx_p, prod_p in enumerate(p_prods):
+                                            wg = prod_p.weight_grams or Decimal("0.0")
+                                            if idx_p == len(p_prods) - 1:
+                                                p_pct = max(1, 100 - pct_used)
+                                            else:
+                                                p_pct = max(1, int(round(float(wg / tot_g) * 100.0)))
+                                                pct_used += p_pct
+                                            synced_recs.append(
+                                                FallbackBlendComponent(
+                                                    shade_code=prod_p.shade_code or prod_p.product_name,
+                                                    shade_name=prod_p.shade_name or prod_p.product_name,
+                                                    percentage=p_pct,
+                                                    weight_grams=wg,
+                                                )
+                                            )
+                                        blend_comp_records = synced_recs
                                 parts_txt = " + ".join(
                                     f"{c.percentage}% {c.shade_code}" for c in blend_comp_records
                                 )

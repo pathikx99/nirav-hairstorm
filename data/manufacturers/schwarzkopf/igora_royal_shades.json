@@ -3078,5 +3078,27 @@
       "mapping_confidence": 0.98,
       "verification_status": "VERIFIED"
     }
+  },
+  {
+    "shade_code": "9-19",
+    "shade_name": "Igora Royal 9-19 Extra Light Blonde Cendré Violet",
+    "manufacturer_family": "Cools",
+    "manufacturer_depth": "9",
+    "manufacturer_tone_code": "19",
+    "original_description": "Schwarzkopf Professional Igora Royal Cools 9-19 Extra Light Blonde Ash Violet (official schwarzkopf-professional.com portfolio)",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "igora_royal_technical_manual",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 9,
+      "primary_tone": "ASH",
+      "secondary_tone": "VIOLET",
+      "tone_intensity": "STANDARD",
+      "colour_family": "FASHION",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 0.98,
+      "verification_status": "VERIFIED"
+    }
   }
 ]

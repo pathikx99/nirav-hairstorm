@@ -176,14 +176,22 @@ class FormulationService:
         )
 
     @staticmethod
-    def _plan_rank_key(res: FormulationResultResponse) -> tuple[int, int, int, float, int, int]:
-        status_rank = {
+    def _plan_rank_key(res: FormulationResultResponse) -> tuple[int, int, int, float, int, int, int]:
+        viable_tier = {
             FormulationResultStatusEnum.ELIGIBLE_FOR_REVIEW: 0,
+            FormulationResultStatusEnum.REQUIRES_PROFESSIONAL_REVIEW: 0,
+            FormulationResultStatusEnum.APPROVED_BY_COLOURIST: 0,
+            FormulationResultStatusEnum.DRAFT: 0,
+            FormulationResultStatusEnum.INSUFFICIENT_INFORMATION: 1,
+            FormulationResultStatusEnum.BLOCKED: 2,
+        }
+        status_tie = {
+            FormulationResultStatusEnum.ELIGIBLE_FOR_REVIEW: 0,
+            FormulationResultStatusEnum.APPROVED_BY_COLOURIST: 0,
             FormulationResultStatusEnum.REQUIRES_PROFESSIONAL_REVIEW: 1,
-            FormulationResultStatusEnum.APPROVED_BY_COLOURIST: 2,
-            FormulationResultStatusEnum.DRAFT: 3,
-            FormulationResultStatusEnum.INSUFFICIENT_INFORMATION: 4,
-            FormulationResultStatusEnum.BLOCKED: 5,
+            FormulationResultStatusEnum.DRAFT: 2,
+            FormulationResultStatusEnum.INSUFFICIENT_INFORMATION: 3,
+            FormulationResultStatusEnum.BLOCKED: 4,
         }
         de = (
             float(res.predicted_result.predicted_delta_e00)
@@ -201,10 +209,11 @@ class FormulationService:
         )
         tubes = len(dye_stage.products) if dye_stage is not None else 0
         return (
-            status_rank.get(res.status, 9),
+            viable_tier.get(res.status, 3),
             0 if res.stages else 1,
             -int(match_pct),
             de,
+            status_tie.get(res.status, 9),
             tubes,
             len(res.warnings),
         )

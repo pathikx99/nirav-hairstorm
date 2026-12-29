@@ -2770,5 +2770,49 @@
       "mapping_confidence": 0.98,
       "verification_status": "VERIFIED"
     }
+  },
+  {
+    "shade_code": "3RR",
+    "shade_name": "SoColor 3RR Darkest Brown Red-Red",
+    "manufacturer_family": "Red",
+    "manufacturer_depth": "3",
+    "manufacturer_tone_code": "RR",
+    "original_description": "Matrix SoColor Pre-Bonded 3RR Darkest Brown Red-Red (verified on matrix.com)",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "matrix_socolor_guide",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 3,
+      "primary_tone": "RED",
+      "secondary_tone": null,
+      "tone_intensity": "INTENSE",
+      "colour_family": "FASHION",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 1.0,
+      "verification_status": "VERIFIED"
+    }
+  },
+  {
+    "shade_code": "3RV",
+    "shade_name": "SoColor 3RV Darkest Brown Red-Violet",
+    "manufacturer_family": "Red",
+    "manufacturer_depth": "3",
+    "manufacturer_tone_code": "RV",
+    "original_description": "Matrix SoColor Pre-Bonded 3RV Darkest Brown Red-Violet (verified on matrix.com)",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "matrix_socolor_guide",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 3,
+      "primary_tone": "RED",
+      "secondary_tone": "VIOLET",
+      "tone_intensity": "STANDARD",
+      "colour_family": "FASHION",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 1.0,
+      "verification_status": "VERIFIED"
+    }
   }
 ]
