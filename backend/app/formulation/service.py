@@ -636,7 +636,7 @@ class FormulationService:
         db: JsonCatalogueStore,
         excluded_shade_codes: set[str] | None = None,
         excluded_by_brand: dict[str, set[str]] | None = None,
-        optimize_multi_tube: bool = False,
+        optimize_multi_tube: bool = True,
     ) -> FormulationResultResponse:
         """Evaluates rival brands for a safer, higher-accuracy whole-bowl Brand 2 switch."""
         del excluded_shade_codes  # Flat exclusions apply strictly to Brand 1 shelf stock
@@ -889,7 +889,7 @@ class FormulationService:
         technique: str | None = None,
         excluded_shade_codes: set[str] | None = None,
         out_shades: list[Any] | None = None,
-        optimize_multi_tube: bool = False,
+        optimize_multi_tube: bool = True,
     ) -> FormulationResultResponse:
         """Loads manufacturer records from the JSON catalogue store and runs FormulationEngine."""
         catalogue_version: CatalogueVersionRecord | None = db.get_catalogue_version(

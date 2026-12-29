@@ -112,7 +112,7 @@ class FormulationEngine:
         rules: list[Any],
         catalogue_version: Any,
         technique: str | None = None,
-        optimize_multi_tube: bool = False,
+        optimize_multi_tube: bool = True,
     ) -> FormulationResultResponse:
         """
         Executes the full formulation evaluation pipeline.
@@ -494,6 +494,7 @@ class FormulationEngine:
             and target_shade is not None
             and "beige" in (target_shade.shade_name or "").lower()
         )
+        intermix_comps: list[FallbackBlendComponent] = []
         if uses_booster_intermix and pure_natural_shade is not None and special_mix_shade is not None:
             intermix_stage = next(
                 (
@@ -504,7 +505,6 @@ class FormulationEngine:
                 ),
                 None,
             )
-            intermix_comps: list[FallbackBlendComponent] = []
             if intermix_stage is not None:
                 im_prods = [
                     p
@@ -528,6 +528,8 @@ class FormulationEngine:
                             weight_grams=g_im,
                         )
                     )
+        has_valid_intermix = len(intermix_comps) >= 2
+        if has_valid_intermix:
             im_parts_txt = " + ".join(f"{c.percentage}% {c.shade_code}" for c in intermix_comps)
             fallback_rec = BrandFallbackRecommendation(
                 tier="SAME_BRAND_BLEND",
@@ -541,7 +543,6 @@ class FormulationEngine:
         elif (
             (is_closest_target_match or missing_secondary_tone or optimize_multi_tube)
             and target_shade is not None
-            and not uses_booster_intermix
             and not has_named_beige
             and overall_classification != ServiceClassificationEnum.LIGHTENING
         ):
@@ -565,7 +566,7 @@ class FormulationEngine:
                     for prod in stg.products:
                         is_target_slot = (
                             not prod.is_pure_natural
-                            and prod.product_type == "SHADE"
+                            and prod.product_type in ("SHADE", "MELT_GLAZE")
                             and (
                                 (prod.shade_id is not None and prod.shade_id == target_shade.id)
                                 or prod.shade_code == target_shade.shade_code
@@ -603,18 +604,26 @@ class FormulationEngine:
                                 if getattr(c_shade, "shade_mappings", None)
                                 else ""
                             )
+                            is_clear_comp = c_code_upper in ("0/00", "0-00", "0.00", "000SSS", "0SP", "PASTELFIER") or "clear" in (c_shade.shade_name or "").lower()
                             is_corrector_comp = (
-                                c_code_upper.startswith(("0/", "0-", "0."))
-                                or c_fam in ("CORRECTOR", "SPECIAL_MIX")
+                                not is_clear_comp
+                                and (
+                                    c_code_upper.startswith(("0/", "0-", "0."))
+                                    or c_fam in ("CORRECTOR", "SPECIAL_MIX")
+                                )
                             )
                             note_txt = (
-                                f"Same-brand Tier 1 corrector micro-dose ({c_pct}% share)."
-                                if is_corrector_comp
-                                else f"Same-brand Tier 1 auto-blend ({c_pct}% share)."
+                                f"Same-brand Tier 1 clear diluent ({c_pct}% share)."
+                                if is_clear_comp
+                                else (
+                                    f"Same-brand Tier 1 corrector micro-dose ({c_pct}% share)."
+                                    if is_corrector_comp
+                                    else f"Same-brand Tier 1 auto-blend ({c_pct}% share)."
+                                )
                             )
                             new_products.append(
                                 ProductComponentFormula(
-                                    product_type="SPECIAL_MIX" if is_corrector_comp else "SHADE",
+                                    product_type="SPECIAL_MIX" if (is_corrector_comp or is_clear_comp) else "SHADE",
                                     product_id=c_shade.product_id,
                                     product_name=f"{c_shade.shade_name} (Auto-Blend {c_pct}%)",
                                     shade_id=c_shade.id,
@@ -692,6 +701,7 @@ class FormulationEngine:
                                 if prod.notes and (
                                     prod.notes.startswith("Same-brand Tier 1 auto-blend (")
                                     or prod.notes.startswith("Same-brand Tier 1 corrector micro-dose (")
+                                    or prod.notes.startswith("Same-brand Tier 1 clear diluent (")
                                 ):
                                     pct_prefix = prod.notes.split(").")[0]
                                     prod = prod.model_copy(
@@ -2598,22 +2608,53 @@ class FormulationEngine:
                     shade_id=copper_filler.id if copper_filler else None,
                     shade_code=filler_code,
                     shade_name=filler_name,
-                    parts=Decimal("0.33"),
-                    weight_grams=Decimal("20.0"),
+                    parts=Decimal("0.25") if (grey_pct >= 50.0 and pure_natural_shade is not None) else Decimal("0.33"),
+                    weight_grams=Decimal("15.0") if (grey_pct >= 50.0 and pure_natural_shade is not None) else Decimal("20.0"),
                     notes="Copper priming filler to replenish missing underlying warmth.",
                 )
             )
-            products.append(
-                cls._make_target_shade_component(
-                    target_shade=target_shade,
-                    target_lvl=target_lvl,
-                    parts=Decimal("0.67"),
-                    weight_grams=Decimal("40.0"),
-                    is_closest_match=is_closest_target_match,
-                    closest_note=closest_note,
-                    default_notes="Target fashion reflect.",
+            if (
+                grey_pct >= 50.0
+                and pure_natural_shade is not None
+                and target.primary_tone != ToneFamilyEnum.NATURAL
+            ):
+                products.append(
+                    ProductComponentFormula(
+                        product_type="PURE_NATURAL",
+                        product_id=pure_natural_shade.product_id,
+                        product_name=pure_natural_shade.shade_name,
+                        shade_id=pure_natural_shade.id,
+                        shade_code=pure_natural_shade.shade_code,
+                        shade_name=pure_natural_shade.shade_name,
+                        parts=Decimal("0.38"),
+                        weight_grams=Decimal("22.5"),
+                        is_pure_natural=True,
+                        notes=f"Pure Naturals ({pure_natural_shade.shade_code}) for {grey_pct:.0f}% grey coverage.",
+                    )
                 )
-            )
+                products.append(
+                    cls._make_target_shade_component(
+                        target_shade=target_shade,
+                        target_lvl=target_lvl,
+                        parts=Decimal("0.37"),
+                        weight_grams=Decimal("22.5"),
+                        is_closest_match=is_closest_target_match,
+                        closest_note=closest_note,
+                        default_notes="Target fashion reflect.",
+                    )
+                )
+            else:
+                products.append(
+                    cls._make_target_shade_component(
+                        target_shade=target_shade,
+                        target_lvl=target_lvl,
+                        parts=Decimal("0.67"),
+                        weight_grams=Decimal("40.0"),
+                        is_closest_match=is_closest_target_match,
+                        closest_note=closest_note,
+                        default_notes="Target fashion reflect.",
+                    )
+                )
             source_refs.append("Professional Colour Tint-Back & Filler Guidelines")
 
         elif bowl_1_darkening_delta == -2:
@@ -2649,17 +2690,48 @@ class FormulationEngine:
                     notes="Warm Gold priming base to prevent hollow tone.",
                 )
             )
-            products.append(
-                cls._make_target_shade_component(
-                    target_shade=target_shade,
-                    target_lvl=target_lvl,
-                    parts=Decimal("0.75"),
-                    weight_grams=Decimal("45.0"),
-                    is_closest_match=is_closest_target_match,
-                    closest_note=closest_note,
-                    default_notes="Target fashion reflect.",
+            if (
+                grey_pct >= 50.0
+                and pure_natural_shade is not None
+                and target.primary_tone != ToneFamilyEnum.NATURAL
+            ):
+                products.append(
+                    ProductComponentFormula(
+                        product_type="PURE_NATURAL",
+                        product_id=pure_natural_shade.product_id,
+                        product_name=pure_natural_shade.shade_name,
+                        shade_id=pure_natural_shade.id,
+                        shade_code=pure_natural_shade.shade_code,
+                        shade_name=pure_natural_shade.shade_name,
+                        parts=Decimal("0.38"),
+                        weight_grams=Decimal("22.5"),
+                        is_pure_natural=True,
+                        notes=f"Pure Naturals ({pure_natural_shade.shade_code}) for {grey_pct:.0f}% grey coverage.",
+                    )
                 )
-            )
+                products.append(
+                    cls._make_target_shade_component(
+                        target_shade=target_shade,
+                        target_lvl=target_lvl,
+                        parts=Decimal("0.37"),
+                        weight_grams=Decimal("22.5"),
+                        is_closest_match=is_closest_target_match,
+                        closest_note=closest_note,
+                        default_notes="Target fashion reflect.",
+                    )
+                )
+            else:
+                products.append(
+                    cls._make_target_shade_component(
+                        target_shade=target_shade,
+                        target_lvl=target_lvl,
+                        parts=Decimal("0.75"),
+                        weight_grams=Decimal("45.0"),
+                        is_closest_match=is_closest_target_match,
+                        closest_note=closest_note,
+                        default_notes="Target fashion reflect.",
+                    )
+                )
             source_refs.append("Professional Colour Tint-Back & Filler Guidelines")
 
         # Standard grey coverage check
@@ -3181,12 +3253,43 @@ class FormulationEngine:
                 weight_grams=Decimal("45.0") * melt_ratio_parts,
             )
 
-            stage_bowl_2 = FormulationStage(
-                stage_number=stage_counter,
-                service_type=overall_classification,
-                stage_description="Bowl 2 (Luminous Color Melt): Vibrant fashion glaze feathered through lengths.",
-                target_regions=[HairRegionEnum.MID_LENGTHS, HairRegionEnum.ENDS],
-                products=[
+            melt_grey_pct = max(float(mid.grey_percentage), float(ends.grey_percentage))
+            melt_needs_grey_base = (
+                melt_grey_pct >= 50.0
+                and pure_natural_shade is not None
+                and target.primary_tone != ToneFamilyEnum.NATURAL
+            )
+            melt_products: list[ProductComponentFormula] = []
+            if melt_needs_grey_base and pure_natural_shade is not None:
+                melt_products.append(
+                    ProductComponentFormula(
+                        product_type="PURE_NATURAL",
+                        product_id=pure_natural_shade.product_id,
+                        product_name=pure_natural_shade.shade_name,
+                        shade_id=pure_natural_shade.id,
+                        shade_code=pure_natural_shade.shade_code,
+                        shade_name=pure_natural_shade.shade_name,
+                        parts=Decimal("0.5"),
+                        weight_grams=Decimal("22.5"),
+                        is_pure_natural=True,
+                        notes=f"Pure Naturals ({pure_natural_shade.shade_code}) for {melt_grey_pct:.0f}% grey coverage.",
+                    )
+                )
+                melt_products.append(
+                    cls._make_target_shade_component(
+                        target_shade=target_shade,
+                        target_lvl=target_lvl,
+                        parts=Decimal("0.5"),
+                        weight_grams=Decimal("22.5"),
+                        is_closest_match=is_closest_target_match,
+                        closest_note=closest_note,
+                        product_type="MELT_GLAZE",
+                        fallback_name="Target Glaze",
+                        default_notes="Target tonal reflect melt.",
+                    )
+                )
+            else:
+                melt_products.append(
                     cls._make_target_shade_component(
                         target_shade=target_shade,
                         target_lvl=target_lvl,
@@ -3198,7 +3301,14 @@ class FormulationEngine:
                         fallback_name="Target Glaze",
                         default_notes="Target tonal reflect melt.",
                     )
-                ],
+                )
+
+            stage_bowl_2 = FormulationStage(
+                stage_number=stage_counter,
+                service_type=overall_classification,
+                stage_description="Bowl 2 (Luminous Color Melt): Vibrant fashion glaze feathered through lengths.",
+                target_regions=[HairRegionEnum.MID_LENGTHS, HairRegionEnum.ENDS],
+                products=melt_products,
                 developer=dev_melt_formula,
                 mixing_ratio_text=f"1:{melt_ratio_parts:g}",
                 development_time_minutes=30,
@@ -4167,10 +4277,20 @@ class FormulationEngine:
                     frac = 0.80 if prod.product_type == "SPECIAL_MIX" else 0.20
                 else:
                     frac = float(prod.parts) / total_parts
+                p_code_upper = (prod.shade_code or "").strip().upper()
+                if p_code_upper in ("0/00", "0-00", "0.00", "000SSS", "0SP", "PASTELFIER") or (
+                    prod.product_type == "SPECIAL_MIX" and "clear" in (prod.shade_name or "").lower()
+                ):
+                    # Unpigmented clear diluent contributes 0 dye K/S while staying in total_parts.
+                    continue
                 p_tone = target.primary_tone.value
                 s_tone = target.secondary_tone.value if target.secondary_tone else None
                 comp_lvl: int | None = int(target.universal_level)
-                comp_int: str | None = target.tone_intensity.value
+                comp_int: str | None = (
+                    "EXTRA_INTENSE"
+                    if prod.product_type == "SPECIAL_MIX"
+                    else target.tone_intensity.value
+                )
                 if prod.is_pure_natural or prod.product_type == "PURE_NATURAL":
                     p_tone = ToneFamilyEnum.NATURAL.value
                     s_tone = None
@@ -4198,7 +4318,7 @@ class FormulationEngine:
                         m = matched.shade_mappings[0]
                         p_tone = m.primary_tone
                         s_tone = m.secondary_tone
-                        if prod.product_type in ("SHADE", "SHADOW_BASE"):
+                        if prod.product_type in ("SHADE", "SHADOW_BASE", "MELT_GLAZE"):
                             comp_lvl = int(m.uhcr_level)
                             comp_int = str(m.tone_intensity or target.tone_intensity.value)
                 dye_components.append((p_tone, s_tone, frac))

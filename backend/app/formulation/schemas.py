@@ -348,11 +348,11 @@ class FormulationEvaluateRequest(BaseModel):
         ),
     )
     optimize_multi_tube: bool = Field(
-        default=False,
+        default=True,
         description=(
-            "When true, evaluates same-brand / same-service-type 2–3 tube blends and "
-            "micro-dose 0/xx correctors even when an exact single tube exists, applying "
-            "a blend only when it lowers real-substrate CIEDE2000."
+            "Automatically picks whichever gives the highest match % — a single tube or "
+            "a same-brand / same-service-type multi-tube blend (up to 6 tubes, including "
+            "0/xx correctors and 0/00 clear dilution) when it lowers real-substrate CIEDE2000."
         ),
     )
 
