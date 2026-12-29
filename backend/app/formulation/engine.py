@@ -32,11 +32,19 @@ from backend.app.formulation.classifier import FeasibilityClassifier
 from backend.app.formulation.enums import (
     FormulationResultStatusEnum,
     HairConditionEnum,
+    MixStrategyEnum,
     PorosityEnum,
     SafetyStatusEnum,
     ServiceClassificationEnum,
 )
-from backend.app.formulation.fallback_solver import solve_same_brand_blend
+from backend.app.formulation.fallback_solver import (
+    BowlSubstrateContext,
+    _is_clear_diluent,
+    _is_corrector_tube,
+    _line_name,
+    _service_type,
+    solve_same_brand_blend,
+)
 from backend.app.formulation.repigmentation import (
     build_two_step_repigmentation_stages,
     calculate_repigmentation_strategy,
@@ -66,6 +74,8 @@ from backend.app.universal_colour.enums import (
     ToneIntensityEnum,
 )
 from backend.app.universal_colour.kubelka_munk import (
+    estimate_shade_cielab,
+    lab_d65_to_srgb_hex,
     lookup_physical_swatch_lab,
     predict_formulation_spectral_outcome,
 )
@@ -113,10 +123,17 @@ class FormulationEngine:
         catalogue_version: Any,
         technique: str | None = None,
         optimize_multi_tube: bool = True,
+        mix_strategy: MixStrategyEnum | None = None,
+        scale_precision_grams: Decimal = Decimal("1.0"),
     ) -> FormulationResultResponse:
         """
         Executes the full formulation evaluation pipeline.
         """
+        eff_strategy = (
+            mix_strategy
+            if mix_strategy is not None
+            else (MixStrategyEnum.AUTO if optimize_multi_tube else MixStrategyEnum.SINGLE_TUBE)
+        )
         missing_info: list[str] = []
         warnings: list[str] = []
         source_refs: list[str] = []
@@ -488,12 +505,6 @@ class FormulationEngine:
             if changed:
                 stages[stg_i] = stg_obj.model_copy(update={"products": deduped})
 
-        # Preserve brand's own verified "Beige" shade (e.g. Goldwell 7BG) rather than replacing it
-        has_named_beige = (
-            target.primary_tone == ToneFamilyEnum.BEIGE
-            and target_shade is not None
-            and "beige" in (target_shade.shade_name or "").lower()
-        )
         intermix_comps: list[FallbackBlendComponent] = []
         if uses_booster_intermix and pure_natural_shade is not None and special_mix_shade is not None:
             intermix_stage = next(
@@ -540,261 +551,464 @@ class FormulationEngine:
                     f"{manufacturer.name} — using verified same-brand 5:1 base + booster intermix ({im_parts_txt})."
                 ),
             )
-        elif (
-            (is_closest_target_match or missing_secondary_tone or optimize_multi_tube)
-            and target_shade is not None
-            and not has_named_beige
+
+        # Unified real-substrate single vs unconstrained N-tube simplex optimization.
+        # Compares baseline (single tube / named beige / 5:1 intermix) head-to-head against
+        # the full compatible line on the exact client substrate — single tube wins on tie
+        # in AUTO/MAX_3_TUBES; MULTI_TUBE explicitly surfaces the best >=2 tube mix.
+        should_run_solver = (
+            target_shade is not None
             and overall_classification != ServiceClassificationEnum.LIGHTENING
-        ):
-            blend_plan = solve_same_brand_blend(
-                shades=shades,
-                target=target,
-                prefer_highlift=prefer_highlift,
-                manufacturer_name=manufacturer.name,
+            and (
+                eff_strategy != MixStrategyEnum.SINGLE_TUBE
+                or is_closest_target_match
+                or missing_secondary_tone
             )
-            if blend_plan is not None and blend_plan.is_multi_tube and len(blend_plan.components) >= 2:
-                original_stages_snapshot = list(stages)
-                blend_comp_records: list[FallbackBlendComponent] = []
-                primary_stage_found = False
-                replaced_stage_indices: list[int] = []
-
-                for stg_idx, stg in enumerate(stages):
-                    if stg.service_type == ServiceClassificationEnum.LIGHTENING:
-                        continue
-                    new_products: list[ProductComponentFormula] = []
-                    replaced_in_stage = False
-                    for prod in stg.products:
-                        is_target_slot = (
-                            not prod.is_pure_natural
-                            and prod.product_type in ("SHADE", "MELT_GLAZE")
-                            and (
-                                (prod.shade_id is not None and prod.shade_id == target_shade.id)
-                                or prod.shade_code == target_shade.shade_code
-                            )
-                        )
-                        if not is_target_slot or replaced_in_stage:
-                            new_products.append(prod)
-                            continue
-                        replaced_in_stage = True
-                        base_parts = prod.parts
-                        base_grams = prod.weight_grams or Decimal("60.0")
-                        used_grams = Decimal("0.0")
-                        used_parts = Decimal("0.0")
-                        used_pct = 0
-                        stage_blend_records: list[FallbackBlendComponent] = []
-
-                        for c_idx, (c_shade, frac) in enumerate(blend_plan.components):
-                            is_last = c_idx == len(blend_plan.components) - 1
-                            if is_last:
-                                c_grams = max(Decimal("0.0"), (base_grams - used_grams).quantize(Decimal("0.1")))
-                                c_parts = max(Decimal("0.01"), (base_parts - used_parts).quantize(Decimal("0.01")))
-                                c_pct = max(1, 100 - used_pct)
-                            else:
-                                frac_d = Decimal(str(round(frac, 4)))
-                                c_grams = (base_grams * frac_d).quantize(Decimal("0.1"))
-                                c_parts = max(Decimal("0.01"), (base_parts * frac_d).quantize(Decimal("0.01")))
-                                c_pct = int(round(frac * 100))
-                                used_grams += c_grams
-                                used_parts += c_parts
-                                used_pct += c_pct
-
-                            c_code_upper = (c_shade.shade_code or "").strip().upper()
-                            c_fam = (
-                                str(c_shade.shade_mappings[0].colour_family).upper()
-                                if getattr(c_shade, "shade_mappings", None)
-                                else ""
-                            )
-                            is_clear_comp = c_code_upper in ("0/00", "0-00", "0.00", "000SSS", "0SP", "PASTELFIER") or "clear" in (c_shade.shade_name or "").lower()
-                            is_corrector_comp = (
-                                not is_clear_comp
-                                and (
-                                    c_code_upper.startswith(("0/", "0-", "0."))
-                                    or c_fam in ("CORRECTOR", "SPECIAL_MIX")
-                                )
-                            )
-                            note_txt = (
-                                f"Same-brand Tier 1 clear diluent ({c_pct}% share)."
-                                if is_clear_comp
-                                else (
-                                    f"Same-brand Tier 1 corrector micro-dose ({c_pct}% share)."
-                                    if is_corrector_comp
-                                    else f"Same-brand Tier 1 auto-blend ({c_pct}% share)."
-                                )
-                            )
-                            new_products.append(
-                                ProductComponentFormula(
-                                    product_type="SPECIAL_MIX" if (is_corrector_comp or is_clear_comp) else "SHADE",
-                                    product_id=c_shade.product_id,
-                                    product_name=f"{c_shade.shade_name} (Auto-Blend {c_pct}%)",
-                                    shade_id=c_shade.id,
-                                    shade_code=c_shade.shade_code,
-                                    shade_name=c_shade.shade_name,
-                                    parts=c_parts,
-                                    weight_grams=c_grams,
-                                    notes=note_txt,
-                                )
-                            )
-                            stage_blend_records.append(
-                                FallbackBlendComponent(
-                                    shade_code=c_shade.shade_code,
-                                    shade_name=c_shade.shade_name,
-                                    percentage=c_pct,
-                                    weight_grams=c_grams,
-                                )
-                            )
-                        if not primary_stage_found:
-                            blend_comp_records = stage_blend_records
-                            primary_stage_found = True
-
-                    if replaced_in_stage:
-                        updated_rules = list(stg.rules_applied)
-                        if "TIER1_SAME_BRAND_BLEND" not in updated_rules:
-                            updated_rules.append("TIER1_SAME_BRAND_BLEND")
-                        updated_instr = cls._rewrite_stage_weigh_instruction(
-                            stg.application_instructions,
-                            new_products,
-                        )
-                        stages[stg_idx] = stg.model_copy(
-                            update={
-                                "products": new_products,
-                                "rules_applied": updated_rules,
-                                "application_instructions": updated_instr,
-                            }
-                        )
-                        replaced_stage_indices.append(stg_idx)
-
-                if primary_stage_found and blend_comp_records:
-                    # Verify on the REAL client substrate using _compute_spectral_prediction
-                    # so we never apply a blend whose actual substrate ΔE₀₀ is worse than single closest.
-                    real_blend_pred = cls._compute_spectral_prediction(
-                        assessment=assessment,
-                        target=target,
-                        stages=stages,
-                        shades=shades,
-                        target_shade=target_shade,
-                        warnings=[],
+        )
+        if should_run_solver and target_shade is not None:
+            # Determine primary dye stage & its real substrate for the optimizer
+            opt_stage = next(
+                (
+                    s
+                    for s in stages
+                    if s.service_type != ServiceClassificationEnum.LIGHTENING
+                    and any(p.product_type not in ("LIGHTENER", "CHELATING_TREATMENT", "FILLER") for p in s.products)
+                    and "root shadow" not in (s.stage_description or "").lower()
+                    and "depth anchor" not in (s.stage_description or "").lower()
+                ),
+                None,
+            )
+            if opt_stage is not None:
+                opt_zone = (
+                    assessment.roots
+                    if HairRegionEnum.ROOTS in opt_stage.target_regions
+                    else (
+                        assessment.ends
+                        if HairRegionEnum.ENDS in opt_stage.target_regions
+                        else assessment.mid_lengths
                     )
-                    real_single_pred = cls._compute_spectral_prediction(
-                        assessment=assessment,
-                        target=target,
-                        stages=original_stages_snapshot,
-                        shades=shades,
-                        target_shade=target_shade,
-                        warnings=[],
-                    )
-                    rb_de = (
-                        float(real_blend_pred.predicted_delta_e00)
-                        if real_blend_pred.predicted_delta_e00 is not None
-                        else 999.0
-                    )
-                    rs_de = (
-                        float(real_single_pred.predicted_delta_e00)
-                        if real_single_pred.predicted_delta_e00 is not None
-                        else 999.0
-                    )
-                    if rb_de + 0.3 < rs_de:
-                        # Sync tube card notes to the exact substrate ΔE₀₀ shown in the banner
-                        for stg_idx in replaced_stage_indices:
-                            stg = stages[stg_idx]
-                            synced_products: list[ProductComponentFormula] = []
-                            for prod in stg.products:
-                                if prod.notes and (
-                                    prod.notes.startswith("Same-brand Tier 1 auto-blend (")
-                                    or prod.notes.startswith("Same-brand Tier 1 corrector micro-dose (")
-                                    or prod.notes.startswith("Same-brand Tier 1 clear diluent (")
-                                ):
-                                    pct_prefix = prod.notes.split(").")[0]
-                                    prod = prod.model_copy(
-                                        update={
-                                            "notes": (
-                                                f"{pct_prefix}, ΔE₀₀ {rb_de:.1f} vs target; "
-                                                f"single closest {target_shade.shade_code} was ΔE₀₀ {rs_de:.1f})."
-                                            )
-                                        }
+                )
+                opt_has_pre_light = any(
+                    s.service_type == ServiceClassificationEnum.LIGHTENING
+                    and opt_zone.region in s.target_regions
+                    for s in stages
+                )
+                opt_dev_pct = (
+                    float(opt_stage.developer.concentration_percent)
+                    if opt_stage.developer
+                    else 6.0
+                )
+                opt_raw = [
+                    p
+                    for p in opt_stage.products
+                    if p.product_type not in ("LIGHTENER", "CHELATING_TREATMENT")
+                ]
+                opt_total_w = sum(
+                    float(p.weight_grams if p.weight_grams is not None else p.parts)
+                    for p in opt_raw
+                ) or 1.0
+                shades_by_id_opt = {s.id: s for s in shades if s.id is not None}
+
+                # Lock clinical base components (grey-coverage Pure Natural / repigmentation Filler)
+                # — but NEVER lock a heuristic 5:1 booster intermix so the solver can beat it!
+                locked_list: list[tuple[str, str | None, int, str, float]] = []
+                if not has_valid_intermix:
+                    for p in opt_raw:
+                        if p.product_type == "PURE_NATURAL" or p.is_pure_natural:
+                            pw = float(p.weight_grams if p.weight_grams is not None else p.parts) / opt_total_w
+                            if 0.0 < pw < 0.99:
+                                ml = int(target.universal_level)
+                                mi = target.tone_intensity.value
+                                if p.shade_id and p.shade_id in shades_by_id_opt and shades_by_id_opt[p.shade_id].shade_mappings:
+                                    mp = shades_by_id_opt[p.shade_id].shade_mappings[0]
+                                    ml = int(mp.uhcr_level)
+                                    mi = str(mp.tone_intensity or mi)
+                                locked_list.append((ToneFamilyEnum.NATURAL.value, None, ml, mi, pw))
+                        elif p.product_type == "FILLER":
+                            pw = float(p.weight_grams if p.weight_grams is not None else p.parts) / opt_total_w
+                            if 0.0 < pw < 0.99:
+                                code_s = p.shade_code or ""
+                                if target.primary_tone == ToneFamilyEnum.NATURAL:
+                                    fp = ToneFamilyEnum.NATURAL.value
+                                    fs = ToneFamilyEnum.GOLD.value if int(target.universal_level) >= 6 else None
+                                else:
+                                    fp = (
+                                        ToneFamilyEnum.GOLD.value
+                                        if ("/3" in code_s or ".3" in code_s)
+                                        else ToneFamilyEnum.COPPER.value
                                     )
-                                synced_products.append(prod)
-                            stages[stg_idx] = stg.model_copy(update={"products": synced_products})
+                                    fs = None
+                                locked_list.append((fp, fs, int(target.universal_level), target.tone_intensity.value, pw))
 
-                        # Keep regional plans synchronized with the updated blended stages
-                        stages_by_num = {s.stage_number: s for s in stages}
-                        region_plans = [
-                            rp.model_copy(
-                                update={
-                                    "stages": [
-                                        stages_by_num.get(st.stage_number, st)
-                                        for st in rp.stages
-                                    ]
-                                }
-                            )
-                            for rp in region_plans
-                        ]
+                # Keep solver service_type aligned with the developer assigned to this stage
+                opt_dev_name = (opt_stage.developer.developer_name.lower() if opt_stage.developer else "")
+                opt_is_demi_dev = any(
+                    tok in opt_dev_name for tok in ("emulsion", "color touch", "diactivateur", "vibrance")
+                )
+                opt_pref_svc = (
+                    "DEMI_PERMANENT_COLOUR"
+                    if opt_is_demi_dev
+                    else (_service_type(target_shade) if prefer_demi else None)
+                )
+                opt_ctx = BowlSubstrateContext(
+                    start_level=int(opt_zone.observed_level),
+                    target_level=int(target.universal_level),
+                    developer_pct=opt_dev_pct,
+                    grey_percentage=float(opt_zone.grey_percentage),
+                    porosity=opt_zone.porosity.value,
+                    has_artificial_colour=opt_zone.existing_artificial_colour,
+                    is_bleached=bool(getattr(opt_zone, "is_bleached", False) or opt_has_pre_light),
+                    locked_components=tuple(locked_list),
+                    prefer_demi=prefer_demi or opt_is_demi_dev,
+                    prefer_highlift=prefer_highlift,
+                    preferred_service_type=opt_pref_svc,
+                    scale_precision_grams=float(scale_precision_grams),
+                    bowl_grams=opt_total_w if opt_total_w >= 20.0 else 60.0,
+                )
+                blend_plan = solve_same_brand_blend(
+                    shades=shades,
+                    target=target,
+                    prefer_highlift=prefer_highlift,
+                    manufacturer_name=manufacturer.name,
+                    substrate_context=opt_ctx,
+                    mix_strategy=eff_strategy,
+                )
+            else:
+                blend_plan = None
 
-                        parts_txt = " + ".join(
-                            f"{c.percentage}% {c.shade_code}" for c in blend_comp_records
-                        )
-                        exact_reason = (
-                            f"Same-brand multi-tube blend ({parts_txt}) reduces error from "
-                            f"ΔE₀₀ {rs_de:.1f} → {rb_de:.1f}."
-                            if (optimize_multi_tube and not is_closest_target_match and not missing_secondary_tone)
-                            else (
-                                f"Exact L{int(target.universal_level)} {target.primary_tone.value}"
-                                f"{f'/{target.secondary_tone.value}' if target.secondary_tone else ''} "
-                                f"tube unavailable — same-brand blend ({parts_txt}) reduces error from "
-                                f"ΔE₀₀ {rs_de:.1f} → {rb_de:.1f}."
-                            )
-                        )
-                        fallback_rec = BrandFallbackRecommendation(
-                            tier="SAME_BRAND_BLEND",
-                            exact_match_available=not is_closest_target_match and not missing_secondary_tone,
-                            same_brand_delta_e00=round(rb_de, 2),
-                            single_closest_delta_e00=round(rs_de, 2),
-                            blend_components=blend_comp_records,
-                            reason=exact_reason,
-                        )
-                        warnings.append(f"Tier 1 Same-Brand Auto-Blend: {exact_reason}")
-                    else:
-                        # Revert to single closest stage cleanly — honest & simpler to pour
-                        stages = original_stages_snapshot
-                        if is_closest_target_match or rs_de > 1.5:
-                            fallback_rec = BrandFallbackRecommendation(
-                                tier="SINGLE_CLOSEST",
-                                exact_match_available=False,
-                                same_brand_delta_e00=round(rs_de, 2),
-                                single_closest_delta_e00=round(rs_de, 2),
-                                reason=(
-                                    f"Exact L{int(target.universal_level)} {target.primary_tone.value}"
-                                    f"{f'/{target.secondary_tone.value}' if target.secondary_tone else ''} "
-                                    f"tube unavailable — using closest single shade {target_shade.shade_code} "
-                                    f"(ΔE₀₀ {rs_de:.1f})."
-                                ),
-                            )
-            elif blend_plan is not None:
-                single_actual_pred = cls._compute_spectral_prediction(
+            if blend_plan is not None and blend_plan.components:
+                original_stages_snapshot = list(stages)
+                real_single_pred = cls._compute_spectral_prediction(
                     assessment=assessment,
                     target=target,
-                    stages=stages,
+                    stages=original_stages_snapshot,
                     shades=shades,
                     target_shade=target_shade,
                     warnings=[],
                 )
-                actual_de = float(
-                    single_actual_pred.predicted_delta_e00
-                    if single_actual_pred.predicted_delta_e00 is not None
-                    else blend_plan.single_closest_delta_e00
+                rs_de = (
+                    float(real_single_pred.predicted_delta_e00)
+                    if real_single_pred.predicted_delta_e00 is not None
+                    else 999.0
                 )
-                if is_closest_target_match or actual_de > 1.5:
-                    fallback_rec = BrandFallbackRecommendation(
-                        tier="SINGLE_CLOSEST",
-                        exact_match_available=False,
-                        same_brand_delta_e00=round(actual_de, 2),
-                        single_closest_delta_e00=round(actual_de, 2),
-                        reason=(
-                            f"Exact L{int(target.universal_level)} {target.primary_tone.value}"
-                            f"{f'/{target.secondary_tone.value}' if target.secondary_tone else ''} "
-                            f"tube unavailable — using closest single shade {target_shade.shade_code} "
-                            f"(ΔE₀₀ {actual_de:.1f})."
-                        ),
-                    )
+
+                # Decide whether to replace the variable target slot (or entire 5:1 intermix)
+                replace_entire_intermix = has_valid_intermix and len(blend_plan.components) >= 2
+                is_single_upgrade = (
+                    not blend_plan.is_multi_tube
+                    and blend_plan.single_closest_shade is not None
+                    and blend_plan.single_closest_shade.id != target_shade.id
+                    and (blend_plan.single_closest_delta_e00 + 0.25 < rs_de)
+                )
+                can_try_blend = (blend_plan.is_multi_tube and len(blend_plan.components) >= 2) or is_single_upgrade
+
+                if can_try_blend:
+                    blend_comp_records: list[FallbackBlendComponent] = []
+                    primary_stage_found = False
+                    replaced_stage_indices: list[int] = []
+
+                    for stg_idx, stg in enumerate(stages):
+                        if stg.service_type == ServiceClassificationEnum.LIGHTENING:
+                            continue
+                        new_products: list[ProductComponentFormula] = []
+                        replaced_in_stage = False
+                        if replace_entire_intermix:
+                            im_slots = [
+                                p for p in stg.products if p.product_type in ("PURE_NATURAL", "SPECIAL_MIX")
+                            ]
+                            if len(im_slots) >= 2:
+                                base_parts = sum((p.parts for p in im_slots), Decimal("0.0")) or Decimal("1.0")
+                                base_grams = sum(
+                                    ((p.weight_grams or Decimal("0.0")) for p in im_slots),
+                                    Decimal("0.0"),
+                                ) or Decimal("60.0")
+                                new_products = [
+                                    p for p in stg.products if p.product_type not in ("PURE_NATURAL", "SPECIAL_MIX")
+                                ]
+                                replaced_in_stage = True
+                                used_g = Decimal("0.0")
+                                used_p = Decimal("0.0")
+                                used_pct = 0
+                                stg_recs: list[FallbackBlendComponent] = []
+                                for c_idx, (c_shade, frac) in enumerate(blend_plan.components):
+                                    is_last = c_idx == len(blend_plan.components) - 1
+                                    is_clr = _is_clear_diluent(c_shade)
+                                    is_cor = _is_corrector_tube(c_shade)
+                                    if is_last:
+                                        c_g = max(Decimal("0.0"), (base_grams - used_g).quantize(Decimal("0.1")))
+                                        c_p = max(Decimal("0.01"), (base_parts - used_p).quantize(Decimal("0.01")))
+                                        c_pct = max(1, 100 - used_pct)
+                                    else:
+                                        step_d = (
+                                            Decimal("0.5")
+                                            if (is_cor or scale_precision_grams <= Decimal("0.5"))
+                                            else Decimal("1.0")
+                                        )
+                                        raw_g = base_grams * Decimal(str(round(frac, 6)))
+                                        c_g = ((raw_g / step_d).quantize(Decimal("1")) * step_d).quantize(Decimal("0.1"))
+                                        c_p = max(Decimal("0.01"), (base_parts * Decimal(str(round(frac, 6)))).quantize(Decimal("0.01")))
+                                        c_pct = max(1, int(round(frac * 100)))
+                                        used_g += c_g
+                                        used_p += c_p
+                                        used_pct += c_pct
+                                    note_txt = (
+                                        f"Same-brand clear diluent ({c_pct}% share)."
+                                        if is_clr
+                                        else (
+                                            f"Same-brand corrector micro-dose ({c_pct}% share)."
+                                            if is_cor
+                                            else f"Same-brand auto-blend ({c_pct}% share)."
+                                        )
+                                    )
+                                    new_products.append(
+                                        ProductComponentFormula(
+                                            product_type="SPECIAL_MIX" if (is_cor or is_clr) else "SHADE",
+                                            product_id=c_shade.product_id,
+                                            product_name=f"{c_shade.shade_name} (Auto-Blend {c_pct}%)",
+                                            shade_id=c_shade.id,
+                                            shade_code=c_shade.shade_code,
+                                            shade_name=c_shade.shade_name,
+                                            parts=c_p,
+                                            weight_grams=c_g,
+                                            notes=note_txt,
+                                        )
+                                    )
+                                    stg_recs.append(
+                                        FallbackBlendComponent(
+                                            shade_code=c_shade.shade_code,
+                                            shade_name=c_shade.shade_name,
+                                            percentage=c_pct,
+                                            weight_grams=c_g,
+                                        )
+                                    )
+                                if not primary_stage_found:
+                                    blend_comp_records = stg_recs
+                                    primary_stage_found = True
+                        else:
+                            for prod in stg.products:
+                                is_target_slot = (
+                                    not prod.is_pure_natural
+                                    and prod.product_type in ("SHADE", "MELT_GLAZE")
+                                    and (
+                                        (prod.shade_id is not None and prod.shade_id == target_shade.id)
+                                        or prod.shade_code == target_shade.shade_code
+                                    )
+                                )
+                                if not is_target_slot or replaced_in_stage:
+                                    new_products.append(prod)
+                                    continue
+                                replaced_in_stage = True
+                                base_parts = prod.parts
+                                base_grams = prod.weight_grams or Decimal("60.0")
+                                used_grams = Decimal("0.0")
+                                used_parts = Decimal("0.0")
+                                used_pct = 0
+                                stage_blend_records: list[FallbackBlendComponent] = []
+
+                                for c_idx, (c_shade, frac) in enumerate(blend_plan.components):
+                                    is_last = c_idx == len(blend_plan.components) - 1
+                                    is_clear_comp = _is_clear_diluent(c_shade)
+                                    is_corrector_comp = _is_corrector_tube(c_shade)
+                                    if is_last:
+                                        c_grams = max(Decimal("0.0"), (base_grams - used_grams).quantize(Decimal("0.1")))
+                                        c_parts = max(Decimal("0.01"), (base_parts - used_parts).quantize(Decimal("0.01")))
+                                        c_pct = max(1, 100 - used_pct)
+                                    else:
+                                        frac_d = Decimal(str(round(frac, 6)))
+                                        step_d = (
+                                            Decimal("0.5")
+                                            if (is_corrector_comp or scale_precision_grams <= Decimal("0.5"))
+                                            else Decimal("1.0")
+                                        )
+                                        raw_g = base_grams * frac_d
+                                        c_grams = ((raw_g / step_d).quantize(Decimal("1")) * step_d).quantize(Decimal("0.1"))
+                                        c_parts = max(Decimal("0.01"), (base_parts * frac_d).quantize(Decimal("0.01")))
+                                        c_pct = max(1, int(round(frac * 100)))
+                                        used_grams += c_grams
+                                        used_parts += c_parts
+                                        used_pct += c_pct
+                                    if is_single_upgrade:
+                                        note_txt = f"Closest single shade on client substrate ({c_shade.shade_code})."
+                                        disp_name = f"{c_shade.shade_name} (Best Single)"
+                                    elif is_clear_comp:
+                                        note_txt = f"Same-brand clear diluent ({c_pct}% share)."
+                                        disp_name = f"{c_shade.shade_name} (Auto-Blend {c_pct}%)"
+                                    elif is_corrector_comp:
+                                        note_txt = f"Same-brand corrector micro-dose ({c_pct}% share)."
+                                        disp_name = f"{c_shade.shade_name} (Auto-Blend {c_pct}%)"
+                                    else:
+                                        note_txt = f"Same-brand auto-blend ({c_pct}% share)."
+                                        disp_name = f"{c_shade.shade_name} (Auto-Blend {c_pct}%)"
+                                    new_products.append(
+                                        ProductComponentFormula(
+                                            product_type="SPECIAL_MIX" if (is_corrector_comp or is_clear_comp) else "SHADE",
+                                            product_id=c_shade.product_id,
+                                            product_name=disp_name,
+                                            shade_id=c_shade.id,
+                                            shade_code=c_shade.shade_code,
+                                            shade_name=c_shade.shade_name,
+                                            parts=c_parts,
+                                            weight_grams=c_grams,
+                                            notes=note_txt,
+                                        )
+                                    )
+                                    stage_blend_records.append(
+                                        FallbackBlendComponent(
+                                            shade_code=c_shade.shade_code,
+                                            shade_name=c_shade.shade_name,
+                                            percentage=c_pct,
+                                            weight_grams=c_grams,
+                                        )
+                                    )
+                                if not primary_stage_found:
+                                    blend_comp_records = stage_blend_records
+                                    primary_stage_found = True
+
+                        if replaced_in_stage:
+                            updated_rules = list(stg.rules_applied)
+                            if not is_single_upgrade and "TIER1_SAME_BRAND_BLEND" not in updated_rules:
+                                updated_rules.append("TIER1_SAME_BRAND_BLEND")
+                            if blend_plan.uses_cross_line_same_brand and "SAME_BRAND_CROSS_LINE" not in updated_rules:
+                                updated_rules.append("SAME_BRAND_CROSS_LINE")
+                            updated_instr = cls._rewrite_stage_weigh_instruction(
+                                stg.application_instructions,
+                                new_products,
+                            )
+                            stages[stg_idx] = stg.model_copy(
+                                update={
+                                    "products": new_products,
+                                    "rules_applied": updated_rules,
+                                    "application_instructions": updated_instr,
+                                }
+                            )
+                            replaced_stage_indices.append(stg_idx)
+
+                    if primary_stage_found and blend_comp_records:
+                        real_blend_pred = cls._compute_spectral_prediction(
+                            assessment=assessment,
+                            target=target,
+                            stages=stages,
+                            shades=shades,
+                            target_shade=target_shade,
+                            warnings=[],
+                        )
+                        rb_de = (
+                            float(real_blend_pred.predicted_delta_e00)
+                            if real_blend_pred.predicted_delta_e00 is not None
+                            else 999.0
+                        )
+                        # Decision #4: Single tube wins on tie in AUTO/MAX_3_TUBES;
+                        # explicit MULTI_TUBE returns best >=2 tube mix when matching or better.
+                        accept_mix = (
+                            (eff_strategy == MixStrategyEnum.MULTI_TUBE and not is_single_upgrade and rb_de <= rs_de + 0.10)
+                            or (is_single_upgrade and rb_de + 0.25 < rs_de)
+                            or (not is_single_upgrade and rb_de + 0.15 < rs_de)
+                        )
+                        if accept_mix:
+                            for stg_idx in replaced_stage_indices:
+                                stg = stages[stg_idx]
+                                synced_products: list[ProductComponentFormula] = []
+                                for prod in stg.products:
+                                    if prod.notes and (
+                                        prod.notes.startswith("Same-brand auto-blend (")
+                                        or prod.notes.startswith("Same-brand corrector micro-dose (")
+                                        or prod.notes.startswith("Same-brand clear diluent (")
+                                    ):
+                                        pct_prefix = prod.notes.split(").")[0]
+                                        prod = prod.model_copy(
+                                            update={
+                                                "notes": (
+                                                    f"{pct_prefix}, ΔE₀₀ {rb_de:.1f} vs target; "
+                                                    f"baseline {target_shade.shade_code} was ΔE₀₀ {rs_de:.1f})."
+                                                )
+                                            }
+                                        )
+                                    synced_products.append(prod)
+                                stages[stg_idx] = stg.model_copy(update={"products": synced_products})
+
+                            stages_by_num = {s.stage_number: s for s in stages}
+                            region_plans = [
+                                rp.model_copy(
+                                    update={
+                                        "stages": [
+                                            stages_by_num.get(st.stage_number, st)
+                                            for st in rp.stages
+                                        ]
+                                    }
+                                )
+                                for rp in region_plans
+                            ]
+                            if is_single_upgrade:
+                                new_sh = blend_plan.components[0][0]
+                                target_shade = new_sh
+                                fallback_rec = BrandFallbackRecommendation(
+                                    tier="SINGLE_CLOSEST",
+                                    exact_match_available=not is_closest_target_match,
+                                    same_brand_delta_e00=round(rb_de, 2),
+                                    single_closest_delta_e00=round(rb_de, 2),
+                                    reason=(
+                                        f"Selected closest single shade {new_sh.shade_code} "
+                                        f"({new_sh.shade_name}) on client canvas (ΔE₀₀ {rb_de:.1f} vs {rs_de:.1f})."
+                                    ),
+                                )
+                            else:
+                                parts_txt = " + ".join(
+                                    f"{c.percentage}% {c.shade_code}" for c in blend_comp_records
+                                )
+                                cross_txt = (
+                                    f" Combines same-brand lines within {blend_plan.service_type} — verify bowl consistency."
+                                    if blend_plan.uses_cross_line_same_brand
+                                    else ""
+                                )
+                                exact_reason = (
+                                    f"Same-brand {len(blend_comp_records)}-tube blend ({parts_txt}) "
+                                    f"shifts ΔE₀₀ {rs_de:.1f} → {rb_de:.1f}.{cross_txt}"
+                                )
+                                fallback_rec = BrandFallbackRecommendation(
+                                    tier="SAME_BRAND_BLEND",
+                                    exact_match_available=not is_closest_target_match and not missing_secondary_tone,
+                                    same_brand_delta_e00=round(rb_de, 2),
+                                    single_closest_delta_e00=round(rs_de, 2),
+                                    blend_components=blend_comp_records,
+                                    reason=exact_reason,
+                                )
+                                warnings.append(f"Tier 1 Same-Brand Auto-Blend: {exact_reason}")
+                                if blend_plan.uses_cross_line_same_brand:
+                                    warnings.append(
+                                        f"Same-brand cross-line bowl ({blend_plan.product_line_name}): "
+                                        f"both lines share {blend_plan.service_type} chemistry."
+                                    )
+                        else:
+                            # Revert cleanly — single tube wins ties!
+                            stages = original_stages_snapshot
+                            if not has_valid_intermix and (is_closest_target_match or rs_de > 1.5):
+                                fallback_rec = BrandFallbackRecommendation(
+                                    tier="SINGLE_CLOSEST",
+                                    exact_match_available=False,
+                                    same_brand_delta_e00=round(rs_de, 2),
+                                    single_closest_delta_e00=round(rs_de, 2),
+                                    reason=(
+                                        f"Exact L{int(target.universal_level)} {target.primary_tone.value}"
+                                        f"{f'/{target.secondary_tone.value}' if target.secondary_tone else ''} "
+                                        f"tube unavailable — using closest single shade {target_shade.shade_code} "
+                                        f"(ΔE₀₀ {rs_de:.1f})."
+                                    ),
+                                )
+                elif not has_valid_intermix:
+                    actual_de = rs_de
+                    if is_closest_target_match or actual_de > 1.5:
+                        fallback_rec = BrandFallbackRecommendation(
+                            tier="SINGLE_CLOSEST",
+                            exact_match_available=False,
+                            same_brand_delta_e00=round(actual_de, 2),
+                            single_closest_delta_e00=round(actual_de, 2),
+                            reason=(
+                                f"Exact L{int(target.universal_level)} {target.primary_tone.value}"
+                                f"{f'/{target.secondary_tone.value}' if target.secondary_tone else ''} "
+                                f"tube unavailable — using closest single shade {target_shade.shade_code} "
+                                f"(ΔE₀₀ {actual_de:.1f})."
+                            ),
+                        )
 
         # -------------------------------------------------------------------
         # Step 6b: Product & Developer Safety Rule Verification on Stages
@@ -885,41 +1099,16 @@ class FormulationEngine:
             shades=shades,
             target_shade=target_shade,
             warnings=warnings,
+            manufacturer_name=manufacturer.name,
         )
 
-        target_prod = getattr(target_shade, "product", None) if target_shade is not None else None
-        target_line = getattr(target_prod, "product_line", None) if target_prod is not None else None
-        target_line_name = getattr(target_line, "name", None) if target_line is not None else None
-        if (
-            target_shade is not None
-            and not is_closest_target_match
-            and not any("TIER1_SAME_BRAND_BLEND" in stg.rules_applied for stg in stages)
-            and lookup_physical_swatch_lab(
-                manufacturer.name,
-                target_shade.shade_code,
-                product_line=target_line_name,
-            )
-            is not None
-        ):
-            predicted_result = predicted_result.model_copy(
-                update={"swatch_lab_calibrated": True}
-            )
-
-        if fallback_rec is not None and target_shade is not None and predicted_result.predicted_delta_e00 is not None:
-            fallback_rec = fallback_rec.model_copy(
-                update={"same_brand_delta_e00": predicted_result.predicted_delta_e00}
-            )
-
-        # Stamp explicit bowl-level manufacturer provenance on every stage (Principle 4)
-        stages = [
-            stg.model_copy(
-                update={
-                    "manufacturer_id": stg.manufacturer_id or manufacturer.id,
-                    "manufacturer_name": stg.manufacturer_name or manufacturer.name,
-                }
-            )
-            for stg in stages
-        ]
+        # Stamp explicit bowl-level provenance and per-tube colorimetric swatch metadata
+        stages = cls._enrich_stages_metadata(
+            stages=stages,
+            shades=shades,
+            manufacturer=manufacturer,
+            target=target,
+        )
         stamped_by_num = {s.stage_number: s for s in stages}
         region_plans = [
             rp.model_copy(
@@ -929,6 +1118,32 @@ class FormulationEngine:
             )
             for rp in region_plans
         ]
+
+        if fallback_rec is not None:
+            meta_by_code: dict[str, tuple[str | None, str | None]] = {}
+            for stg in stages:
+                for p in stg.products:
+                    if p.shade_code:
+                        meta_by_code.setdefault(p.shade_code, (p.swatch_hex, p.component_role))
+            enriched_comps = [
+                c.model_copy(
+                    update={
+                        "swatch_hex": c.swatch_hex or meta_by_code.get(c.shade_code, (None, None))[0],
+                        "component_role": c.component_role or meta_by_code.get(c.shade_code, (None, None))[1],
+                    }
+                )
+                for c in fallback_rec.blend_components
+            ]
+            fallback_rec = fallback_rec.model_copy(
+                update={
+                    "same_brand_delta_e00": (
+                        predicted_result.predicted_delta_e00
+                        if predicted_result.predicted_delta_e00 is not None
+                        else fallback_rec.same_brand_delta_e00
+                    ),
+                    "blend_components": enriched_comps,
+                }
+            )
 
         return FormulationResultResponse(
             status=final_status,
@@ -977,7 +1192,7 @@ class FormulationEngine:
         if any(tok in name_lower for tok in ("blondor", "lightener", "lifting reinforcer", "booster", "neutraliser", "neutralizer", "corrector")):
             return True
         if code_upper.startswith(("0/", "0-", "0.", "E-", "L-")) or code_upper in (
-            "000SSS", "0SP", "PASTELFIER", "RB", "410", "7000", "2000",
+            "000SSS", "0SP", "PASTELFIER", "CLEAR", "RB", "410", "7000", "2000",
             "BLUE", "GREEN", "VIOLET", "RED", "SILVER", "YELLOW", "ORANGE",
         ):
             return True
@@ -4203,6 +4418,155 @@ class FormulationEngine:
     # -----------------------------------------------------------------------
 
     @classmethod
+    def _enrich_stages_metadata(
+        cls,
+        stages: list[FormulationStage],
+        shades: list[ManufacturerShade],
+        manufacturer: Any,
+        target: TargetColourInput,
+    ) -> list[FormulationStage]:
+        """Stamps bowl manufacturer provenance and real per-tube swatch metadata on every component."""
+        shades_by_id = {s.id: s for s in shades if s.id is not None}
+        shades_by_code = {
+            (s.shade_code or "").strip().upper(): s for s in shades if s.shade_code
+        }
+        out_stages: list[FormulationStage] = []
+        for stg in stages:
+            enriched_prods: list[ProductComponentFormula] = []
+            for prod in stg.products:
+                if prod.product_type == "LIGHTENER":
+                    enriched_prods.append(
+                        prod.model_copy(
+                            update={
+                                "component_role": "LIGHTENER",
+                                "swatch_hex": prod.swatch_hex or "#f3e5ab",
+                            }
+                        )
+                    )
+                    continue
+                if prod.product_type == "CHELATING_TREATMENT":
+                    enriched_prods.append(
+                        prod.model_copy(
+                            update={
+                                "component_role": "CHELATING",
+                                "swatch_hex": prod.swatch_hex or "#38bdf8",
+                            }
+                        )
+                    )
+                    continue
+
+                matched = (
+                    shades_by_id.get(prod.shade_id)
+                    if prod.shade_id is not None
+                    else shades_by_code.get((prod.shade_code or "").strip().upper())
+                )
+                p_code_up = (prod.shade_code or "").strip().upper()
+                is_clear = p_code_up in ("0/00", "0-00", "0.00", "000SSS", "0SP", "PASTELFIER", "CLEAR") or (
+                    matched is not None and _is_clear_diluent(matched)
+                ) or (
+                    prod.product_type == "SPECIAL_MIX" and "clear" in (prod.shade_name or "").lower()
+                )
+                is_corr = (not is_clear) and (
+                    prod.product_type == "SPECIAL_MIX"
+                    or (matched is not None and _is_corrector_tube(matched))
+                )
+                if is_clear:
+                    enriched_prods.append(
+                        prod.model_copy(
+                            update={
+                                "component_role": "CLEAR",
+                                "uhcr_level": int(target.universal_level),
+                                "swatch_hex": "#f8fafc",
+                                "is_lab_calibrated": False,
+                            }
+                        )
+                    )
+                    continue
+
+                if prod.product_type == "FILLER":
+                    f_tone = (
+                        ToneFamilyEnum.GOLD.value
+                        if ("/3" in p_code_up or ".3" in p_code_up or target.primary_tone == ToneFamilyEnum.NATURAL)
+                        else ToneFamilyEnum.COPPER.value
+                    )
+                    f_lvl = int(target.universal_level)
+                    flab = estimate_shade_cielab(f_lvl, f_tone, None, "STANDARD", "D65")
+                    enriched_prods.append(
+                        prod.model_copy(
+                            update={
+                                "component_role": "FILLER",
+                                "uhcr_level": f_lvl,
+                                "primary_tone": f_tone,
+                                "secondary_tone": None,
+                                "tone_intensity": "STANDARD",
+                                "swatch_hex": lab_d65_to_srgb_hex(*flab),
+                                "is_lab_calibrated": False,
+                            }
+                        )
+                    )
+                    continue
+
+                role: Literal["BASE", "TONE", "CORRECTOR", "CLEAR", "FILLER", "LIGHTENER", "CHELATING"] = (
+                    "CORRECTOR"
+                    if is_corr
+                    else ("BASE" if (prod.is_pure_natural or prod.product_type == "PURE_NATURAL") else "TONE")
+                )
+                comp_lvl = int(target.universal_level)
+                comp_p = target.primary_tone.value
+                comp_s = target.secondary_tone.value if target.secondary_tone else None
+                comp_i = "EXTRA_INTENSE" if is_corr else target.tone_intensity.value
+                is_cal = False
+                phys_lab: tuple[float, float, float] | None = None
+
+                if matched is not None and matched.shade_mappings:
+                    mp = matched.shade_mappings[0]
+                    comp_lvl = int(target.universal_level) if is_corr else int(mp.uhcr_level)
+                    comp_p = str(mp.primary_tone).upper()
+                    comp_s = str(mp.secondary_tone).upper() if mp.secondary_tone else None
+                    comp_i = "EXTRA_INTENSE" if is_corr else str(mp.tone_intensity or "STANDARD").upper()
+                    if not is_corr:
+                        phys_lab = lookup_physical_swatch_lab(
+                            manufacturer_name=manufacturer.name,
+                            shade_code=matched.shade_code,
+                            product_line=_line_name(matched),
+                        )
+                        is_cal = phys_lab is not None
+                elif role == "BASE":
+                    comp_p = ToneFamilyEnum.NATURAL.value
+                    comp_s = None
+
+                disp_lab = phys_lab or estimate_shade_cielab(
+                    level=comp_lvl,
+                    primary_tone=comp_p,
+                    secondary_tone=comp_s,
+                    tone_intensity=comp_i,
+                    illuminant="D65",
+                )
+                enriched_prods.append(
+                    prod.model_copy(
+                        update={
+                            "uhcr_level": comp_lvl,
+                            "primary_tone": comp_p,
+                            "secondary_tone": comp_s,
+                            "tone_intensity": comp_i,
+                            "component_role": role,
+                            "swatch_hex": lab_d65_to_srgb_hex(*disp_lab),
+                            "is_lab_calibrated": is_cal,
+                        }
+                    )
+                )
+            out_stages.append(
+                stg.model_copy(
+                    update={
+                        "manufacturer_id": stg.manufacturer_id or manufacturer.id,
+                        "manufacturer_name": stg.manufacturer_name or manufacturer.name,
+                        "products": enriched_prods,
+                    }
+                )
+            )
+        return out_stages
+
+    @classmethod
     def _compute_spectral_prediction(
         cls,
         assessment: HairAssessmentInput,
@@ -4211,11 +4575,11 @@ class FormulationEngine:
         shades: list[ManufacturerShade],
         target_shade: ManufacturerShade | None,
         warnings: list[str],
+        manufacturer_name: str = "",
     ) -> PredictedResult:
         """
         Runs 38-band Kubelka-Munk spectral simulation over the generated stages
-        to populate CIELAB outcome coordinates, ΔE00 distance, and illuminant
-        metamerism risk.
+        using the EXACT same poured weights and dye model as the simplex solver.
         """
         shades_by_id = {s.id: s for s in shades if s.id is not None}
         dye_stages = [
@@ -4224,8 +4588,6 @@ class FormulationEngine:
             if s.service_type != ServiceClassificationEnum.LIGHTENING
             and any(p.product_type not in ("LIGHTENER", "CHELATING_TREATMENT") for p in s.products)
         ]
-        # Pick the primary target-bearing dye stage: skip filler-only bowls and
-        # intentionally darker root-shadow / anchor bowls when a target lengths bowl exists.
         non_anchor_dye_stages = [
             s
             for s in dye_stages
@@ -4259,6 +4621,9 @@ class FormulationEngine:
         )
         dye_components: list[tuple[str, str | None, float]] = []
         dye_component_meta: list[tuple[int | None, str | None]] = []
+        mfg_probe = manufacturer_name or (eval_stage.manufacturer_name or "" if eval_stage else "")
+        calibrated_weight = 0.0
+        pigmented_weight = 0.0
 
         if eval_stage is not None:
             raw_prods = [
@@ -4266,43 +4631,47 @@ class FormulationEngine:
                 for p in eval_stage.products
                 if p.product_type not in ("LIGHTENER", "CHELATING_TREATMENT")
             ]
-            is_custom_5_to_1 = (
-                any(p.product_type == "PURE_NATURAL" and p.parts >= Decimal("0.8") for p in raw_prods)
-                and any(p.product_type == "SPECIAL_MIX" and p.parts >= Decimal("0.15") for p in raw_prods)
-            )
-            total_parts = sum(float(p.parts) for p in raw_prods) or 1.0
+            use_grams = all(p.weight_grams is not None and p.weight_grams >= Decimal("0.0") for p in raw_prods) and sum(
+                float(p.weight_grams or Decimal("0.0")) for p in raw_prods
+            ) > 0.0
+            total_w = (
+                sum(float(p.weight_grams or Decimal("0.0")) for p in raw_prods)
+                if use_grams
+                else sum(float(p.parts) for p in raw_prods)
+            ) or 1.0
             for prod in raw_prods:
-                if is_custom_5_to_1:
-                    # Pure Special Mix / Corrector boosters carry concentrated dye potency vs Natural base
-                    frac = 0.80 if prod.product_type == "SPECIAL_MIX" else 0.20
-                else:
-                    frac = float(prod.parts) / total_parts
-                p_code_upper = (prod.shade_code or "").strip().upper()
-                if p_code_upper in ("0/00", "0-00", "0.00", "000SSS", "0SP", "PASTELFIER") or (
-                    prod.product_type == "SPECIAL_MIX" and "clear" in (prod.shade_name or "").lower()
-                ):
-                    # Unpigmented clear diluent contributes 0 dye K/S while staying in total_parts.
+                # Use actual poured weight ratio (fixes old 5:1 0.80/0.20 inversion bug!)
+                raw_val = float(prod.weight_grams or Decimal("0.0")) if use_grams else float(prod.parts)
+                frac = raw_val / total_w
+                if frac <= 0.0:
                     continue
+                p_code_upper = (prod.shade_code or "").strip().upper()
+                matched_sh = shades_by_id.get(prod.shade_id) if prod.shade_id is not None else None
+                if (
+                    p_code_upper in ("0/00", "0-00", "0.00", "000SSS", "0SP", "PASTELFIER", "CLEAR")
+                    or (prod.product_type == "SPECIAL_MIX" and "clear" in (prod.shade_name or "").lower())
+                    or (matched_sh is not None and _is_clear_diluent(matched_sh))
+                ):
+                    # Unpigmented clear diluent contributes 0 dye K/S while staying in total_w.
+                    continue
+                is_corr_prod = prod.product_type == "SPECIAL_MIX" or (
+                    matched_sh is not None and _is_corrector_tube(matched_sh)
+                )
                 p_tone = target.primary_tone.value
                 s_tone = target.secondary_tone.value if target.secondary_tone else None
                 comp_lvl: int | None = int(target.universal_level)
                 comp_int: str | None = (
-                    "EXTRA_INTENSE"
-                    if prod.product_type == "SPECIAL_MIX"
-                    else target.tone_intensity.value
+                    "EXTRA_INTENSE" if is_corr_prod else target.tone_intensity.value
                 )
                 if prod.is_pure_natural or prod.product_type == "PURE_NATURAL":
                     p_tone = ToneFamilyEnum.NATURAL.value
                     s_tone = None
-                    if prod.shade_id and prod.shade_id in shades_by_id:
-                        matched = shades_by_id[prod.shade_id]
-                        if matched.shade_mappings:
-                            comp_lvl = int(matched.shade_mappings[0].uhcr_level)
-                            comp_int = str(matched.shade_mappings[0].tone_intensity or target.tone_intensity.value)
+                    if matched_sh is not None and matched_sh.shade_mappings:
+                        comp_lvl = int(matched_sh.shade_mappings[0].uhcr_level)
+                        comp_int = str(matched_sh.shade_mappings[0].tone_intensity or target.tone_intensity.value)
                 elif prod.product_type == "FILLER":
                     code_str = prod.shade_code or ""
                     if target.primary_tone == ToneFamilyEnum.NATURAL:
-                        # Repigmentation filler restores stripped warm natural foundation without turning hair copper
                         p_tone = ToneFamilyEnum.NATURAL.value
                         s_tone = ToneFamilyEnum.GOLD.value if int(target.universal_level) >= 6 else None
                     else:
@@ -4312,17 +4681,30 @@ class FormulationEngine:
                             else ToneFamilyEnum.COPPER.value
                         )
                         s_tone = None
-                elif prod.shade_id and prod.shade_id in shades_by_id:
-                    matched = shades_by_id[prod.shade_id]
-                    if matched.shade_mappings:
-                        m = matched.shade_mappings[0]
-                        p_tone = m.primary_tone
-                        s_tone = m.secondary_tone
-                        if prod.product_type in ("SHADE", "SHADOW_BASE", "MELT_GLAZE"):
-                            comp_lvl = int(m.uhcr_level)
-                            comp_int = str(m.tone_intensity or target.tone_intensity.value)
+                elif matched_sh is not None and matched_sh.shade_mappings:
+                    m = matched_sh.shade_mappings[0]
+                    p_tone = m.primary_tone
+                    s_tone = m.secondary_tone
+                    if not is_corr_prod and prod.product_type in ("SHADE", "SHADOW_BASE", "MELT_GLAZE"):
+                        comp_lvl = int(m.uhcr_level)
+                        comp_int = str(m.tone_intensity or target.tone_intensity.value)
                 dye_components.append((p_tone, s_tone, frac))
                 dye_component_meta.append((comp_lvl, comp_int))
+
+                pigmented_weight += frac
+                if (
+                    not is_corr_prod
+                    and prod.product_type != "FILLER"
+                    and matched_sh is not None
+                    and mfg_probe
+                    and lookup_physical_swatch_lab(
+                        mfg_probe,
+                        matched_sh.shade_code,
+                        product_line=_line_name(matched_sh),
+                    )
+                    is not None
+                ):
+                    calibrated_weight += frac
 
         if not dye_components:
             dye_components = [
@@ -4333,6 +4715,9 @@ class FormulationEngine:
                 )
             ]
             dye_component_meta = [(int(target.universal_level), target.tone_intensity.value)]
+
+        cal_coverage = round(calibrated_weight / pigmented_weight, 2) if pigmented_weight > 0.0 else 0.0
+        fully_calibrated = pigmented_weight > 0.0 and calibrated_weight >= pigmented_weight - 1e-6
 
         dev_pct = (
             float(eval_stage.developer.concentration_percent)
@@ -4372,8 +4757,8 @@ class FormulationEngine:
 
         confidence: Literal["HIGH", "MEDIUM", "LOW", "INSUFFICIENT"] = (
             "HIGH"
-            if (target_shade is not None and delta_e <= 4.0)
-            else ("MEDIUM" if delta_e <= 7.5 else "LOW")
+            if (target_shade is not None and delta_e <= 3.5)
+            else ("MEDIUM" if delta_e <= 7.0 else "LOW")
         )
 
         return PredictedResult(
@@ -4415,8 +4800,15 @@ class FormulationEngine:
                 ),
             },
             predicted_delta_e00=delta_e,
+            match_percentage=spec.get("match_percentage"),
+            delta_l_star=spec.get("delta_l_star"),
+            delta_c_star=spec.get("delta_c_star"),
+            delta_h_star=spec.get("delta_h_star"),
+            predicted_swatch_hex=spec.get("predicted_swatch_hex"),
             metamerism_d65_to_a=meta_a,
             metamerism_d65_to_led=meta_led,
             metamerism_risk=meta_risk,
             confidence=confidence,
+            swatch_lab_calibrated=fully_calibrated,
+            calibration_coverage=cal_coverage,
         )

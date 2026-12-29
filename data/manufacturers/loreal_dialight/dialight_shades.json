@@ -1252,5 +1252,27 @@
       "mapping_confidence": 0.98,
       "verification_status": "VERIFIED"
     }
+  },
+  {
+    "shade_code": "CLEAR",
+    "shade_name": "Dia Light Clear Acidic Gloss",
+    "manufacturer_family": "Dia Light",
+    "manufacturer_depth": "0",
+    "manufacturer_tone_code": "CLEAR",
+    "original_description": "L'Oréal Professionnel Dia Light Clear (unpigmented acidic gloss & shade diluent, 1:1.5 with Diactivateur)",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "loreal_dialight_official_pdf",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 10,
+      "primary_tone": "NATURAL",
+      "secondary_tone": null,
+      "tone_intensity": "SOFT",
+      "colour_family": "SPECIAL_MIX",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 0.98,
+      "verification_status": "VERIFIED"
+    }
   }
 ]

@@ -123,28 +123,28 @@ SUBSTRATE_REFLECTANCE: dict[int, list[float]] = {
         0.4742, 0.4843, 0.4944, 0.5044, 0.5143, 0.5241, 0.5338, 0.5434,
     ],
     5: [
-        0.1429, 0.1467, 0.1506, 0.1545, 0.1585, 0.1625, 0.1666, 0.1708, 0.1751, 0.1794,
-        0.1838, 0.1882, 0.1928, 0.1974, 0.2020, 0.2067, 0.2115, 0.2163, 0.2212, 0.2262,
-        0.2312, 0.2363, 0.2414, 0.2465, 0.2518, 0.2570, 0.2624, 0.2677, 0.2732, 0.2786,
-        0.2841, 0.2897, 0.2953, 0.3009, 0.3065, 0.3122, 0.3180, 0.3237,
+        0.1764, 0.1802, 0.1812, 0.1793, 0.1747, 0.1681, 0.1605, 0.1531, 0.1466, 0.1418,
+        0.1391, 0.1388, 0.1410, 0.1456, 0.1524, 0.1611, 0.1714, 0.1829, 0.1952, 0.2080,
+        0.2212, 0.2347, 0.2486, 0.2629, 0.2780, 0.2936, 0.3097, 0.3257, 0.3411, 0.3550,
+        0.3667, 0.3756, 0.3813, 0.3838, 0.3835, 0.3812, 0.3777, 0.3736,
     ],
     4: [
-        0.0953, 0.0970, 0.0988, 0.1006, 0.1024, 0.1042, 0.1061, 0.1080, 0.1099, 0.1118,
-        0.1138, 0.1157, 0.1178, 0.1198, 0.1219, 0.1240, 0.1261, 0.1282, 0.1304, 0.1326,
-        0.1348, 0.1371, 0.1394, 0.1417, 0.1440, 0.1464, 0.1488, 0.1512, 0.1536, 0.1561,
-        0.1586, 0.1611, 0.1637, 0.1662, 0.1688, 0.1715, 0.1741, 0.1768,
+        0.1196, 0.1215, 0.1217, 0.1200, 0.1165, 0.1117, 0.1063, 0.1010, 0.0962, 0.0924,
+        0.0900, 0.0890, 0.0897, 0.0916, 0.0949, 0.0993, 0.1044, 0.1102, 0.1163, 0.1227,
+        0.1291, 0.1356, 0.1422, 0.1489, 0.1557, 0.1628, 0.1700, 0.1771, 0.1837, 0.1898,
+        0.1949, 0.1987, 0.2012, 0.2023, 0.2023, 0.2015, 0.2000, 0.1985,
     ],
     3: [
-        0.0641, 0.0644, 0.0647, 0.0650, 0.0653, 0.0656, 0.0659, 0.0662, 0.0665, 0.0668,
-        0.0671, 0.0674, 0.0677, 0.0680, 0.0683, 0.0686, 0.0689, 0.0692, 0.0695, 0.0698,
-        0.0701, 0.0704, 0.0708, 0.0711, 0.0714, 0.0717, 0.0720, 0.0723, 0.0727, 0.0730,
-        0.0733, 0.0736, 0.0740, 0.0743, 0.0746, 0.0749, 0.0753, 0.0756,
+        0.0769, 0.0775, 0.0774, 0.0764, 0.0747, 0.0723, 0.0696, 0.0669, 0.0643, 0.0621,
+        0.0605, 0.0594, 0.0590, 0.0592, 0.0598, 0.0609, 0.0623, 0.0638, 0.0655, 0.0672,
+        0.0689, 0.0707, 0.0726, 0.0744, 0.0764, 0.0783, 0.0803, 0.0822, 0.0841, 0.0855,
+        0.0866, 0.0872, 0.0875, 0.0871, 0.0864, 0.0853, 0.0843, 0.0830,
     ],
     2: [
-        0.0309, 0.0311, 0.0312, 0.0314, 0.0315, 0.0317, 0.0318, 0.0319, 0.0321, 0.0322,
-        0.0324, 0.0325, 0.0327, 0.0328, 0.0330, 0.0331, 0.0333, 0.0335, 0.0336, 0.0338,
-        0.0339, 0.0341, 0.0342, 0.0344, 0.0345, 0.0347, 0.0349, 0.0350, 0.0352, 0.0353,
-        0.0355, 0.0357, 0.0358, 0.0360, 0.0362, 0.0363, 0.0365, 0.0366,
+        0.0397, 0.0411, 0.0421, 0.0430, 0.0434, 0.0436, 0.0433, 0.0428, 0.0421, 0.0412,
+        0.0404, 0.0394, 0.0386, 0.0377, 0.0370, 0.0364, 0.0360, 0.0357, 0.0355, 0.0356,
+        0.0357, 0.0362, 0.0367, 0.0375, 0.0384, 0.0395, 0.0407, 0.0418, 0.0429, 0.0438,
+        0.0445, 0.0449, 0.0449, 0.0446, 0.0441, 0.0433, 0.0425, 0.0416,
     ],
     1: [
         0.0215, 0.0216, 0.0217, 0.0218, 0.0219, 0.0220, 0.0221, 0.0222, 0.0223, 0.0225,
@@ -182,17 +182,17 @@ DYE_UNIT_KS: dict[str, list[float]] = {
     ],
     # Red: Strong green-band absorption peaking at 500-540 nm
     "RED": [
-        3.5049, 2.9088, 2.5828, 2.5702, 2.9141, 3.6372, 4.7176, 6.0680, 7.5305, 8.8932,
-        9.9297, 10.4516, 10.3566, 9.6545, 8.4610, 6.9635, 5.3719, 3.8700, 2.5841, 1.5742,
-        0.8420, 0.3506, 0.0460, 0.0050, 0.0050, 0.0050, 0.0050, 0.0050, 0.0050, 0.0050,
-        0.0050, 0.0050, 0.0050, 0.0050, 0.0050, 0.0050, 0.0050, 0.0050,
+        0.0248, 0.0650, 0.1715, 0.4266, 0.9731, 2.0094, 3.7281, 6.1870, 9.1633, 12.1061,
+        14.0000, 14.0000, 14.0000, 12.3664, 9.6909, 6.9485, 4.5718, 2.7597, 1.5239, 0.7663,
+        0.3500, 0.1466, 0.0608, 0.0354, 0.0451, 0.0876, 0.1772, 0.3378, 0.5940, 0.9539,
+        1.3874, 1.8146, 2.1221, 2.2091, 2.0402, 1.6678, 1.2051, 0.7693,
     ],
     # Violet: Broad absorption in green-yellow (520-580 nm)
     "VIOLET": [
-        0.25, 0.30, 0.38, 0.48, 0.62, 0.82, 1.15, 1.65, 2.35, 3.15,
-        3.95, 4.55, 4.85, 4.80, 4.45, 3.75, 2.80, 1.85, 1.05, 0.55,
-        0.26, 0.12, 0.06, 0.03, 0.02, 0.01, 0.01, 0.01, 0.01, 0.01,
-        0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01,
+        0.0050, 0.0050, 0.0052, 0.0060, 0.0087, 0.0172, 0.0408, 0.0979, 0.2191, 0.4455,
+        0.8184, 1.3612, 2.0596, 2.8494, 3.6154, 4.2080, 4.4797, 4.3390, 3.7996, 2.9897,
+        2.1030, 1.3180, 0.7373, 0.3779, 0.2067, 0.1906, 0.3350, 0.7020, 1.4036, 2.5674,
+        4.2774, 6.5072, 9.0731, 11.6254, 13.6912, 14.0000, 14.0000, 12.9732,
     ],
     # Natural / Neutral keratin-balanced oxidative base calibrated to L*a*b* Level swatches
     "NATURAL": [
@@ -203,59 +203,59 @@ DYE_UNIT_KS: dict[str, list[float]] = {
     ],
     # Pearl / Iridescent: Balanced blue-violet absorption calibrated to neutral cool pearl CIELAB
     "PEARL": [
-        0.1350, 0.1688, 0.2011, 0.2289, 0.2495, 0.2624, 0.2697, 0.2768, 0.2925, 0.3274,
-        0.3921, 0.4938, 0.6330, 0.8006, 0.9778, 1.1387, 1.2554, 1.3055, 1.2781, 1.1768,
-        1.0185, 0.8283, 0.6330, 0.4544, 0.3065, 0.1942, 0.1156, 0.0646, 0.0340, 0.0168,
-        0.0100, 0.0100, 0.0100, 0.0100, 0.0100, 0.0100, 0.0100, 0.0100,
+        1.1497, 1.2253, 1.1505, 0.9531, 0.6997, 0.4631, 0.2939, 0.2131, 0.2218, 0.3144,
+        0.4840, 0.7194, 0.9977, 1.2816, 1.5240, 1.6780, 1.7103, 1.6151, 1.4243, 1.2064,
+        1.0484, 1.0276, 1.1836, 1.4998, 1.8990, 2.2582, 2.4475, 2.3838, 2.0710, 1.5981,
+        1.0926, 0.6612, 0.3544, 0.1690, 0.0729, 0.0297, 0.0129, 0.0072,
     ],
     # Blue: Intense blue-slate neutralizer (strong yellow-orange-red absorption)
     "BLUE": [
-        0.10, 0.12, 0.16, 0.22, 0.30, 0.40, 0.54, 0.74, 1.02, 1.38,
-        1.85, 2.45, 3.15, 3.90, 4.55, 5.05, 5.35, 5.45, 5.35, 5.05,
-        4.60, 4.00, 3.30, 2.55, 1.85, 1.25, 0.82, 0.52, 0.32, 0.20,
-        0.12, 0.08, 0.05, 0.03, 0.02, 0.02, 0.01, 0.01,
+        0.0050, 0.0050, 0.0051, 0.0053, 0.0060, 0.0082, 0.0142, 0.0285, 0.0579, 0.1108,
+        0.1934, 0.3062, 0.4447, 0.6062, 0.8027, 1.0662, 1.4352, 1.9212, 2.4768, 2.9947,
+        3.3522, 3.4760, 3.3812, 3.1508, 2.8754, 2.5983, 2.3067, 1.9678, 1.5722, 1.1518,
+        0.7629, 0.4529, 0.2404, 0.1146, 0.0501, 0.0214, 0.0102, 0.0065,
     ],
     # Green / Matte: Anti-red neutralizer (strong absorption in 600-690 nm red band)
     "GREEN": [
-        1.20, 1.25, 1.28, 1.22, 1.05, 0.82, 0.60, 0.42, 0.28, 0.18,
-        0.12, 0.08, 0.06, 0.08, 0.16, 0.32, 0.60, 1.05, 1.70, 2.50,
-        3.35, 4.10, 4.65, 4.95, 5.00, 4.85, 4.50, 3.95, 3.25, 2.50,
-        1.80, 1.20, 0.78, 0.48, 0.28, 0.16, 0.10, 0.06,
+        0.8582, 1.1332, 1.3890, 1.5876, 1.7041, 1.7398, 1.7244, 1.6975, 1.6809, 1.6604,
+        1.5943, 1.4446, 1.2087, 0.9284, 0.6717, 0.5044, 0.4700, 0.5860, 0.8489, 1.2385,
+        1.7170, 2.2246, 2.6826, 3.0081, 3.1388, 3.0566, 2.7975, 2.4443, 2.1057, 1.8806,
+        1.8164, 1.8799, 1.9677, 1.9590, 1.7831, 1.4537, 1.0519, 0.6732,
     ],
     # Mahogany: Deep red-violet brown (green-yellow absorption + warm wood depth)
     "MAHOGANY": [
-        0.95, 1.15, 1.40, 1.72, 2.15, 2.65, 3.20, 3.75, 4.20, 4.55,
-        4.70, 4.60, 4.25, 3.65, 2.85, 2.00, 1.25, 0.72, 0.40, 0.22,
-        0.13, 0.08, 0.06, 0.04, 0.03, 0.02, 0.02, 0.01, 0.01, 0.01,
-        0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01,
+        0.0096, 0.0196, 0.0472, 0.1160, 0.2693, 0.5730, 1.1062, 1.9325, 3.0605, 4.4117,
+        5.8153, 7.0359, 7.8246, 7.9859, 7.4494, 6.3164, 4.8413, 3.3396, 2.0680, 1.1502,
+        0.5799, 0.2793, 0.1649, 0.1886, 0.3486, 0.6757, 1.2036, 1.9330, 2.8097, 3.7348,
+        4.6042, 5.3492, 5.9437, 6.3721, 6.5870, 6.5015, 6.0349, 5.1845,
     ],
     # Beige: Balanced warm-cool sand reflect
     "BEIGE": [
-        1.65, 1.75, 1.85, 1.92, 1.90, 1.82, 1.68, 1.50, 1.32, 1.16,
-        1.04, 0.96, 0.92, 0.90, 0.90, 0.88, 0.84, 0.78, 0.70, 0.62,
-        0.54, 0.46, 0.39, 0.33, 0.28, 0.24, 0.20, 0.17, 0.14, 0.12,
-        0.10, 0.08, 0.07, 0.06, 0.05, 0.04, 0.03, 0.03,
+        0.2684, 0.3521, 0.4769, 0.6829, 1.0091, 1.4693, 2.0348, 2.6326, 3.1602, 3.5110,
+        3.6043, 3.4146, 2.9881, 2.4298, 1.8641, 1.3893, 1.0521, 0.8512, 0.7570, 0.7321,
+        0.7420, 0.7588, 0.7610, 0.7341, 0.6725, 0.5800, 0.4689, 0.3543, 0.2498, 0.1640,
+        0.1001, 0.0570, 0.0308, 0.0165, 0.0096, 0.0066, 0.0055, 0.0051,
     ],
     # Yellow: Pure canary gold absorption in 390-470 nm
     "YELLOW": [
-        4.10, 4.45, 4.70, 4.80, 4.65, 4.30, 3.70, 2.90, 2.05, 1.25,
-        0.65, 0.30, 0.14, 0.07, 0.04, 0.02, 0.01, 0.01, 0.01, 0.01,
-        0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01,
-        0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01,
+        3.6869, 4.0912, 4.1935, 4.1581, 4.2432, 4.6509, 5.4114, 6.3652, 7.2362, 7.7393,
+        7.6750, 6.9947, 5.8198, 4.3987, 3.0110, 1.8658, 1.0491, 0.5396, 0.2605, 0.1315,
+        0.0974, 0.1370, 0.2625, 0.5167, 0.9632, 1.6620, 2.6228, 3.7528, 4.8427, 5.6301,
+        5.9341, 5.7744, 5.3726, 5.0106, 4.8411, 4.7955, 4.6570, 4.2336,
     ],
     # Orange: Intense copper-orange absorption across 420-520 nm
     "ORANGE": [
-        2.95, 3.30, 3.65, 4.00, 4.30, 4.50, 4.55, 4.35, 3.85, 3.05,
-        2.15, 1.35, 0.75, 0.35, 0.16, 0.07, 0.03, 0.02, 0.01, 0.01,
-        0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01,
-        0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01,
+        0.1497, 0.3671, 0.8158, 1.6388, 2.9875, 4.9705, 7.5869, 10.6581, 13.7859, 14.0000,
+        14.0000, 14.0000, 14.0000, 13.4453, 10.2482, 7.1807, 4.6334, 2.7516, 1.4995, 0.7467,
+        0.3394, 0.1435, 0.0632, 0.0423, 0.0573, 0.1094, 0.2218, 0.4386, 0.8209, 1.4307,
+        2.3037, 3.4181, 4.6745, 5.8966, 6.8560, 7.3246, 7.1513, 6.3383,
     ],
     # Pink: Rose pastel/fashion absorption centered in 500-560 nm
     "PINK": [
-        0.55, 0.65, 0.80, 1.02, 1.35, 1.80, 2.35, 2.95, 3.55, 4.05,
-        4.35, 4.30, 3.90, 3.15, 2.25, 1.40, 0.78, 0.40, 0.20, 0.10,
-        0.05, 0.03, 0.02, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01,
-        0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01, 0.01,
+        0.0426, 0.0452, 0.0437, 0.0410, 0.0463, 0.0807, 0.1899, 0.4575, 1.0085, 1.9750,
+        3.4134, 5.1970, 6.9670, 8.2227, 8.5432, 7.8139, 6.2916, 4.4601, 2.7841, 1.5314,
+        0.7443, 0.3246, 0.1396, 0.0891, 0.1241, 0.2401, 0.4634, 0.8414, 1.4402, 2.3459,
+        3.6588, 5.4630, 7.7556, 10.3480, 12.8040, 14.0000, 14.0000, 13.7215,
     ],
 }
 
@@ -823,7 +823,7 @@ def predict_formulation_spectral_outcome(
     use_grey_partition = (
         has_natural_base and float(grey_percentage) >= 30.0 and developer_pct >= 5.0
     )
-    grey_coverage_boost = 1.14 if use_grey_partition else 1.0
+    grey_coverage_boost = 1.12 if use_grey_partition else 1.0
     grey_frac = max(0.0, min(1.0, float(grey_percentage) / 100.0))
 
     # On >=30% grey hair with permanent Natural Base (/0), the Natural component primarily
@@ -847,11 +847,11 @@ def predict_formulation_spectral_outcome(
             if frac <= 0.0:
                 eff_raw.append(0.0)
             elif (p_tone or "").upper() == "NATURAL":
-                eff_raw.append(frac * (1.0 - grey_frac * 0.82))
+                eff_raw.append(frac * (1.0 - grey_frac * 0.88))
             else:
                 eff_raw.append(frac * (1.0 + grey_frac * 0.50))
         eff_sum = sum(eff_raw) or 1.0
-        effective_fracs = [w / eff_sum for w in eff_raw]
+        effective_fracs = [(w / eff_sum) * total_raw_frac for w in eff_raw]
     else:
         effective_fracs = [max(0.0, frac) for _, _, frac in dye_components]
 
@@ -917,6 +917,12 @@ def predict_formulation_spectral_outcome(
         lab_d65[0], lab_d65[1], lab_d65[2],
         lab_led[0], lab_led[1], lab_led[2],
     )
+    from backend.app.universal_colour.colour_science import (
+        compute_lab_delta_breakdown,
+        delta_e00_to_match_int,
+    )
+
+    dl_star, dc_star, dh_star = compute_lab_delta_breakdown(target_lab, lab_d65)
 
     return {
         "predicted_lab": (round(lab_d65[0], 2), round(lab_d65[1], 2), round(lab_d65[2], 2)),
@@ -929,7 +935,226 @@ def predict_formulation_spectral_outcome(
             round(target_lab[2], 2),
         ),
         "delta_e00_from_target": round(delta_e_target, 2),
+        "match_percentage": delta_e00_to_match_int(delta_e_target),
+        "delta_l_star": dl_star,
+        "delta_c_star": dc_star,
+        "delta_h_star": dh_star,
+        "predicted_swatch_hex": lab_d65_to_srgb_hex(lab_d65[0], lab_d65[1], lab_d65[2]),
         "metamerism_d65_to_a": round(metamerism_a, 2),
         "metamerism_d65_to_led": round(metamerism_led, 2),
         "reflectance_380_750": [round(r, 4) for r in refl_ext],
     }
+
+
+# ---------------------------------------------------------------------------
+# Fast Shared Forward Model (Exact Parity Between Solver & Evaluator)
+# ---------------------------------------------------------------------------
+
+_D65_NORM_K = sum(ILLUMINANT_D65[i] * CIE_10DEG_YBAR[i] for i in range(len(WAVELENGTHS))) or 1.0
+_D65_SCALE = 100.0 / _D65_NORM_K
+_D65_WX: tuple[float, ...] = tuple(
+    ILLUMINANT_D65[i] * CIE_10DEG_XBAR[i] * _D65_SCALE for i in range(len(WAVELENGTHS))
+)
+_D65_WY: tuple[float, ...] = tuple(
+    ILLUMINANT_D65[i] * CIE_10DEG_YBAR[i] * _D65_SCALE for i in range(len(WAVELENGTHS))
+)
+_D65_WZ: tuple[float, ...] = tuple(
+    ILLUMINANT_D65[i] * CIE_10DEG_ZBAR[i] * _D65_SCALE for i in range(len(WAVELENGTHS))
+)
+_D65_XN, _D65_YN, _D65_ZN = get_white_point("D65")
+_D65_INV_XN = 1.0 / _D65_XN
+_D65_INV_YN = 1.0 / _D65_YN
+_D65_INV_ZN = 1.0 / _D65_ZN
+_ZERO_KS_TUPLE: tuple[float, ...] = (0.0,) * len(WAVELENGTHS)
+_DELTA_KS_CACHE: dict[tuple[int, str, str | None, str], tuple[float, ...]] = {}
+_SUBSTRATE_KS_FAST_CACHE: dict[
+    tuple[int, int, float, str, bool, bool, float, bool], tuple[float, ...]
+] = {}
+
+
+def get_component_delta_ks(
+    level: int,
+    primary_tone: str,
+    secondary_tone: str | None = None,
+    tone_intensity: str = "STANDARD",
+    *,
+    is_clear: bool = False,
+) -> tuple[float, ...]:
+    """
+    Returns the cached additive 38-band Kubelka-Munk dye Δ(K/S) vector for one
+    component (excluding substrate). Clear diluents return all zeros so mixing
+    weight dilutes total dye load cleanly on ANY client substrate.
+    """
+    if is_clear:
+        return _ZERO_KS_TUPLE
+    lvl = max(1, min(10, int(level)))
+    p_key = (primary_tone or "NATURAL").upper()
+    if p_key in ("UNKNOWN", "MIXED"):
+        p_key = "NATURAL"
+    s_raw = secondary_tone.upper() if secondary_tone else None
+    s_key = s_raw if (s_raw and s_raw not in ("UNKNOWN", "MIXED", p_key)) else None
+    i_key = (tone_intensity or "STANDARD").upper()
+    cache_key = (lvl, p_key, s_key, i_key)
+    hit = _DELTA_KS_CACHE.get(cache_key)
+    if hit is not None:
+        return hit
+
+    comp_load = _LEVEL_DYE_LOAD.get(lvl, 0.56)
+    comp_int_scale = _INTENSITY_CONCENTRATION_SCALE.get(i_key, 1.0)
+    total_scale = comp_load * comp_int_scale
+    unit_p = DYE_UNIT_KS.get(p_key, DYE_UNIT_KS["NATURAL"])
+    if s_key is not None:
+        unit_s = DYE_UNIT_KS.get(s_key, DYE_UNIT_KS["NATURAL"])
+        wp = total_scale * 0.70
+        ws = total_scale * 0.30
+        vec = tuple(wp * unit_p[idx] + ws * unit_s[idx] for idx in range(len(WAVELENGTHS)))
+    else:
+        vec = tuple(total_scale * unit_p[idx] for idx in range(len(WAVELENGTHS)))
+    _DELTA_KS_CACHE[cache_key] = vec
+    return vec
+
+
+def get_effective_substrate_ks(
+    start_level: int,
+    target_level: int,
+    developer_pct: float = 6.0,
+    porosity: str = "NORMAL",
+    has_artificial_colour: bool = False,
+    is_bleached: bool = False,
+    grey_percentage: float = 0.0,
+    has_natural_coverage_base: bool = False,
+) -> tuple[float, ...]:
+    """Cached 38-band (K/S) spectrum of the client's effective substrate."""
+    key = (
+        max(1, min(10, int(start_level))),
+        max(1, min(10, int(target_level))),
+        round(float(developer_pct), 2),
+        (porosity or "NORMAL").upper(),
+        bool(has_artificial_colour),
+        bool(is_bleached),
+        round(float(grey_percentage), 2),
+        bool(has_natural_coverage_base),
+    )
+    hit = _SUBSTRATE_KS_FAST_CACHE.get(key)
+    if hit is not None:
+        return hit
+    sub_r = compute_effective_substrate_reflectance(
+        start_level=key[0],
+        target_level=key[1],
+        developer_pct=key[2],
+        porosity=key[3],
+        has_artificial_colour=key[4],
+        is_bleached=key[5],
+        grey_percentage=key[6],
+        has_natural_coverage_base=key[7],
+    )
+    sub_ks = tuple(calculate_spectrum_ks(sub_r))
+    if len(_SUBSTRATE_KS_FAST_CACHE) < 2048:
+        _SUBSTRATE_KS_FAST_CACHE[key] = sub_ks
+    return sub_ks
+
+
+def ks_spectrum_to_lab_d65_fast(ks_spectrum: Sequence[float]) -> tuple[float, float, float]:
+    """
+    Fast fused Kubelka-Munk -> Saunderson (k1=0.008, k2=0.40) -> CIE XYZ -> CIELAB (D65).
+    Exact match to apply_saunderson_spectrum + spectral_to_cielab('D65').
+    """
+    sqrt = math.sqrt
+    wx = _D65_WX
+    wy = _D65_WY
+    wz = _D65_WZ
+    sum_x = 0.0
+    sum_y = 0.0
+    sum_z = 0.0
+    for i in range(38):
+        ks = ks_spectrum[i]
+        r_int = 1.0 if ks <= 0.0 else (1.0 + ks - sqrt(ks * ks + 2.0 * ks))
+        if r_int < 0.0:
+            r_int = 0.0
+        elif r_int > 0.9999:
+            r_int = 0.9999
+        r_ext = 0.008 + (0.5952 * r_int) / (1.0 - 0.40 * r_int)
+        if r_ext > 1.0:
+            r_ext = 1.0
+        sum_x += r_ext * wx[i]
+        sum_y += r_ext * wy[i]
+        sum_z += r_ext * wz[i]
+
+    xr = sum_x * _D65_INV_XN
+    yr = sum_y * _D65_INV_YN
+    zr = sum_z * _D65_INV_ZN
+    fx = (xr ** (1.0 / 3.0)) if xr > 0.008856451679 else (7.787037 * max(0.0, xr) + 16.0 / 116.0)
+    fy = (yr ** (1.0 / 3.0)) if yr > 0.008856451679 else (7.787037 * max(0.0, yr) + 16.0 / 116.0)
+    fz = (zr ** (1.0 / 3.0)) if zr > 0.008856451679 else (7.787037 * max(0.0, zr) + 16.0 / 116.0)
+    l_star = 116.0 * fy - 16.0
+    if l_star < 0.0:
+        l_star = 0.0
+    elif l_star > 100.0:
+        l_star = 100.0
+    return (l_star, 500.0 * (fx - fy), 200.0 * (fy - fz))
+
+
+def lab_d65_to_srgb_hex(l_star: float, a_star: float, b_star: float) -> str:
+    """Exact inverse of sRGB -> CIELAB (D65) matching frontend cielabD65ToHex."""
+    fy = (max(0.0, min(100.0, l_star)) + 16.0) / 116.0
+    fx = fy + a_star / 500.0
+    fz = fy - b_star / 200.0
+
+    def _inv_f(t: float) -> float:
+        t3 = t * t * t
+        return t3 if t3 > 0.008856451679 else (t - 16.0 / 116.0) / 7.787037
+
+    x = max(0.0, _inv_f(fx) * 0.95047)
+    y = max(0.0, _inv_f(fy) * 1.0)
+    z = max(0.0, _inv_f(fz) * 1.08883)
+
+    lin_r = 3.2404542 * x - 1.5371385 * y - 0.4985314 * z
+    lin_g = -0.969266 * x + 1.8760108 * y + 0.041556 * z
+    lin_b = 0.0556434 * x - 0.2040259 * y + 1.0572252 * z
+
+    def _to_byte(lin: float) -> int:
+        v = max(0.0, min(1.0, lin))
+        s = (12.92 * v) if v <= 0.0031308 else (1.055 * (v ** (1.0 / 2.4)) - 0.055)
+        return max(0, min(255, round(s * 255.0)))
+
+    return f"#{_to_byte(lin_r):02x}{_to_byte(lin_g):02x}{_to_byte(lin_b):02x}"
+
+
+def compute_grey_partition_weights(
+    primary_tones: Sequence[str],
+    raw_weights: Sequence[float],
+    *,
+    grey_percentage: float,
+    developer_pct: float,
+    porosity: str = "NORMAL",
+) -> tuple[bool, float, list[float]]:
+    """
+    Computes the exact (has_natural_base, dye_multiplier, effective_weights) used
+    by both predict_formulation_spectral_outcome and the multi-tube simplex solver.
+    """
+    has_natural_base = any(
+        w > 0.0 and (pt or "").upper() == "NATURAL"
+        for pt, w in zip(primary_tones, raw_weights, strict=True)
+    )
+    porosity_absorb = 1.12 if (porosity or "").upper() in ("HIGH", "EXTREME") else 1.0
+    use_grey_partition = (
+        has_natural_base and float(grey_percentage) >= 30.0 and float(developer_pct) >= 5.0
+    )
+    grey_coverage_boost = 1.12 if use_grey_partition else 1.0
+    dye_mult = porosity_absorb * grey_coverage_boost
+
+    nat_share = sum(
+        w for pt, w in zip(primary_tones, raw_weights, strict=True)
+        if w > 0.0 and (pt or "").upper() == "NATURAL"
+    )
+    total_raw = sum(w for w in raw_weights if w > 0.0) or 1.0
+    nat_ratio = nat_share / total_raw
+    if use_grey_partition and 0.25 <= nat_ratio < 0.99:
+        grey_frac = max(0.0, min(1.0, float(grey_percentage) / 100.0))
+        eff_raw = [
+            0.0 if w <= 0.0 else (w * (1.0 - grey_frac * 0.88) if (pt or "").upper() == "NATURAL" else w * (1.0 + grey_frac * 0.50))
+            for pt, w in zip(primary_tones, raw_weights, strict=True)
+        ]
+        eff_sum = sum(eff_raw) or 1.0
+        return (has_natural_base, dye_mult, [(v / eff_sum) * total_raw for v in eff_raw])
+    return (has_natural_base, dye_mult, [max(0.0, w) for w in raw_weights])

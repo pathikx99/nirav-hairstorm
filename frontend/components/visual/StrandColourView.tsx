@@ -168,10 +168,23 @@ export function StrandColourView({
         ? estimateIlluminantShiftDeltaE(previewShade.base, "COOL")
         : 0;
   const matchPct =
-    predictedResult?.predicted_delta_e00 != null
+    predictedResult?.match_percentage ??
+    (predictedResult?.predicted_delta_e00 != null
       ? deltaEToMatchPercent(predictedResult.predicted_delta_e00)
-      : null;
+      : null);
   const matchInfo = matchPct != null ? getMatchAccuracyInfo(matchPct, !isChemist) : null;
+  const plainDeltaHint = (() => {
+    const dl = predictedResult?.delta_l_star ?? 0;
+    const dc = predictedResult?.delta_c_star ?? 0;
+    const dh = predictedResult?.delta_h_star ?? 0;
+    const de = predictedResult?.predicted_delta_e00 ?? 0;
+    if (de <= 1.2) return "Spot on match";
+    const hints: string[] = [];
+    if (Math.abs(dl) >= 2.0) hints.push(dl > 0 ? "slightly lighter" : "slightly darker");
+    if (Math.abs(dc) >= 2.5) hints.push(dc > 0 ? "more vivid" : "softer/muted");
+    if (Math.abs(dh) >= 2.5) hints.push(dh > 0 ? "slight hue shift warmer" : "slight hue shift cooler");
+    return hints.length ? hints.join(", ") : "Very close visual match";
+  })();
 
   const selectedPreset = PALETTE_SWATCHES.find((swatch) =>
     swatch.level === activeSpec.level &&
@@ -298,6 +311,21 @@ export function StrandColourView({
                   {isChemist && predictedResult?.predicted_delta_e00 != null
                     ? ` · ΔE₀₀ ${predictedResult.predicted_delta_e00.toFixed(1)}`
                     : ""}
+                </span>
+              )}
+              {predictedResult && predictedResult.predicted_delta_e00 != null && (
+                <span className="block text-[9px] text-neutral-300 font-mono">
+                  {isChemist &&
+                  predictedResult.delta_l_star != null &&
+                  predictedResult.delta_c_star != null &&
+                  predictedResult.delta_h_star != null
+                    ? `ΔL* ${predictedResult.delta_l_star >= 0 ? "+" : ""}${predictedResult.delta_l_star.toFixed(1)} · ΔC* ${predictedResult.delta_c_star >= 0 ? "+" : ""}${predictedResult.delta_c_star.toFixed(1)} · ΔH* ${predictedResult.delta_h_star >= 0 ? "+" : ""}${predictedResult.delta_h_star.toFixed(1)}`
+                    : plainDeltaHint}
+                </span>
+              )}
+              {isChemist && predictedResult?.calibration_coverage != null && (
+                <span className="block text-[9px] text-neutral-400 font-mono">
+                  Lab-calibrated: {Math.round(predictedResult.calibration_coverage * 100)}% of bowl
                 </span>
               )}
             </div>

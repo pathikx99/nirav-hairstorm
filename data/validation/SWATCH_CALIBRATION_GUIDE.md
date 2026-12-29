@@ -55,3 +55,18 @@ Validate first (no writes), then import and confirm coverage:
 ```
 
 Once imported, exact non-fallback formulations for those shades automatically report `swatch_lab_calibrated: true` and show the emerald **`✓ Lab-Calibrated Swatch`** pill in Step 3 (`lab_measurement.status` stays `PROVISIONAL` because live on-head predictions remain theoretical simulations).
+
+## Real-World Strand-Test Feedback Loop
+
+Use `scripts/calibration_feedback.py` to log verified salon strand tests, track per-brand residuals (`ΔL*`, `Δa*`, `Δb*`, `ΔE₀₀`), and export measured outcomes to the CSV format above:
+
+```bash
+.venv/bin/python scripts/calibration_feedback.py --status
+.venv/bin/python scripts/calibration_feedback.py --residuals
+.venv/bin/python scripts/calibration_feedback.py --log \
+  --manufacturer "Schwarzkopf Professional" --product-line "Igora Royal" \
+  --shade-code "7-1" --shade-name "Medium Blonde Cendré" \
+  --uhcr-level 7 --primary-tone ASH --l-star 50.8 --a-star 1.4 --b-star 13.6
+.venv/bin/python scripts/calibration_feedback.py --export-csv /tmp/strand_export.csv
+.venv/bin/python scripts/import_physical_swatches.py /tmp/strand_export.csv --dry-run
+```

@@ -2550,5 +2550,27 @@
       "mapping_confidence": 0.95,
       "verification_status": "VERIFIED"
     }
+  },
+  {
+    "shade_code": "Clear",
+    "shade_name": "Topchic Clear Shade Diluent",
+    "manufacturer_family": "Specialities",
+    "manufacturer_depth": "0",
+    "manufacturer_tone_code": "CLEAR",
+    "original_description": "Goldwell Topchic Clear (unpigmented diluent & gloss base for pastelization and tonal softening)",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "goldwell_topchic_guide",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 10,
+      "primary_tone": "NATURAL",
+      "secondary_tone": null,
+      "tone_intensity": "SOFT",
+      "colour_family": "SPECIAL_MIX",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 0.98,
+      "verification_status": "VERIFIED"
+    }
   }
 ]

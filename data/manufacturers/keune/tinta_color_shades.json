@@ -1934,5 +1934,27 @@
       "mapping_confidence": 1.0,
       "verification_status": "VERIFIED"
     }
+  },
+  {
+    "shade_code": "0/00",
+    "shade_name": "Tinta Color 0/00 Clear Shade Shifter",
+    "manufacturer_family": "Creative",
+    "manufacturer_depth": "0",
+    "manufacturer_tone_code": "00",
+    "original_description": "Keune Tinta Color 0/00 base-free Clear Shade Shifter (dilutes tone intensity & creates pastel nuances)",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "keune_tinta_shade_chart",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 10,
+      "primary_tone": "NATURAL",
+      "secondary_tone": null,
+      "tone_intensity": "SOFT",
+      "colour_family": "SPECIAL_MIX",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 0.98,
+      "verification_status": "VERIFIED"
+    }
   }
 ]

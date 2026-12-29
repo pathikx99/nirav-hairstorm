@@ -154,9 +154,20 @@ async def test_formulation_api_grey_coverage(
 
     stage1 = data["stages"][0]
     prod_codes = {p["shade_code"] for p in stage1["products"]}
-    # Must include Pure Naturals (7/0) for 50% grey coverage
+    # Must include Pure Naturals (7/0) for 50% grey coverage and hit high match %
     assert "7/0" in prod_codes
-    assert "7/43" in prod_codes
+    assert data["predicted_result"]["match_percentage"] is not None
+    assert data["predicted_result"]["predicted_delta_e00"] <= 2.5
+
+    # Explicit SINGLE_TUBE strategy returns exact standalone 7/43 alongside 7/0
+    single_payload = {**payload, "mix_strategy": "SINGLE_TUBE"}
+    res_single = await client.post("/api/v1/formulations/evaluate", json=single_payload)
+    assert res_single.status_code == 200
+    single_data = res_single.json()
+    single_codes = {p["shade_code"] for p in single_data["stages"][0]["products"]}
+    assert "7/0" in single_codes
+    assert "7/43" in single_codes
+    assert data["predicted_result"]["predicted_delta_e00"] <= single_data["predicted_result"]["predicted_delta_e00"]
 
 
 @pytest.mark.asyncio

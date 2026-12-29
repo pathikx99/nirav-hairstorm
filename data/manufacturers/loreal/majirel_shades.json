@@ -2264,5 +2264,115 @@
       "mapping_confidence": 0.98,
       "verification_status": "VERIFIED"
     }
+  },
+  {
+    "shade_code": "Blue Mix",
+    "shade_name": "Majirel Mix Blue Booster",
+    "manufacturer_family": "Majirel Mix",
+    "manufacturer_depth": "0",
+    "manufacturer_tone_code": ".10",
+    "original_description": "L'Oréal Professionnel Majirel Mix Blue Booster (Official Majirel Mix booster, 1:1.5 ratio; mix max 1/4–1/2 tube with base shade)",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "majirel_technical_manual",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 1,
+      "primary_tone": "BLUE",
+      "secondary_tone": null,
+      "tone_intensity": "EXTRA_INTENSE",
+      "colour_family": "SPECIAL_MIX",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 0.98,
+      "verification_status": "VERIFIED"
+    }
+  },
+  {
+    "shade_code": "Violet Mix",
+    "shade_name": "Majirel Mix Violet Booster",
+    "manufacturer_family": "Majirel Mix",
+    "manufacturer_depth": "0",
+    "manufacturer_tone_code": ".20",
+    "original_description": "L'Oréal Professionnel Majirel Mix Violet Booster (Official Majirel Mix booster, 1:1.5 ratio; mix max 1/4–1/2 tube with base shade)",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "majirel_technical_manual",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 1,
+      "primary_tone": "VIOLET",
+      "secondary_tone": null,
+      "tone_intensity": "EXTRA_INTENSE",
+      "colour_family": "SPECIAL_MIX",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 0.98,
+      "verification_status": "VERIFIED"
+    }
+  },
+  {
+    "shade_code": "Green Mix",
+    "shade_name": "Majirel Mix Green Booster",
+    "manufacturer_family": "Majirel Mix",
+    "manufacturer_depth": "0",
+    "manufacturer_tone_code": ".70",
+    "original_description": "L'Oréal Professionnel Majirel Mix Green Booster (Official Majirel Mix booster, 1:1.5 ratio; mix max 1/4–1/2 tube with base shade)",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "majirel_technical_manual",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 1,
+      "primary_tone": "GREEN",
+      "secondary_tone": null,
+      "tone_intensity": "EXTRA_INTENSE",
+      "colour_family": "SPECIAL_MIX",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 0.98,
+      "verification_status": "VERIFIED"
+    }
+  },
+  {
+    "shade_code": "Copper Mix",
+    "shade_name": "Majirel Mix Copper Booster",
+    "manufacturer_family": "Majirel Mix",
+    "manufacturer_depth": "0",
+    "manufacturer_tone_code": ".40",
+    "original_description": "L'Oréal Professionnel Majirel Mix Copper Booster (Official Majirel Mix booster, 1:1.5 ratio; mix max 1/4–1/2 tube with base shade)",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "majirel_technical_manual",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 6,
+      "primary_tone": "COPPER",
+      "secondary_tone": null,
+      "tone_intensity": "EXTRA_INTENSE",
+      "colour_family": "SPECIAL_MIX",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 0.98,
+      "verification_status": "VERIFIED"
+    }
+  },
+  {
+    "shade_code": "Red Mix",
+    "shade_name": "Majirel Mix Red Booster",
+    "manufacturer_family": "Majirel Mix",
+    "manufacturer_depth": "0",
+    "manufacturer_tone_code": ".60",
+    "original_description": "L'Oréal Professionnel Majirel Mix Red Booster (Official Majirel Mix booster, 1:1.5 ratio; mix max 1/4–1/2 tube with base shade)",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "majirel_technical_manual",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 6,
+      "primary_tone": "RED",
+      "secondary_tone": null,
+      "tone_intensity": "EXTRA_INTENSE",
+      "colour_family": "SPECIAL_MIX",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 0.98,
+      "verification_status": "VERIFIED"
+    }
   }
 ]

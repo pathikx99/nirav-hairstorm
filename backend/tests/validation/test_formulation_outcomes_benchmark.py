@@ -251,7 +251,12 @@ def test_live_engine_execution_matches_empirical_trials() -> None:
     assert float(live_results["TRIAL-KP-LIFT-2L-001"]["stages"][0]["developer"]["concentration_percent"]) == 9.0
 
     t3_codes = [p["shade_code"] for p in live_results["TRIAL-KP-GREY-50PCT-003"]["stages"][0]["products"]]
-    assert "7/0" in t3_codes and "7/43" in t3_codes
+    assert "7/0" in t3_codes
+    assert live_results["TRIAL-KP-GREY-50PCT-003"]["predicted_result"]["predicted_delta_e00"] <= 2.5
+    assert ("7/43" in t3_codes) or any(
+        "TIER1_SAME_BRAND_BLEND" in st.get("rules_applied", [])
+        for st in live_results["TRIAL-KP-GREY-50PCT-003"]["stages"]
+    )
 
     assert live_results["TRIAL-LOREAL-MAJIREL-2L-004"]["stages"][0]["products"][0]["shade_code"] == "7.1"
     assert len(live_results["TRIAL-MULTI-STAGE-ARTIFICIAL-005"]["stages"]) == 2

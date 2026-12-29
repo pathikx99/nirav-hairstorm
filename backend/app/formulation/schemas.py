@@ -19,6 +19,7 @@ from backend.app.formulation.enums import (
     ApplicationTechniqueEnum,
     FormulationResultStatusEnum,
     HairConditionEnum,
+    MixStrategyEnum,
     PorosityEnum,
     ProcessModeEnum,
     SafetyStatusEnum,
@@ -350,11 +351,36 @@ class FormulationEvaluateRequest(BaseModel):
     optimize_multi_tube: bool = Field(
         default=True,
         description=(
-            "Automatically picks whichever gives the highest match % — a single tube or "
-            "a same-brand / same-service-type multi-tube blend (up to 6 tubes, including "
-            "0/xx correctors and 0/00 clear dilution) when it lowers real-substrate CIEDE2000."
+            "Backward-compatible toggle for multi-tube optimization. When mix_strategy is "
+            "omitted, True maps to AUTO (single tube wins on tie) and False maps to SINGLE_TUBE."
         ),
     )
+    mix_strategy: MixStrategyEnum | None = Field(
+        default=None,
+        description=(
+            "Explicit bowl optimization strategy: AUTO (single wins on tie, unconstrained N-tube "
+            "when clearly better), SINGLE_TUBE, MAX_3_TUBES, or MULTI_TUBE (prefer best >=2 tube mix)."
+        ),
+    )
+    excluded_manufacturer_ids: list[UUID] = Field(
+        default_factory=list,
+        max_length=64,
+        description=(
+            "Manufacturer UUIDs not stocked by the salon. Automatically excluded from Tier 2 "
+            "fallback and cross-brand comparison; promotes best available brand if primary is excluded."
+        ),
+    )
+    scale_precision_grams: Decimal = Field(
+        default=Decimal("1.0"),
+        description="Salon scale step on a 60g bowl (1.0g default with 0.5g corrector precision, or 0.5g global).",
+    )
+
+    @field_validator("scale_precision_grams")
+    @classmethod
+    def _validate_scale_precision(cls, value: Decimal) -> Decimal:
+        if value not in (Decimal("0.5"), Decimal("1.0"), Decimal("1")):
+            raise ValueError("scale_precision_grams must be 0.5 or 1.0.")
+        return value.quantize(Decimal("0.1"))
 
     @field_validator("stage_manufacturer_ids")
     @classmethod
@@ -458,6 +484,36 @@ class ProductComponentFormula(BaseModel):
     notes: str | None = Field(
         default=None,
         description="Technical usage notes for this component.",
+    )
+    uhcr_level: int | None = Field(
+        default=None,
+        description="Component's own universal depth level (1–10) for accurate per-tube color rendering.",
+    )
+    primary_tone: str | None = Field(
+        default=None,
+        description="Component's own primary tone family (e.g. ASH, COPPER, VIOLET).",
+    )
+    secondary_tone: str | None = Field(
+        default=None,
+        description="Component's own secondary tone reflect if any.",
+    )
+    tone_intensity: str | None = Field(
+        default=None,
+        description="Component's own tone intensity (SOFT, STANDARD, INTENSE, EXTRA_INTENSE).",
+    )
+    component_role: Literal[
+        "BASE", "TONE", "CORRECTOR", "CLEAR", "FILLER", "LIGHTENER", "CHELATING"
+    ] | None = Field(
+        default=None,
+        description="Functional role in the bowl for accurate rendering and bounds.",
+    )
+    swatch_hex: str | None = Field(
+        default=None,
+        description="D65 sRGB hex swatch computed from this tube's own colorimetry.",
+    )
+    is_lab_calibrated: bool = Field(
+        default=False,
+        description="True when this exact brand/line tube has a physical spectrophotometer swatch.",
     )
 
 
@@ -609,6 +665,28 @@ class PredictedResult(BaseModel):
         default=None,
         description="Predicted CIEDE2000 colour difference ΔE00 from ideal target colour under D65.",
     )
+    match_percentage: int | None = Field(
+        default=None,
+        ge=0,
+        le=100,
+        description="Canonical perceptual Match % derived from predicted CIEDE2000 ΔE00.",
+    )
+    delta_l_star: float | None = Field(
+        default=None,
+        description="Signed lightness difference ΔL* (predicted - target).",
+    )
+    delta_c_star: float | None = Field(
+        default=None,
+        description="Signed chroma difference ΔC* (predicted - target).",
+    )
+    delta_h_star: float | None = Field(
+        default=None,
+        description="Signed hue difference ΔH* (predicted - target).",
+    )
+    predicted_swatch_hex: str | None = Field(
+        default=None,
+        description="D65 sRGB hex representation of the predicted mixed bowl outcome.",
+    )
     metamerism_d65_to_a: float | None = Field(
         default=None,
         description="Predicted CIEDE2000 colour shift between D65 daylight and 2856K warm incandescent (Illuminant A).",
@@ -627,7 +705,13 @@ class PredictedResult(BaseModel):
     )
     swatch_lab_calibrated: bool = Field(
         default=False,
-        description="True when the poured primary shade matches a Konica Minolta measured entry in physical_swatches.json.",
+        description="True when every pigmented component in the poured bowl matches a measured entry in physical_swatches.json.",
+    )
+    calibration_coverage: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Weight fraction (0.0–1.0) of pigmented bowl components backed by physical swatch measurements.",
     )
     guarantee_disclaimer: str = Field(
         default=(
@@ -647,6 +731,8 @@ class FallbackBlendComponent(BaseModel):
     shade_name: str = Field(description="Manufacturer shade name.")
     percentage: int = Field(ge=1, le=100, description="Weight percentage in the dye base.")
     weight_grams: Decimal = Field(ge=Decimal("0.0"), description="Grams in the formulation bowl.")
+    swatch_hex: str | None = Field(default=None, description="D65 sRGB hex swatch of this tube.")
+    component_role: str | None = Field(default=None, description="Functional role (BASE, TONE, CORRECTOR, CLEAR, etc.).")
 
 
 class BrandFallbackRecommendation(BaseModel):
@@ -746,6 +832,45 @@ class CrossBrandPlanSummary(BaseModel):
     predicted_delta_e00: float | None = Field(
         default=None,
         description="Predicted CIEDE2000 colour error vs target.",
+    )
+    match_percentage: int | None = Field(
+        default=None,
+        ge=0,
+        le=100,
+        description="Canonical perceptual Match % derived from predicted CIEDE2000 ΔE00.",
+    )
+    single_tube_match_percentage: int | None = Field(
+        default=None,
+        ge=0,
+        le=100,
+        description="Best single-tube Match % before multi-tube optimization (shows lift from blending).",
+    )
+    selection_type: Literal["SINGLE_TUBE", "MULTI_TUBE_BLEND", "INTERMIX", "LIGHTENING_ONLY"] | None = Field(
+        default=None,
+        description="Whether this brand's winning recipe uses one standalone tube or multiple tubes.",
+    )
+    tube_count: int = Field(default=0, ge=0, description="Number of colour/additive tubes in the primary dye bowl.")
+    blend_components: list[FallbackBlendComponent] = Field(
+        default_factory=list,
+        description="Ordered tube breakdown of this brand's winning primary dye bowl.",
+    )
+    predicted_swatch_hex: str | None = Field(
+        default=None,
+        description="Predicted D65 sRGB swatch hex for this brand's winning recipe.",
+    )
+    calibration_coverage: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=1.0,
+        description="Fraction of pigmented weight backed by physical swatch measurements.",
+    )
+    product_line_name: str | None = Field(
+        default=None,
+        description="Product line used for the primary dye bowl.",
+    )
+    service_type: str | None = Field(
+        default=None,
+        description="Oxidative chemistry type of the primary dye bowl (PERMANENT_COLOUR or DEMI_PERMANENT_COLOUR).",
     )
     warnings_count: int = Field(default=0, description="Number of advisory warnings raised.")
 

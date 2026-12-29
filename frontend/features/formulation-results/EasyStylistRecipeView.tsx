@@ -24,6 +24,7 @@ interface EasyStylistRecipeViewProps {
   onActiveStageChange: (stageIdx: number) => void;
   manufacturers?: Manufacturer[];
   onStageBrandChange?: (stageNumber: number, manufacturerId: string) => void;
+  onExcludeShade?: (manufacturerId: string, shadeCode: string) => void;
 }
 
 function formatRegions(_regions?: string[]): string {
@@ -32,52 +33,62 @@ function formatRegions(_regions?: string[]): string {
 }
 
 function getIngredientKind(p: ProductComponentFormula, multiProduct: boolean, sharePct: number) {
-  if (p.product_type === "LIGHTENER") {
+  if (p.product_type === "LIGHTENER" || p.component_role === "LIGHTENER") {
     return {
       categoryBadge: "Bleach",
       noun: "Bleach Powder",
       hint: "Makes hair light first",
-      swatchHex: "#f3e5ab",
+      swatchHex: p.swatch_hex || "#f3e5ab",
       cardClass: "border-amber-400/50 bg-amber-500/10",
       badgeClass: "text-amber-300",
     };
   }
-  if (p.product_type === "CHELATING_TREATMENT") {
+  if (p.product_type === "CHELATING_TREATMENT" || p.component_role === "CHELATING") {
     return {
       categoryBadge: "Prep Spray",
       noun: "Wash Spray",
       hint: "Spray on hair only (no cream)",
-      swatchHex: "#38bdf8",
+      swatchHex: p.swatch_hex || "#38bdf8",
       cardClass: "border-sky-400/50 bg-sky-500/10",
       badgeClass: "text-sky-300",
     };
   }
-  if (p.product_type === "FILLER") {
+  if (p.component_role === "CLEAR") {
+    return {
+      categoryBadge: `Clear Diluent (${sharePct}%)`,
+      noun: "Clear Base",
+      hint: "Unpigmented softener — lightens dye load",
+      swatchHex: p.swatch_hex || "#f8fafc",
+      cardClass: "border-neutral-500/60 bg-neutral-900/70",
+      badgeClass: "text-neutral-200",
+    };
+  }
+  if (p.product_type === "FILLER" || p.component_role === "FILLER") {
     return {
       categoryBadge: `Warm Base (${sharePct}%)`,
       noun: "Warm Base",
       hint: "Helps colour hold evenly",
-      swatchHex: "#b8862d",
+      swatchHex: p.swatch_hex || "#b8862d",
       cardClass: "border-amber-400/50 bg-amber-500/10",
       badgeClass: "text-amber-300",
     };
   }
-  if (p.product_type === "SPECIAL_MIX") {
+  if (p.product_type === "SPECIAL_MIX" || p.component_role === "CORRECTOR") {
     return {
-      categoryBadge: `Colour Drop (${sharePct}%)`,
+      categoryBadge: `Corrector (${sharePct}%)`,
       noun: "Colour Drop",
       hint: "Strong pigment — measure exact",
-      swatchHex: "#dc2626",
+      swatchHex: p.swatch_hex || null,
       cardClass: "border-rose-400/50 bg-rose-500/10",
       badgeClass: "text-rose-300",
     };
   }
-  if (p.is_pure_natural) {
+  if (p.is_pure_natural || p.component_role === "BASE") {
     return {
       categoryBadge: `Grey Cover (${sharePct}%)`,
       noun: "Grey Cover Tube",
       hint: "Covers white hairs",
-      swatchHex: "#524031",
+      swatchHex: p.swatch_hex || "#524031",
       cardClass: "border-amber-400/50 bg-amber-500/10",
       badgeClass: "text-amber-300",
     };
@@ -86,7 +97,7 @@ function getIngredientKind(p: ProductComponentFormula, multiProduct: boolean, sh
     categoryBadge: multiProduct ? `Colour (${sharePct}%)` : "",
     noun: "Colour Tube",
     hint: "",
-    swatchHex: null as string | null,
+    swatchHex: p.swatch_hex || null,
     cardClass: "border-amber-400/60 bg-neutral-900",
     badgeClass: "text-amber-300",
   };
@@ -99,7 +110,15 @@ function estimateProductSwatchHex(
   fallbackSecondary: ToneFamily | null | undefined,
   overrideHex: string | null
 ): string {
+  if (p.swatch_hex) return p.swatch_hex;
   if (overrideHex) return overrideHex;
+  if (p.uhcr_level && p.primary_tone) {
+    return computeHairColorimetry(
+      Math.min(10, Math.max(1, p.uhcr_level)) as UniversalLevel,
+      p.primary_tone as ToneFamily,
+      (p.secondary_tone as ToneFamily | null | undefined) ?? null
+    ).baseHex;
+  }
   const code = p.shade_code || "";
   const match = code.match(/^(\d{1,2})/);
   const parsedLevel = match ? Math.min(10, Math.max(1, parseInt(match[1], 10))) : fallbackLevel;
@@ -125,7 +144,7 @@ export function EasyStylistRecipeView({
   batchSize: controlledBatchSize,
   onBatchSizeChange,
   timers, onTimerChange, notices, onActiveStageChange,
-  manufacturers, onStageBrandChange,
+  manufacturers, onStageBrandChange, onExcludeShade,
 }: EasyStylistRecipeViewProps) {
   const [localBatchSize, setLocalBatchSize] = useState<30 | 60 | 120>(60);
   const batchSize = controlledBatchSize ?? localBatchSize;
@@ -432,7 +451,15 @@ export function EasyStylistRecipeView({
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
                           className="h-9 w-9 rounded-xl border border-white/30 shadow-inner shrink-0"
-                          style={{ backgroundColor: p.swatchHex }}
+                          style={
+                            p.component_role === "CLEAR"
+                              ? {
+                                  backgroundImage:
+                                    "repeating-conic-gradient(#cbd5e1 0% 25%, #f8fafc 0% 50%)",
+                                  backgroundSize: "10px 10px",
+                                }
+                              : { backgroundColor: p.swatchHex }
+                          }
                           title={`Colour preview for ${p.shade_code}`}
                         />
                         <div className="min-w-0">
@@ -461,12 +488,24 @@ export function EasyStylistRecipeView({
                           )}
                         </div>
                       </div>
-                      {!(p.kind.categoryBadge || p.product_type === "SPECIAL_MIX" || p.product_type === "CORRECTOR") && (
-                        <span className="rounded-lg bg-amber-500 text-neutral-950 px-2.5 py-0.5 font-mono font-black text-sm shrink-0">
-                          {p.scaledWeight}g
-                          {p.length_cm != null ? ` (${p.length_cm} cm)` : ""}
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {onExcludeShade && p.shade_code && p.product_type !== "LIGHTENER" && p.product_type !== "CHELATING_TREATMENT" && stageBrandId && (
+                          <button
+                            type="button"
+                            onClick={() => onExcludeShade(stageBrandId, p.shade_code!)}
+                            title={`Mark ${p.shade_code} out of stock and re-optimize automatically`}
+                            className="rounded-lg border border-neutral-700 bg-neutral-900 hover:border-rose-400/60 hover:text-rose-200 px-2 py-1 text-[10px] font-bold text-neutral-400 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            Out of stock
+                          </button>
+                        )}
+                        {!(p.kind.categoryBadge || p.product_type === "SPECIAL_MIX" || p.product_type === "CORRECTOR") && (
+                          <span className="rounded-lg bg-amber-500 text-neutral-950 px-2.5 py-0.5 font-mono font-black text-sm shrink-0">
+                            {p.scaledWeight}g
+                            {p.length_cm != null ? ` (${p.length_cm} cm)` : ""}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))}

@@ -72,6 +72,23 @@ class ProcessModeEnum(str, Enum):
     CROSS_BRAND_COMPARISON = "CROSS_BRAND_COMPARISON"
 
 
+class MixStrategyEnum(str, Enum):
+    """
+    Bowl tube-selection strategy.
+
+    - AUTO: Compares single tube vs unconstrained N-tube blend; single tube wins on tie.
+    - SINGLE_TUBE: Strictly returns the best single standalone tube (no multi-tube blend).
+    - MAX_3_TUBES: Fast chairside blend capped at 3 tubes; single tube wins on tie.
+    - MULTI_TUBE: Explicitly returns the best unconstrained multi-tube blend (>= 2 tubes)
+      when it matches or improves upon single tube.
+    """
+
+    AUTO = "AUTO"
+    SINGLE_TUBE = "SINGLE_TUBE"
+    MAX_3_TUBES = "MAX_3_TUBES"
+    MULTI_TUBE = "MULTI_TUBE"
+
+
 class ApplicationTechniqueEnum(str, Enum):
     """Application method / placement technique."""
 

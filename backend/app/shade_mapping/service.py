@@ -37,7 +37,10 @@ from backend.app.shade_mapping.schemas import (
     CrossBrandCompareResponse,
 )
 from backend.app.shade_mapping.tone_matrix import calculate_compound_tone_distance
-from backend.app.universal_colour.colour_science import ciede2000
+from backend.app.universal_colour.colour_science import (
+    ciede2000,
+    delta_e00_to_match_int,
+)
 from backend.app.universal_colour.enums import (
     ColourFamilyEnum,
     MeasurementStatusEnum,
@@ -188,7 +191,12 @@ class ShadeMappingEngine:
             calculate_intensity_distance(target_intensity, cand_intensity)
 
             # CIEDE2000 physical colour difference & Kubelka-Munk spectral estimate
-            phys_cand_lab = lookup_physical_swatch_lab(manufacturer.name, shade.shade_code)
+            # Scoped strictly by product_line so Majirel 7.1 and Dia Light 7.1 never collide.
+            phys_cand_lab = lookup_physical_swatch_lab(
+                manufacturer.name,
+                shade.shade_code,
+                product_line=product_line.name,
+            )
             cand_lab = phys_cand_lab or estimate_shade_cielab(
                 level=cand_level,
                 primary_tone=cand_primary.value,
@@ -240,14 +248,11 @@ class ShadeMappingEngine:
                 delta_e00=delta_e,
             )
 
-            # Calibrated Match Accuracy Percentage (grounded by KM ΔE₀₀ when tone diverges)
+            # Canonical perceptual Match Accuracy Percentage derived from CIEDE2000 ΔE₀₀
             rounded_dist = round(comp_dist, 4)
-            if rounded_dist == 0.0 and est_delta_e <= 1.0:
-                accuracy_pct = 100
-            else:
-                dist_pct = max(0, min(99, int(round((1.0 - 1.25 * rounded_dist) * 100))))
-                de_pct = max(0, min(100, int(round(100.0 - est_delta_e * 3.0))))
-                accuracy_pct = max(5, min(dist_pct, de_pct))
+            accuracy_pct = delta_e00_to_match_int(est_delta_e)
+            if accuracy_pct is None:
+                accuracy_pct = 50
 
             candidates.append(
                 CandidateShadeResult(

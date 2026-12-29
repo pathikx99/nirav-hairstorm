@@ -588,6 +588,7 @@ def test_formulation_engine_closest_shade_fallback_avoids_xx_placeholder():
     assert len(toner_or_deposit_products) >= 1
     chosen = toner_or_deposit_products[0]
     assert chosen.shade_code != "9/xx"
-    assert "(Closest Shade)" in (chosen.shade_name or "")
-    assert "Closest shade" in (chosen.notes or "")
+    is_blended = any("TIER1_SAME_BRAND_BLEND" in st.rules_applied for st in res.stages)
+    assert "(Closest Shade)" in (chosen.shade_name or "") or is_blended
+    assert "Closest shade" in (chosen.notes or "") or is_blended
     assert any("using closest shade" in w.lower() for w in res.warnings)

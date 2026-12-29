@@ -312,3 +312,67 @@ def ciede2000(
     delta_e = math.sqrt(term_l**2 + term_c**2 + term_h**2 + r_t * term_c * term_h)
 
     return delta_e
+
+
+# ---------------------------------------------------------------------------
+# Canonical Perceptual Match % & Lab Delta Breakdown
+# ---------------------------------------------------------------------------
+
+
+def delta_e00_to_match_pct(delta_e: float | None) -> float | None:
+    """
+    Converts CIEDE2000 ΔE₀₀ to a smooth, strictly monotonic perceptual Match % (0–100).
+
+    Calibrated to human-eye / salon tolerance without artificial exact-code overrides:
+      - ΔE₀₀ = 0.0 -> 100.0% (mathematically exact)
+      - ΔE₀₀ = 1.0 ->  96.2% (JND / imperceptible)
+      - ΔE₀₀ = 2.0 ->  89.6% (near-exact commercial match)
+      - ΔE₀₀ = 3.5 ->  78.0% (salon acceptance gate)
+      - ΔE₀₀ = 5.0 ->  67.1% (visible shift)
+      - ΔE₀₀ = 8.0 ->  49.0% (off-tone warning)
+      - ΔE₀₀ = 12.0 -> 33.4% (poor match)
+    """
+    if delta_e is None or not math.isfinite(delta_e):
+        return None
+    safe_de = max(0.0, float(delta_e))
+    if safe_de <= 0.005:
+        return 100.0
+    return float(100.0 / (1.0 + (safe_de / 7.8) ** 1.6))
+
+
+def delta_e00_to_match_int(delta_e: float | None) -> int | None:
+    """Rounded integer Match % (0–100); reserves 100% strictly for ΔE₀₀ <= 0.05."""
+    pct = delta_e00_to_match_pct(delta_e)
+    if pct is None:
+        return None
+    if delta_e is not None and delta_e > 0.05:
+        return max(0, min(99, round(pct)))
+    return 100
+
+
+def compute_lab_delta_breakdown(
+    target_lab: tuple[float, float, float],
+    predicted_lab: tuple[float, float, float],
+) -> tuple[float, float, float]:
+    """
+    Computes signed perceptual difference (ΔL*, ΔC*, ΔH*) of predicted vs target:
+      - ΔL* > 0 means predicted is lighter; < 0 means darker
+      - ΔC* > 0 means predicted is more vivid/saturated; < 0 means muted
+      - ΔH* > 0 means counter-clockwise hue shift (e.g. slightly warmer/yellower for red-amber)
+    """
+    l1, a1, b1 = target_lab
+    l2, a2, b2 = predicted_lab
+    c1 = math.sqrt(a1 * a1 + b1 * b1)
+    c2 = math.sqrt(a2 * a2 + b2 * b2)
+    delta_l = l2 - l1
+    delta_c = c2 - c1
+    if c1 * c2 == 0.0:
+        delta_h = 0.0
+    else:
+        h1 = (_degrees(math.atan2(b1, a1)) + 360.0) % 360.0
+        h2 = (_degrees(math.atan2(b2, a2)) + 360.0) % 360.0
+        dh = h2 - h1
+        if abs(dh) > 180.0:
+            dh = dh - 360.0 if dh > 180.0 else dh + 360.0
+        delta_h = 2.0 * math.sqrt(c1 * c2) * math.sin(_radians(dh / 2.0))
+    return (round(delta_l, 2), round(delta_c, 2), round(delta_h, 2))

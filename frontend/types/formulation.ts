@@ -31,6 +31,8 @@ export type FormulationResultStatus =
 
 export type ProcessMode = "PREFERRED_MANUFACTURER" | "CROSS_BRAND_COMPARISON";
 
+export type MixStrategy = "AUTO" | "SINGLE_TUBE" | "MAX_3_TUBES" | "MULTI_TUBE";
+
 export type ApplicationTechnique =
   | "ALL_OVER"
   | "ROOT_TOUCH_UP"
@@ -60,8 +62,11 @@ export interface FormulationEvaluateRequest {
   technique?: ApplicationTechnique | string;
   excluded_shade_codes?: string[];
   excluded_shade_codes_by_brand?: Record<string, string[]>;
+  excluded_manufacturer_ids?: string[];
   stage_manufacturer_ids?: Record<number, string>;
   optimize_multi_tube?: boolean;
+  mix_strategy?: MixStrategy;
+  scale_precision_grams?: number;
 }
 
 export interface SafetyCheckResult {
@@ -85,6 +90,13 @@ export interface ProductComponentFormula {
   length_cm?: number | null;
   is_pure_natural?: boolean;
   notes?: string | null;
+  uhcr_level?: number | null;
+  primary_tone?: string | null;
+  secondary_tone?: string | null;
+  tone_intensity?: string | null;
+  component_role?: "BASE" | "TONE" | "CORRECTOR" | "CLEAR" | "FILLER" | "LIGHTENER" | "CHELATING" | null;
+  swatch_hex?: string | null;
+  is_lab_calibrated?: boolean;
 }
 
 export interface DeveloperComponentFormula {
@@ -149,11 +161,17 @@ export interface PredictedResult {
     [key: string]: LabMeasurement | undefined;
   } | null;
   predicted_delta_e00?: number | null;
+  match_percentage?: number | null;
+  delta_l_star?: number | null;
+  delta_c_star?: number | null;
+  delta_h_star?: number | null;
+  predicted_swatch_hex?: string | null;
   metamerism_d65_to_a?: number | null;
   metamerism_d65_to_led?: number | null;
   metamerism_risk?: "LOW" | "MODERATE" | "HIGH" | null;
   confidence: "HIGH" | "MEDIUM" | "LOW" | "INSUFFICIENT";
   swatch_lab_calibrated?: boolean;
+  calibration_coverage?: number;
   guarantee_disclaimer: string;
 }
 
@@ -162,6 +180,8 @@ export interface FallbackBlendComponent {
   shade_name: string;
   percentage: number;
   weight_grams: number | string;
+  swatch_hex?: string | null;
+  component_role?: string | null;
 }
 
 export interface MultiBowlBrandPair {
@@ -199,6 +219,15 @@ export interface CrossBrandPlanSummary {
   primary_shades: string[];
   developer_volumes: number[];
   predicted_delta_e00?: number | null;
+  match_percentage?: number | null;
+  single_tube_match_percentage?: number | null;
+  selection_type?: "SINGLE_TUBE" | "MULTI_TUBE_BLEND" | "INTERMIX" | "LIGHTENING_ONLY" | null;
+  tube_count?: number;
+  blend_components?: FallbackBlendComponent[];
+  predicted_swatch_hex?: string | null;
+  calibration_coverage?: number;
+  product_line_name?: string | null;
+  service_type?: string | null;
   warnings_count: number;
 }
 

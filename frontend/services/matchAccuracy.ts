@@ -17,21 +17,25 @@ export interface MatchAccuracyInfo {
 }
 
 /**
- * Converts a CIEDE2000 ΔE₀₀ value into a match percentage aligned with the
- * backend shade-mapping formula (`de_pct = round(100 - ΔE₀₀ * 3)` clamped 5–100).
+ * Converts a CIEDE2000 ΔE₀₀ value into the canonical smooth perceptual Match %
+ * matching backend `delta_e00_to_match_int` exactly:
+ *   `100 / (1 + (ΔE₀₀ / 7.8) ^ 1.6)`
+ * Reserves 100% strictly for ΔE₀₀ <= 0.05 (no artificial exact-code override).
  */
 export function deltaEToMatchPercent(
   deltaE: number | null | undefined,
   options?: { exact?: boolean }
 ): number | null {
+  void options;
   if (deltaE == null || !Number.isFinite(deltaE)) {
     return null;
   }
   const safeDeltaE = Math.max(0, deltaE);
-  if (safeDeltaE <= 0.05 || (options?.exact && safeDeltaE <= 1.0)) {
+  if (safeDeltaE <= 0.05) {
     return 100;
   }
-  return Math.max(5, Math.min(100, Math.round(100 - safeDeltaE * 3)));
+  const pct = 100 / (1 + Math.pow(safeDeltaE / 7.8, 1.6));
+  return Math.max(0, Math.min(99, Math.round(pct)));
 }
 
 export function getMatchAccuracyTier(pct: number): MatchAccuracyTier {

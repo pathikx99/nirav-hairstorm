@@ -18,6 +18,7 @@ from backend.app.config import ENABLE_TIER2_FALLBACK
 from backend.app.formulation.engine import FormulationEngine
 from backend.app.formulation.enums import (
     FormulationResultStatusEnum,
+    MixStrategyEnum,
     ProcessModeEnum,
     SafetyStatusEnum,
     ServiceClassificationEnum,
@@ -25,6 +26,7 @@ from backend.app.formulation.enums import (
 from backend.app.formulation.schemas import (
     BrandFallbackRecommendation,
     CrossBrandPlanSummary,
+    FallbackBlendComponent,
     FormulationEvaluateRequest,
     FormulationResultResponse,
     HairAssessmentInput,
@@ -32,6 +34,7 @@ from backend.app.formulation.schemas import (
     TargetColourInput,
 )
 from backend.app.manufacturers.enums import ManufacturerStatusEnum
+from backend.app.universal_colour.colour_science import delta_e00_to_match_int
 from backend.app.universal_colour.enums import HairRegionEnum
 
 
@@ -50,6 +53,162 @@ class FormulationService:
             merged.update(flat_excluded)
         return merged
 
+    @staticmethod
+    def _resolve_mix_strategy(request: FormulationEvaluateRequest) -> MixStrategyEnum:
+        if request.mix_strategy is not None:
+            return request.mix_strategy
+        return MixStrategyEnum.AUTO if request.optimize_multi_tube else MixStrategyEnum.SINGLE_TUBE
+
+    @staticmethod
+    def _build_plan_summary(res: FormulationResultResponse) -> CrossBrandPlanSummary:
+        dye_stage = next(
+            (
+                st
+                for st in res.stages
+                if st.service_type != ServiceClassificationEnum.LIGHTENING
+                and any(p.product_type not in ("LIGHTENER", "CHELATING_TREATMENT", "FILLER") for p in st.products)
+            ),
+            res.stages[-1] if res.stages else None,
+        )
+        dye_prods = (
+            [
+                p
+                for p in dye_stage.products
+                if p.product_type not in ("LIGHTENER", "CHELATING_TREATMENT")
+            ]
+            if dye_stage is not None
+            else []
+        )
+        shades_used = [p.shade_code for st in res.stages for p in st.products if p.shade_code]
+        devs_used = [
+            int(st.developer.volume_in_vol)
+            for st in res.stages
+            if st.developer and st.developer.volume_in_vol is not None
+        ]
+        de = (
+            float(res.predicted_result.predicted_delta_e00)
+            if (res.predicted_result and res.predicted_result.predicted_delta_e00 is not None)
+            else None
+        )
+        match_pct = (
+            res.predicted_result.match_percentage
+            if (res.predicted_result and res.predicted_result.match_percentage is not None)
+            else delta_e00_to_match_int(de)
+        )
+        single_de = (
+            res.fallback_recommendation.single_closest_delta_e00
+            if (res.fallback_recommendation and res.fallback_recommendation.single_closest_delta_e00 is not None)
+            else de
+        )
+        single_match_pct = delta_e00_to_match_int(single_de)
+
+        total_g = sum(float(p.weight_grams or Decimal("0.0")) for p in dye_prods) or 1.0
+        blend_comps: list[FallbackBlendComponent] = []
+        used_pct = 0
+        for idx, p in enumerate(dye_prods):
+            if not p.shade_code:
+                continue
+            g = p.weight_grams or Decimal("0.0")
+            if idx == len(dye_prods) - 1:
+                pct = max(1, 100 - used_pct)
+            else:
+                pct = max(1, round((float(g) / total_g) * 100))
+                used_pct += pct
+            blend_comps.append(
+                FallbackBlendComponent(
+                    shade_code=p.shade_code,
+                    shade_name=p.shade_name or p.product_name,
+                    percentage=pct,
+                    weight_grams=g,
+                    swatch_hex=p.swatch_hex,
+                    component_role=p.component_role,
+                )
+            )
+        if not dye_prods:
+            sel_type = "LIGHTENING_ONLY"
+        elif len(blend_comps) <= 1:
+            sel_type = "SINGLE_TUBE"
+        elif (
+            res.fallback_recommendation
+            and res.fallback_recommendation.tier == "SAME_BRAND_BLEND"
+            and any("TIER1_SAME_BRAND_BLEND" in (st.rules_applied or []) for st in res.stages)
+        ):
+            sel_type = "MULTI_TUBE_BLEND"
+        else:
+            sel_type = "INTERMIX" if any(p.product_type == "SPECIAL_MIX" for p in dye_prods) else "MULTI_TUBE_BLEND"
+
+        svc_type_str = dye_stage.service_type.value if dye_stage is not None else None
+        if dye_stage and dye_stage.developer and any(
+            tok in (dye_stage.developer.developer_name or "").lower()
+            for tok in ("emulsion", "color touch", "diactivateur", "vibrance")
+        ):
+            svc_type_str = "DEMI_PERMANENT_COLOUR"
+        elif dye_stage and dye_stage.service_type != ServiceClassificationEnum.LIGHTENING:
+            svc_type_str = "PERMANENT_COLOUR"
+
+        return CrossBrandPlanSummary(
+            manufacturer_id=res.manufacturer_id,
+            manufacturer_name=res.manufacturer_name or "",
+            status=res.status,
+            service_classification=res.service_classification,
+            stages_count=len(res.stages),
+            primary_shades=list(dict.fromkeys(shades_used)),
+            developer_volumes=devs_used,
+            predicted_delta_e00=de,
+            match_percentage=match_pct,
+            single_tube_match_percentage=single_match_pct,
+            selection_type=sel_type,
+            tube_count=len(blend_comps),
+            blend_components=blend_comps,
+            predicted_swatch_hex=(
+                res.predicted_result.predicted_swatch_hex if res.predicted_result else None
+            ),
+            calibration_coverage=(
+                res.predicted_result.calibration_coverage if res.predicted_result else 0.0
+            ),
+            product_line_name=(
+                dye_stage.products[0].product_name.split(" (")[0]
+                if (dye_stage and dye_stage.products)
+                else None
+            ),
+            service_type=svc_type_str,
+            warnings_count=len(res.warnings),
+        )
+
+    @staticmethod
+    def _plan_rank_key(res: FormulationResultResponse) -> tuple[int, int, int, float, int, int]:
+        status_rank = {
+            FormulationResultStatusEnum.ELIGIBLE_FOR_REVIEW: 0,
+            FormulationResultStatusEnum.REQUIRES_PROFESSIONAL_REVIEW: 1,
+            FormulationResultStatusEnum.APPROVED_BY_COLOURIST: 2,
+            FormulationResultStatusEnum.DRAFT: 3,
+            FormulationResultStatusEnum.INSUFFICIENT_INFORMATION: 4,
+            FormulationResultStatusEnum.BLOCKED: 5,
+        }
+        de = (
+            float(res.predicted_result.predicted_delta_e00)
+            if (res.predicted_result and res.predicted_result.predicted_delta_e00 is not None)
+            else 999.0
+        )
+        match_pct = (
+            res.predicted_result.match_percentage
+            if (res.predicted_result and res.predicted_result.match_percentage is not None)
+            else (delta_e00_to_match_int(de) or 0)
+        )
+        dye_stage = next(
+            (st for st in res.stages if st.service_type != ServiceClassificationEnum.LIGHTENING),
+            None,
+        )
+        tubes = len(dye_stage.products) if dye_stage is not None else 0
+        return (
+            status_rank.get(res.status, 9),
+            0 if res.stages else 1,
+            -int(match_pct),
+            de,
+            tubes,
+            len(res.warnings),
+        )
+
     @classmethod
     async def evaluate_formulation(
         cls,
@@ -61,6 +220,8 @@ class FormulationService:
         """
         assessment = request.assessment
         target = request.target_colour
+        eff_strategy = cls._resolve_mix_strategy(request)
+        excluded_mfg_ids = set(request.excluded_manufacturer_ids or [])
 
         if assessment is None or target is None:
             raise HTTPException(
@@ -69,11 +230,12 @@ class FormulationService:
             )
 
         # -------------------------------------------------------------------
-        # Mode 1: Preferred Manufacturer
+        # Mode 1: Preferred Manufacturer (with automatic brand failover if excluded)
         # -------------------------------------------------------------------
         if request.mode == ProcessModeEnum.PREFERRED_MANUFACTURER:
             mfg_id = request.manufacturer_id
             mfg: Any = None
+            failover_from_name: str | None = None
             if mfg_id is not None:
                 mfg = db.get_manufacturer(mfg_id)
                 if mfg is None:
@@ -87,6 +249,7 @@ class FormulationService:
                         m
                         for m in db.manufacturers.values()
                         if m.status == ManufacturerStatusEnum.ACTIVE.value
+                        and m.id not in excluded_mfg_ids
                     ),
                     None,
                 )
@@ -94,7 +257,7 @@ class FormulationService:
             if mfg is None:
                 raise HTTPException(
                     status_code=404,
-                    detail="No active manufacturer catalogue found in system.",
+                    detail="No active available manufacturer catalogue found in system.",
                 )
 
             excluded_codes = {
@@ -106,11 +269,47 @@ class FormulationService:
                 k.strip(): {c.strip().upper() for c in v if c and c.strip()}
                 for k, v in (request.excluded_shade_codes_by_brand or {}).items()
             }
+
+            # If preferred brand is marked unavailable/excluded, auto-promote best available brand
+            if mfg.id in excluded_mfg_ids:
+                avail_mfgs = [
+                    m
+                    for m in db.manufacturers.values()
+                    if m.status == ManufacturerStatusEnum.ACTIVE.value
+                    and m.id not in excluded_mfg_ids
+                ]
+                if not avail_mfgs:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="All active brands are excluded — enable at least one available brand.",
+                    )
+                failover_from_name = mfg.name
+                avail_evals = []
+                for cand_m in avail_mfgs:
+                    c_excl = cls._excluded_codes_for_brand(
+                        excluded_by_brand, set(), cand_m.id, include_flat=False
+                    )
+                    c_eval = await cls._evaluate_single_manufacturer(
+                        assessment=assessment,
+                        target=target,
+                        manufacturer=cand_m,
+                        market=request.market,
+                        technique=request.technique.value if request.technique else None,
+                        db=db,
+                        excluded_shade_codes=c_excl,
+                        optimize_multi_tube=eff_strategy != MixStrategyEnum.SINGLE_TUBE,
+                        mix_strategy=eff_strategy,
+                        scale_precision_grams=request.scale_precision_grams,
+                    )
+                    avail_evals.append((cand_m, c_eval))
+                avail_evals.sort(key=lambda pair: cls._plan_rank_key(pair[1]))
+                mfg = avail_evals[0][0]
+
             primary_excluded = cls._excluded_codes_for_brand(
                 excluded_by_brand,
-                excluded_codes,
+                excluded_codes if failover_from_name is None else set(),
                 mfg.id,
-                include_flat=True,
+                include_flat=(failover_from_name is None),
             )
             primary_shades_out: list[Any] = []
             primary = await cls._evaluate_single_manufacturer(
@@ -122,11 +321,22 @@ class FormulationService:
                 db=db,
                 excluded_shade_codes=primary_excluded,
                 out_shades=primary_shades_out,
-                optimize_multi_tube=request.optimize_multi_tube,
+                optimize_multi_tube=eff_strategy != MixStrategyEnum.SINGLE_TUBE,
+                mix_strategy=eff_strategy,
+                scale_precision_grams=request.scale_precision_grams,
             )
+            if failover_from_name:
+                primary = primary.model_copy(
+                    update={
+                        "warnings": [
+                            f"Brand failover: {failover_from_name} is marked unavailable — "
+                            f"automatically selected {mfg.name} as the highest-matching available brand.",
+                            *primary.warnings,
+                        ]
+                    }
+                )
 
             # Option B: Separate-bowl cross-brand multi-stage workflow (Principle 4)
-            # Each bowl uses strictly one manufacturer's products + matched developer.
             if (
                 request.stage_manufacturer_ids
                 and primary.status != FormulationResultStatusEnum.BLOCKED
@@ -143,30 +353,18 @@ class FormulationService:
                     db=db,
                     excluded_by_brand=excluded_by_brand,
                     flat_excluded=excluded_codes,
+                    mix_strategy=eff_strategy,
+                    scale_precision_grams=request.scale_precision_grams,
                 )
                 if primary.status == FormulationResultStatusEnum.BLOCKED:
                     return primary
 
-            # Tier 2: When Brand 1 lacks the exact shade OR has high ΔE₀₀ (> 4.0)
-            # OR had stock exclusions (and is NOT safety-blocked or missing catalogue),
-            # evaluate other active brands for a safe WHOLE-BOWL Brand 2 alternative.
-            primary_de = (
-                float(primary.predicted_result.predicted_delta_e00)
-                if (primary.predicted_result and primary.predicted_result.predicted_delta_e00 is not None)
-                else 999.0
-            )
+            # Tier 2: Always rank available rival brands so UI has live 8-brand recipe comparison
             missing_catalogue = "CatalogueVersion" in (primary.missing_information or [])
             should_check_tier2 = (
                 ENABLE_TIER2_FALLBACK
                 and primary.status != FormulationResultStatusEnum.BLOCKED
                 and not missing_catalogue
-                and (
-                    (not primary.is_cross_brand_multi_bowl and primary.fallback_recommendation is not None)
-                    or primary_de > 4.0
-                    or bool(primary_excluded)
-                    or request.optimize_multi_tube
-                    or not primary.stages
-                )
             )
             if should_check_tier2:
                 return await cls._attach_tier2_brand_alternatives(
@@ -178,7 +376,10 @@ class FormulationService:
                     db=db,
                     excluded_shade_codes=primary_excluded,
                     excluded_by_brand=excluded_by_brand,
-                    optimize_multi_tube=request.optimize_multi_tube,
+                    excluded_manufacturer_ids=excluded_mfg_ids,
+                    optimize_multi_tube=eff_strategy != MixStrategyEnum.SINGLE_TUBE,
+                    mix_strategy=eff_strategy,
+                    scale_precision_grams=request.scale_precision_grams,
                 )
             return primary
 
@@ -191,16 +392,16 @@ class FormulationService:
                 m
                 for m in db.manufacturers.values()
                 if m.status == ManufacturerStatusEnum.ACTIVE.value
+                and m.id not in excluded_mfg_ids
                 and (not unique_mfg_ids or m.id in unique_mfg_ids)
             ]
 
             if not manufacturers:
                 raise HTTPException(
                     status_code=404,
-                    detail="No active manufacturers found matching comparison request.",
+                    detail="No active available manufacturers found matching comparison request.",
                 )
 
-            # Evaluate each manufacturer (respecting per-brand and flat exclusions)
             cb_flat_excluded = {
                 c.strip().upper()
                 for c in (request.excluded_shade_codes or [])
@@ -226,62 +427,19 @@ class FormulationService:
                     technique=request.technique.value if request.technique else None,
                     db=db,
                     excluded_shade_codes=m_excl,
+                    optimize_multi_tube=eff_strategy != MixStrategyEnum.SINGLE_TUBE,
+                    mix_strategy=eff_strategy,
+                    scale_precision_grams=request.scale_precision_grams,
                 )
                 evaluated_results.append(eval_res)
 
-            # Rank evaluated results: ELIGIBLE_FOR_REVIEW > REQUIRES_PROFESSIONAL_REVIEW > others,
-            # preferring lower predicted CIEDE2000 and non-empty stages.
-            status_rank = {
-                FormulationResultStatusEnum.ELIGIBLE_FOR_REVIEW: 0,
-                FormulationResultStatusEnum.REQUIRES_PROFESSIONAL_REVIEW: 1,
-                FormulationResultStatusEnum.APPROVED_BY_COLOURIST: 2,
-                FormulationResultStatusEnum.DRAFT: 3,
-                FormulationResultStatusEnum.INSUFFICIENT_INFORMATION: 4,
-                FormulationResultStatusEnum.BLOCKED: 5,
-            }
-
-            def _rank_key(res: FormulationResultResponse) -> tuple[int, int, float, int]:
-                de = res.predicted_result.predicted_delta_e00 if res.predicted_result else None
-                return (
-                    status_rank.get(res.status, 9),
-                    0 if res.stages else 1,
-                    float(de) if de is not None else 999.0,
-                    len(res.warnings),
-                )
-
-            ranked_results = sorted(evaluated_results, key=_rank_key)
+            ranked_results = sorted(evaluated_results, key=cls._plan_rank_key)
             primary = ranked_results[0]
-
-            alternatives: list[CrossBrandPlanSummary] = []
-            for r in ranked_results:
-                if r.manufacturer_id is None or r.manufacturer_name is None:
-                    continue
-                shades_used = [
-                    p.shade_code
-                    for st in r.stages
-                    for p in st.products
-                    if p.shade_code
-                ]
-                devs_used = [
-                    int(st.developer.volume_in_vol)
-                    for st in r.stages
-                    if st.developer and st.developer.volume_in_vol is not None
-                ]
-                alternatives.append(
-                    CrossBrandPlanSummary(
-                        manufacturer_id=r.manufacturer_id,
-                        manufacturer_name=r.manufacturer_name,
-                        status=r.status,
-                        service_classification=r.service_classification,
-                        stages_count=len(r.stages),
-                        primary_shades=list(dict.fromkeys(shades_used)),
-                        developer_volumes=devs_used,
-                        predicted_delta_e00=(
-                            r.predicted_result.predicted_delta_e00 if r.predicted_result else None
-                        ),
-                        warnings_count=len(r.warnings),
-                    )
-                )
+            alternatives = [
+                cls._build_plan_summary(r)
+                for r in ranked_results
+                if r.manufacturer_id is not None and r.manufacturer_name is not None
+            ]
 
             comp_warnings = list(primary.warnings)
             comp_warnings.append(
@@ -313,6 +471,8 @@ class FormulationService:
         db: JsonCatalogueStore,
         excluded_by_brand: dict[str, set[str]],
         flat_excluded: set[str],
+        mix_strategy: MixStrategyEnum = MixStrategyEnum.AUTO,
+        scale_precision_grams: Decimal = Decimal("1.0"),
     ) -> FormulationResultResponse:
         """
         Replaces individual bowls/stages with another brand's matching standalone stage
@@ -373,6 +533,9 @@ class FormulationService:
                     db=db,
                     excluded_shade_codes=o_excl,
                     out_shades=o_shades,
+                    optimize_multi_tube=mix_strategy != MixStrategyEnum.SINGLE_TUBE,
+                    mix_strategy=mix_strategy,
+                    scale_precision_grams=scale_precision_grams,
                 )
                 override_eval_cache[key] = (o_mfg, o_eval, o_shades)
 
@@ -636,15 +799,21 @@ class FormulationService:
         db: JsonCatalogueStore,
         excluded_shade_codes: set[str] | None = None,
         excluded_by_brand: dict[str, set[str]] | None = None,
+        excluded_manufacturer_ids: set[Any] | None = None,
         optimize_multi_tube: bool = True,
+        mix_strategy: MixStrategyEnum = MixStrategyEnum.AUTO,
+        scale_precision_grams: Decimal = Decimal("1.0"),
     ) -> FormulationResultResponse:
-        """Evaluates rival brands for a safer, higher-accuracy whole-bowl Brand 2 switch."""
+        """Evaluates rival available brands for a higher-accuracy whole-bowl Brand 2 switch."""
         del excluded_shade_codes  # Flat exclusions apply strictly to Brand 1 shelf stock
         per_brand_map = excluded_by_brand or {}
+        excl_mfgs = excluded_manufacturer_ids or set()
         all_mfgs: list[Any] = [
             m
             for m in db.manufacturers.values()
-            if m.status == ManufacturerStatusEnum.ACTIVE.value and m.id != primary.manufacturer_id
+            if m.status == ManufacturerStatusEnum.ACTIVE.value
+            and m.id != primary.manufacturer_id
+            and m.id not in excl_mfgs
         ]
 
         rival_results: list[FormulationResultResponse] = []
@@ -659,6 +828,8 @@ class FormulationService:
                 db=db,
                 excluded_shade_codes=rival_excluded,
                 optimize_multi_tube=optimize_multi_tube,
+                mix_strategy=mix_strategy,
+                scale_precision_grams=scale_precision_grams,
             )
             if (
                 r_eval.status not in (
@@ -672,47 +843,14 @@ class FormulationService:
         if not rival_results:
             return primary
 
-        def _rival_rank(r: FormulationResultResponse) -> tuple[int, float, int]:
-            exact_flag = 0 if (r.fallback_recommendation is None or r.fallback_recommendation.exact_match_available) else 1
-            de = (
-                float(r.predicted_result.predicted_delta_e00)
-                if (r.predicted_result and r.predicted_result.predicted_delta_e00 is not None)
-                else 999.0
-            )
-            return (exact_flag, de, len(r.warnings))
+        rival_results.sort(key=cls._plan_rank_key)
 
-        rival_results.sort(key=_rival_rank)
-
-        alternatives: list[CrossBrandPlanSummary] = []
-        for r in [primary, *rival_results]:
-            if r.manufacturer_id is None or r.manufacturer_name is None:
-                continue
-            shades_used = [
-                p.shade_code
-                for st in r.stages
-                for p in st.products
-                if p.shade_code
-            ]
-            devs_used = [
-                int(st.developer.volume_in_vol)
-                for st in r.stages
-                if st.developer and st.developer.volume_in_vol is not None
-            ]
-            alternatives.append(
-                CrossBrandPlanSummary(
-                    manufacturer_id=r.manufacturer_id,
-                    manufacturer_name=r.manufacturer_name,
-                    status=r.status,
-                    service_classification=r.service_classification,
-                    stages_count=len(r.stages),
-                    primary_shades=list(dict.fromkeys(shades_used)),
-                    developer_volumes=devs_used,
-                    predicted_delta_e00=(
-                        r.predicted_result.predicted_delta_e00 if r.predicted_result else None
-                    ),
-                    warnings_count=len(r.warnings),
-                )
-            )
+        all_ranked = sorted([primary, *rival_results], key=cls._plan_rank_key)
+        alternatives: list[CrossBrandPlanSummary] = [
+            cls._build_plan_summary(r)
+            for r in all_ranked
+            if r.manufacturer_id is not None and r.manufacturer_name is not None
+        ]
 
         has_placeholder_shade = any(
             (p.shade_code or "").endswith(("/xx", ".xx", "-xx"))
@@ -744,12 +882,22 @@ class FormulationService:
             )
         )
 
-        # Recommend a whole-bowl switch when Brand 2 is materially more accurate
-        # (never mix Brand 1 + Brand 2 in the same bowl — Principle 4).
+        # Recommend a whole-bowl switch using unified Match % (never mix Brand 1 + Brand 2 — Principle 4)
+        primary_match_pct = (
+            primary.predicted_result.match_percentage
+            if (primary.predicted_result and primary.predicted_result.match_percentage is not None)
+            else (delta_e00_to_match_int(primary_de) if primary_de < 900.0 else 0)
+        ) or 0
+        best_match_pct = (
+            best.predicted_result.match_percentage
+            if (best.predicted_result and best.predicted_result.match_percentage is not None)
+            else (delta_e00_to_match_int(best_de) if best_de < 900.0 else 0)
+        ) or 0
         recommend_switch = (
             (not primary.stages)
             or has_placeholder_shade
             or (primary_missing_exact and best_exact and best_de <= primary_de + 0.2)
+            or (best_match_pct >= primary_match_pct + 4)
             or (best_de + 1.0 < primary_de)
             or (primary_de > 4.0 and best_de <= 4.0)
         )
@@ -890,6 +1038,8 @@ class FormulationService:
         excluded_shade_codes: set[str] | None = None,
         out_shades: list[Any] | None = None,
         optimize_multi_tube: bool = True,
+        mix_strategy: MixStrategyEnum | None = None,
+        scale_precision_grams: Decimal = Decimal("1.0"),
     ) -> FormulationResultResponse:
         """Loads manufacturer records from the JSON catalogue store and runs FormulationEngine."""
         catalogue_version: CatalogueVersionRecord | None = db.get_catalogue_version(
@@ -936,4 +1086,6 @@ class FormulationService:
             catalogue_version=catalogue_version,
             technique=technique,
             optimize_multi_tube=optimize_multi_tube,
+            mix_strategy=mix_strategy,
+            scale_precision_grams=scale_precision_grams,
         )

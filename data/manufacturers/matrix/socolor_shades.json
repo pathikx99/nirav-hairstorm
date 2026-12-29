@@ -2748,5 +2748,27 @@
       "mapping_confidence": 0.98,
       "verification_status": "VERIFIED"
     }
+  },
+  {
+    "shade_code": "Clear",
+    "shade_name": "SoColor Pre-Bonded Clear",
+    "manufacturer_family": "Specialties",
+    "manufacturer_depth": "0",
+    "manufacturer_tone_code": "CLEAR",
+    "original_description": "Matrix SoColor Pre-Bonded Clear (unpigmented diluent; 1:1 with shade reduces deposit by ~1 level; avoid Extra Coverage)",
+    "market": "IN",
+    "active_status": true,
+    "source_doc_key": "matrix_socolor_prebonded_chart_pdf",
+    "verification_status": "VERIFIED",
+    "uhcr_mapping": {
+      "uhcr_level": 10,
+      "primary_tone": "NATURAL",
+      "secondary_tone": null,
+      "tone_intensity": "SOFT",
+      "colour_family": "SPECIAL_MIX",
+      "mapping_method": "MANUFACTURER_DOCUMENT",
+      "mapping_confidence": 0.98,
+      "verification_status": "VERIFIED"
+    }
   }
 ]
