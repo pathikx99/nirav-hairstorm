@@ -420,26 +420,24 @@ export function EasyStylistRecipeView({
                     key={idx}
                     className={`rounded-2xl border p-3 space-y-2 ${p.kind.cardClass}`}
                   >
-                    {(p.kind.categoryBadge || p.product_type === "SPECIAL_MIX" || p.product_type === "CORRECTOR") && (
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                          {p.kind.categoryBadge && (
-                            <span className={`text-[10px] font-black uppercase tracking-wider ${p.kind.badgeClass}`}>
-                              {p.kind.categoryBadge}
-                            </span>
-                          )}
-                          {(p.product_type === "SPECIAL_MIX" || p.product_type === "CORRECTOR") && (
-                            <span className="rounded-md border border-rose-400/50 bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-black text-rose-200 uppercase">
-                              Exact weight
-                            </span>
-                          )}
-                        </div>
-                        <span className="rounded-lg bg-amber-500 text-neutral-950 px-2.5 py-0.5 font-mono font-black text-sm shrink-0">
-                          {p.scaledWeight}g
-                          {p.length_cm != null ? ` (${p.length_cm} cm)` : ""}
-                        </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        {p.kind.categoryBadge && (
+                          <span className={`text-[10px] font-black uppercase tracking-wider ${p.kind.badgeClass}`}>
+                            {p.kind.categoryBadge}
+                          </span>
+                        )}
+                        {(p.product_type === "SPECIAL_MIX" || p.product_type === "CORRECTOR") && (
+                          <span className="rounded-md border border-rose-400/50 bg-rose-500/20 px-1.5 py-0.5 text-[9px] font-black text-rose-200 uppercase">
+                            Exact weight
+                          </span>
+                        )}
                       </div>
-                    )}
+                      <span className="rounded-lg bg-amber-500 text-neutral-950 px-2.5 py-0.5 font-mono font-black text-sm shrink-0">
+                        {p.scaledWeight}g
+                        {p.length_cm != null ? ` (${p.length_cm} cm)` : ""}
+                      </span>
+                    </div>
 
                     {(p.product_type === "SPECIAL_MIX" || p.product_type === "CORRECTOR") && p.length_cm == null && (
                       <p className="text-[10px] font-semibold text-rose-200/90 -mt-1">
@@ -493,17 +491,11 @@ export function EasyStylistRecipeView({
                           <button
                             type="button"
                             onClick={() => onExcludeShade(stageBrandId, p.shade_code!)}
-                            title={`Mark ${p.shade_code} out of stock and re-optimize automatically`}
-                            className="rounded-lg border border-neutral-700 bg-neutral-900 hover:border-rose-400/60 hover:text-rose-200 px-2 py-1 text-[10px] font-bold text-neutral-400 transition-colors cursor-pointer whitespace-nowrap"
+                            title={`Mark ${p.shade_code} unavailable — engine will suggest another recipe`}
+                            className="rounded-lg border border-neutral-700 bg-neutral-900 hover:border-rose-400/60 hover:text-rose-200 px-2.5 py-1 text-[10px] font-bold text-neutral-300 transition-colors cursor-pointer whitespace-nowrap"
                           >
-                            Out of stock
+                            Tube not available
                           </button>
-                        )}
-                        {!(p.kind.categoryBadge || p.product_type === "SPECIAL_MIX" || p.product_type === "CORRECTOR") && (
-                          <span className="rounded-lg bg-amber-500 text-neutral-950 px-2.5 py-0.5 font-mono font-black text-sm shrink-0">
-                            {p.scaledWeight}g
-                            {p.length_cm != null ? ` (${p.length_cm} cm)` : ""}
-                          </span>
                         )}
                       </div>
                     </div>
@@ -535,7 +527,7 @@ export function EasyStylistRecipeView({
                       style={{ backgroundColor: devCap.capColor }}
                       aria-hidden="true"
                     />
-                    <span className="text-xl font-mono font-black text-white">
+                    <span className="text-lg font-mono font-black text-white whitespace-nowrap">
                       {devVol} Vol{devPct ? ` (${Number(devPct).toFixed(1).replace(/\.0$/, "")}%)` : ""}
                     </span>
                     <div className="rounded-xl bg-sky-500 text-neutral-950 px-3 py-1 font-mono font-black text-base w-full">

@@ -8,6 +8,7 @@ interface StageTimelineProps {
   manufacturers?: Manufacturer[];
   onStageBrandChange?: (stageNumber: number, manufacturerId: string) => void;
   primaryManufacturerId?: string | null;
+  onExcludeShade?: (manufacturerId: string, shadeCode: string) => void;
 }
 
 export function StageTimeline({
@@ -15,6 +16,7 @@ export function StageTimeline({
   manufacturers,
   onStageBrandChange,
   primaryManufacturerId,
+  onExcludeShade,
 }: StageTimelineProps) {
   if (!stages || stages.length === 0) {
     return (
@@ -117,15 +119,36 @@ export function StageTimeline({
                       </span>
                     </div>
 
-                    <div className="text-right font-mono">
-                      <span className="text-neutral-200 font-medium">
-                        {p.weight_grams ? `${p.weight_grams}g` : `${p.parts} parts`}
-                      </span>
-                      {p.length_cm && (
-                        <span className="block text-[10px] text-neutral-400">
-                          ({p.length_cm} cm ribbon)
+                    <div className="flex items-center gap-2 shrink-0">
+                      {onExcludeShade &&
+                        p.shade_code &&
+                        p.product_type !== "LIGHTENER" &&
+                        p.product_type !== "CHELATING_TREATMENT" &&
+                        (stage.manufacturer_id || primaryManufacturerId) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onExcludeShade(
+                                (stage.manufacturer_id || primaryManufacturerId)!,
+                                p.shade_code!
+                              )
+                            }
+                            title={`Mark ${p.shade_code} unavailable — engine will suggest another recipe`}
+                            className="rounded-md border border-neutral-700 bg-neutral-900 hover:border-rose-400/60 hover:text-rose-200 px-2 py-0.5 text-[10px] font-bold text-neutral-300 transition-colors cursor-pointer whitespace-nowrap print:hidden"
+                          >
+                            Tube not available
+                          </button>
+                        )}
+                      <div className="text-right font-mono">
+                        <span className="text-neutral-200 font-medium">
+                          {p.weight_grams ? `${p.weight_grams}g` : `${p.parts} parts`}
                         </span>
-                      )}
+                        {p.length_cm && (
+                          <span className="block text-[10px] text-neutral-400">
+                            ({p.length_cm} cm ribbon)
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </li>
                 ))}

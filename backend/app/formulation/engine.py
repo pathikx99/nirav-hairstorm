@@ -786,6 +786,18 @@ class FormulationEngine:
                                     primary_stage_found = True
                         else:
                             for prod in stg.products:
+                                # When replacing the target slot with a multi-tube blend, drop the
+                                # heuristic secondary-tone booster because the optimizer already
+                                # accounts for secondary_tone inside the bowl (avoids fighting 0/11
+                                # or degrading a 100% 2-tube blend down to 89%).
+                                is_heuristic_sec_booster = (
+                                    not is_single_upgrade
+                                    and prod.product_type == "SPECIAL_MIX"
+                                    and bool(prod.notes)
+                                    and (prod.notes or "").startswith("Secondary tone booster (")
+                                )
+                                if is_heuristic_sec_booster:
+                                    continue
                                 is_target_slot = (
                                     not prod.is_pure_natural
                                     and prod.product_type in ("SHADE", "MELT_GLAZE")
@@ -954,7 +966,49 @@ class FormulationEngine:
                                         if m_key[1]:
                                             merged_idx[m_key] = len(merged_products)
                                         merged_products.append(mp)
-                                stages[stg_idx] = stg.model_copy(update={"products": merged_products})
+                                # Rescale developer to match the final poured tube weight when a
+                                # heuristic secondary-tone booster was dropped (preserves exact 1:1 / 1:1.5 / 1:2 ratio).
+                                updated_dev = stg.developer
+                                orig_stg = original_stages_snapshot[stg_idx]
+                                if updated_dev is not None and orig_stg.developer is not None:
+                                    orig_tube_g = sum(
+                                        (
+                                            p.weight_grams or Decimal("0.0")
+                                            for p in orig_stg.products
+                                            if p.product_type not in ("LIGHTENER", "CHELATING_TREATMENT")
+                                        ),
+                                        Decimal("0.0"),
+                                    )
+                                    new_tube_g = sum(
+                                        (
+                                            p.weight_grams or Decimal("0.0")
+                                            for p in merged_products
+                                            if p.product_type not in ("LIGHTENER", "CHELATING_TREATMENT")
+                                        ),
+                                        Decimal("0.0"),
+                                    )
+                                    orig_dev_g = orig_stg.developer.weight_grams or Decimal("0.0")
+                                    if (
+                                        orig_tube_g > Decimal("0.0")
+                                        and new_tube_g > Decimal("0.0")
+                                        and orig_dev_g > Decimal("0.0")
+                                        and new_tube_g != orig_tube_g
+                                    ):
+                                        ratio = orig_dev_g / orig_tube_g
+                                        scaled_dev_g = (new_tube_g * ratio).quantize(Decimal("0.1"))
+                                        orig_parts = sum((p.parts for p in orig_stg.products), Decimal("0.0"))
+                                        new_parts = sum((p.parts for p in merged_products), Decimal("0.0"))
+                                        scaled_dev_p = (
+                                            (new_parts * (orig_stg.developer.parts / orig_parts)).quantize(Decimal("0.01"))
+                                            if orig_parts > Decimal("0.0")
+                                            else updated_dev.parts
+                                        )
+                                        updated_dev = updated_dev.model_copy(
+                                            update={"weight_grams": scaled_dev_g, "parts": scaled_dev_p}
+                                        )
+                                stages[stg_idx] = stg.model_copy(
+                                    update={"products": merged_products, "developer": updated_dev}
+                                )
 
                             stages_by_num = {s.stage_number: s for s in stages}
                             region_plans = [
