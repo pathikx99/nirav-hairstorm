@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Clock, Square, Volume2 } from "lucide-react";
+import { Clock } from "lucide-react";
 import { FormulationResultResponse, ProductComponentFormula, TargetColourInput } from "../../types/formulation";
 import { CandidateShadeMatch, Manufacturer } from "../../types/manufacturer";
 import { ToneFamily, UniversalLevel } from "../../types/uhcr";
@@ -17,7 +17,7 @@ interface EasyStylistRecipeViewProps {
   activeStageIdx: number;
   batchSize?: 30 | 60 | 120;
   onBatchSizeChange?: (size: 30 | 60 | 120) => void;
-  notices: string[];
+  notices?: string[];
   onActiveStageChange: (stageIdx: number) => void;
   manufacturers?: Manufacturer[];
   onStageBrandChange?: (stageNumber: number, manufacturerId: string) => void;
@@ -140,13 +140,12 @@ export function EasyStylistRecipeView({
   activeStageIdx,
   batchSize: controlledBatchSize,
   onBatchSizeChange,
-  notices, onActiveStageChange,
+  onActiveStageChange,
   manufacturers, onStageBrandChange, onExcludeShade,
 }: EasyStylistRecipeViewProps) {
   const [localBatchSize, setLocalBatchSize] = useState<30 | 60 | 120>(60);
   const batchSize = controlledBatchSize ?? localBatchSize;
   const setBatchSize = onBatchSizeChange ?? setLocalBatchSize;
-  const [speaking, setSpeaking] = useState(false);
 
   if (result.status === "BLOCKED" || !result.stages.length) return null;
   const scaleMultiplier = batchSize / 60;
@@ -252,40 +251,6 @@ export function EasyStylistRecipeView({
   const totalBowlWeight = Math.round((totalColourGrams + scaledDevGrams) * 10) / 10;
   const dwellMinutes = primaryStage?.development_time_minutes ?? 0;
   const targetRegionName = formatRegions(primaryStage?.target_regions);
-
-  const plainIngredientList = scaledProducts
-    .map(
-      (p) =>
-        `${p.scaledWeight}g of ${p.kind.noun} #${p.shade_code}${
-          p.shade_name ? ` (${p.shade_name})` : ""
-        }`
-    )
-    .join(" + ");
-
-  const handleSpeakRecipe = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    if (speaking) {
-      window.speechSynthesis.cancel();
-      setSpeaking(false);
-      return;
-    }
-
-    const devPhrase =
-      hasDev && scaledDevGrams > 0
-        ? ` plus ${scaledDevGrams} grams of ${devCap.shortLabel} Developer cream`
-        : "";
-    const ingredients = hasDev
-      ? `For ${targetRegionName} using ${brandName}. ${plainIngredientList}${devPhrase}.`
-      : "";
-    const utterance = new SpeechSynthesisUtterance(
-      [...notices, ingredients, primaryStage.application_instructions].join(" ")
-    );
-    utterance.rate = 0.95;
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
-    setSpeaking(true);
-    window.speechSynthesis.speak(utterance);
-  };
 
   return (
     <div className="space-y-3">
@@ -549,34 +514,15 @@ export function EasyStylistRecipeView({
           <p className="text-[11px] text-neutral-400">
             Check visually before rinsing{stages.length > 1 ? ` (Bowl ${primaryStage.stage_number})` : ""}.
           </p>
-          <div className="flex items-center gap-2">
+          {onViewSteps && (
             <button
               type="button"
-              onClick={handleSpeakRecipe}
-              aria-label={speaking ? "Stop reading recipe aloud" : "Read recipe aloud"}
-              className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-black transition-all cursor-pointer ${
-                speaking
-                  ? "bg-rose-500 text-white animate-pulse"
-                  : "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35"
-              }`}
+              onClick={onViewSteps}
+              className="rounded-lg border border-neutral-700 bg-neutral-950/70 hover:bg-neutral-800 px-3 py-1.5 text-[11px] font-bold text-amber-300 transition-colors cursor-pointer"
             >
-              {speaking ? (
-                <Square className="h-3 w-3 fill-current shrink-0" aria-hidden="true" />
-              ) : (
-                <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span>{speaking ? "Stop" : "Listen"}</span>
+              See how to apply →
             </button>
-            {onViewSteps && (
-              <button
-                type="button"
-                onClick={onViewSteps}
-                className="rounded-lg border border-neutral-700 bg-neutral-950/70 hover:bg-neutral-800 px-3 py-1.5 text-[11px] font-bold text-amber-300 transition-colors cursor-pointer"
-              >
-                See how to apply →
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
     </div>
