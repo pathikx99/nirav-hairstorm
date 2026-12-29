@@ -20,7 +20,6 @@ import {
   buildPlanFromFormulation,
 } from "../../services/hairStepsService";
 import {
-  conciseStepCopy,
   formatRegionsLabel,
   formatStepTitle,
   parseApplicationInstructions,
@@ -273,10 +272,23 @@ export function ColourAchievementSteps({
           const isInternalRules = /^Rules:\s*/i.test(step.chemicalActionEn || "");
           const title = formatStepTitle(step.titleEn, simple);
           const timing = simplifyTimingText(step.timing, simple);
-          const stepItems = parsed.steps.map((s) =>
-            simple ? { num: s.num, ...conciseStepCopy(s) } : { num: s.num, label: s.title, text: s.body, shortened: false }
-          );
-          const hasShortened = simple && stepItems.some((it) => it.shortened);
+          const cleanStepLabel = (rawLabel: string) => {
+            if (!simple) return rawLabel;
+            const l = rawLabel.toLowerCase();
+            if (l.includes("preparation")) return "Prep";
+            if (l.includes("digital scale")) return "Mix";
+            if (l.includes("application")) return "Apply";
+            if (l.includes("processing")) return "Wait";
+            if (l.includes("emulsify") || l.includes("rinse")) return "Rinse";
+            return rawLabel;
+          };
+          const cleanStepBody = (rawBody: string) =>
+            rawBody.replace(/(\d+)\.0+g\b/g, "$1g");
+          const stepItems = parsed.steps.map((s) => ({
+            num: s.num,
+            label: cleanStepLabel(s.title),
+            text: cleanStepBody(s.body),
+          }));
 
           return (
             <div
@@ -324,43 +336,32 @@ export function ColourAchievementSteps({
                 </div>
               ) : null}
 
-              {/* Structured Instruction Body */}
-              <div className="space-y-2.5 text-xs">
+              {/* Structured Step Checklist (full easy-to-follow details inline, no separate More details box) */}
+              <div className="space-y-3 text-xs">
                 {stepItems.length > 0 ? (
-                  <>
-                    <ol className="space-y-2">
-                      {stepItems.map((item) => (
-                        <li
-                          key={item.num}
-                          className="flex items-start gap-2.5 rounded-xl border border-neutral-800/70 bg-neutral-900/50 px-3 py-2 text-xs sm:text-sm leading-snug"
-                        >
-                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 border border-emerald-500/40 text-[10px] font-black text-emerald-300">
-                            {item.num}
+                  <ol className="divide-y divide-neutral-800/80 overflow-hidden rounded-2xl border border-neutral-800/90 bg-neutral-900/45">
+                    {stepItems.map((item) => (
+                      <li
+                        key={item.num}
+                        className="flex items-start gap-3 px-3.5 py-3 sm:px-4"
+                      >
+                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 border border-emerald-500/40 text-xs font-black text-emerald-300">
+                          {item.num}
+                        </span>
+                        <div className="min-w-0 space-y-0.5">
+                          <span className="block text-xs sm:text-sm font-black text-white">
+                            {item.label}
                           </span>
-                          <span className="text-neutral-200">
-                            <strong className="text-white">{item.label}:</strong> {item.text}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                    {hasShortened && (
-                      <details className="rounded-xl border border-neutral-800/80 bg-neutral-900/40 px-3 py-2 text-[11px] text-neutral-400">
-                        <summary className="cursor-pointer select-none font-bold text-neutral-300 hover:text-amber-300">
-                          More details
-                        </summary>
-                        <ol className="mt-2 space-y-1 leading-relaxed">
-                          {parsed.steps.map((s) => (
-                            <li key={s.num}>
-                              <strong className="text-neutral-200">{s.num}. {s.title}:</strong> {s.body}
-                            </li>
-                          ))}
-                        </ol>
-                      </details>
-                    )}
-                  </>
+                          <p className="text-xs sm:text-[13px] text-neutral-300 leading-relaxed">
+                            {item.text}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
                 ) : (
-                  <p className="text-neutral-200 font-medium text-sm leading-relaxed">
-                    {parsed.cleanedText}
+                  <p className="rounded-xl border border-neutral-800/80 bg-neutral-900/45 px-3.5 py-3 text-neutral-200 font-medium text-sm leading-relaxed">
+                    {cleanStepBody(parsed.cleanedText)}
                   </p>
                 )}
 
