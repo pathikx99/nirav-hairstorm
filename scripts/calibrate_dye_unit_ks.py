@@ -42,8 +42,8 @@ ALL_TONES = (
     "ORANGE",
     "PINK",
 )
-# Preserve exact Konica Minolta calibrated curves for tones already validated <= 1.0 dE00 on physical swatches
-PRESERVE_EXISTING = {"NATURAL", "ASH", "GOLD", "COPPER"}
+# Refit ALL 14 curves against the corrected CIE 1964 10-degree observer
+PRESERVE_EXISTING: set[str] = set()
 # Sharper smooth RBF centers across 380-750 nm capture real organic dye absorption bands
 CENTERS = [390, 422, 454, 486, 518, 550, 582, 614, 646, 678, 710, 742]
 SIGMA = 28.0
@@ -100,16 +100,20 @@ def load_targets() -> tuple[dict[str, dict[int, tuple[float, float, float]]], se
 # Balanced per-tone peak K/S caps keep multi-tube mixing optical potency physically proportionate
 # (e.g. Pearl/Beige never overpower Ash/Blue when blended).
 TONE_MAX_KS: dict[str, float] = {
-    "PEARL": 6.5,
-    "BEIGE": 5.5,
-    "BLUE": 7.5,
-    "GREEN": 10.0,
-    "YELLOW": 10.0,
-    "ORANGE": 14.0,
-    "PINK": 14.0,
-    "RED": 14.0,
-    "VIOLET": 14.0,
-    "MAHOGANY": 14.0,
+    "PEARL": 10.0,
+    "BEIGE": 6.5,
+    "BLUE": 9.0,
+    "GREEN": 12.0,
+    "YELLOW": 12.0,
+    "ORANGE": 16.0,
+    "PINK": 16.0,
+    "RED": 22.0,
+    "VIOLET": 16.0,
+    "MAHOGANY": 16.0,
+    "NATURAL": 14.0,
+    "ASH": 14.0,
+    "GOLD": 14.0,
+    "COPPER": 16.0,
 }
 
 
@@ -137,7 +141,7 @@ def eval_curve(
         pred = spectral_to_cielab(refl, "D65")
         tgt = targets[tone][lvl]
         de = ciede2000(*tgt, *pred)
-        w = 5.0 if (tone, lvl) in phys_keys else (2.0 if 5 <= lvl <= 8 else (1.2 if lvl in (4, 9) else 0.7))
+        w = 8.0 if (tone, lvl) in phys_keys else (2.0 if 5 <= lvl <= 8 else (1.2 if lvl in (4, 9) else 0.7))
         err += w * (de * de)
     # Regularize curvature / peak spikes to keep metamerism and mixing curves smooth
     for i in range(1, 37):

@@ -7,6 +7,7 @@ import { ApplicationTechnique } from "../types/formulation";
 export type AppMode = "STYLIST" | "CHEMIST";
 export type ConsultationMode = "EXPRESS" | "PRO";
 export type LightingMode = "DAYLIGHT" | "WARM" | "COOL";
+export type StrandTextureMode = "SILKY_STRAIGHT" | "WAVY" | "CURLY" | "COILY";
 export type AppLanguage = "en";
 
 interface AppContextValue {
@@ -18,6 +19,8 @@ interface AppContextValue {
   setActiveTechnique: (tech: ApplicationTechnique) => void;
   lightingMode: LightingMode;
   setLightingMode: (light: LightingMode) => void;
+  strandTexture: StrandTextureMode;
+  setStrandTexture: (texture: StrandTextureMode) => void;
   language: AppLanguage;
   setLanguage: (lang: AppLanguage) => void;
   clearClientSession: () => void;
@@ -38,6 +41,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [consultationMode, setConsultationModeState] = useState<ConsultationMode>("PRO");
   const [activeTechnique, setActiveTechniqueState] = useState<ApplicationTechnique>("ALL_OVER");
   const [lightingMode, setLightingModeState] = useState<LightingMode>("DAYLIGHT");
+  const [strandTexture, setStrandTexture] = useState<StrandTextureMode>("WAVY");
   const [language, setLanguageState] = useState<AppLanguage>("en");
 
   useEffect(() => {
@@ -153,6 +157,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setActiveTechnique,
         lightingMode,
         setLightingMode,
+        strandTexture,
+        setStrandTexture,
         language,
         setLanguage,
         clearClientSession,

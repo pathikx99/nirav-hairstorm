@@ -275,11 +275,13 @@ export default function StartingHairPage() {
               primaryTone: (currentRegion.observed_undertone as ToneFamily) || "NATURAL",
               greyPercentage: currentRegion.grey_percentage || 0,
               isBleached: currentRegion.is_bleached,
+              caliber: history.hair_texture || "MEDIUM",
+              porosity: currentRegion.porosity,
+              condition: currentRegion.condition,
             }}
             lightingMode={lightingMode}
             onLightingModeChange={setLightingMode}
-            onLevelChange={handleHairLevelChange}
-            swatchExposure={0.36}
+            useStartingChartPalette
           />
         ) : (
           <div
@@ -422,6 +424,9 @@ export default function StartingHairPage() {
                 primaryTone: currentRegion.observed_undertone ?? "NATURAL",
                 isBleached: currentRegion.is_bleached,
               }}
+              caliber={history.hair_texture || "MEDIUM"}
+              porosity={currentRegion.porosity}
+              condition={currentRegion.condition}
               value={currentRegion.grey_percentage || 0}
               onChange={(pct) =>
                 setCurrentRegion({ ...currentRegion, grey_percentage: pct })

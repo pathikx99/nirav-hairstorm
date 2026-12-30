@@ -31,11 +31,12 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
   NATURAL: {
     hueDeg: 30,
     levels: {
-      1: { base: "#292522", shadow: "#191715", highlight: "#342f2c" },
-      2: { base: "#302b28", shadow: "#1b1816", highlight: "#3d3633" },
-      3: { base: "#3e342d", shadow: "#231d19", highlight: "#4e4139" },
-      4: { base: "#503f32", shadow: "#2e241c", highlight: "#634e3e" },
-      5: { base: "#654d39", shadow: "#3b2c20", highlight: "#7b5e46" },
+      // L1 anchored to neutral jet black (no Wella 1/0 lab reading yet); L2-L10 base kept on CM-26dG lab anchors.
+      1: { base: "#1f1e1d", shadow: "#101010", highlight: "#363536" },
+      2: { base: "#302b28", shadow: "#141313", highlight: "#434242" },
+      3: { base: "#3e342d", shadow: "#1c1612", highlight: "#54473d" },
+      4: { base: "#503f32", shadow: "#261b13", highlight: "#6b5443" },
+      5: { base: "#654d39", shadow: "#332419", highlight: "#84664e" },
       6: { base: "#7c5f43", shadow: "#493726", highlight: "#947251" },
       7: { base: "#967652", shadow: "#5b4731", highlight: "#ae8b63" },
       8: { base: "#b49265", shadow: "#735c3e", highlight: "#cba777" },
@@ -55,8 +56,8 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
       6: { base: "#816239", shadow: "#503d23", highlight: "#a57d49" },
       7: { base: "#9c7a45", shadow: "#63491f", highlight: "#cdaa79" },
       8: { base: "#bb9856", shadow: "#745e35", highlight: "#efc36e" },
-      9: { base: "#d1b376", shadow: "#826f49", highlight: "#ffe597" },
-      10: { base: "#e1cb9a", shadow: "#8c7e5f", highlight: "#ffffc5" },
+      9: { base: "#d1b376", shadow: "#826f49", highlight: "#e9ca8a" },
+      10: { base: "#e1cb9a", shadow: "#8c7e5f", highlight: "#fce5b1" },
     },
   },
 
@@ -71,24 +72,24 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
       6: { base: "#895035", shadow: "#553221", highlight: "#af6644" },
       7: { base: "#ab6440", shadow: "#703a1d", highlight: "#da9370" },
       8: { base: "#d07a4f", shadow: "#814c31", highlight: "#ff9c65" },
-      9: { base: "#e2946e", shadow: "#8c5c44", highlight: "#ffbd8d" },
-      10: { base: "#edaf92", shadow: "#936c5b", highlight: "#ffe0bb" },
+      9: { base: "#e2946e", shadow: "#8c5c44", highlight: "#fba981" },
+      10: { base: "#edaf92", shadow: "#936c5b", highlight: "#ffc6a8" },
     },
   },
 
   RED: {
     hueDeg: 350,
     levels: {
-      1: { base: "#2b2120", shadow: "#1b1414", highlight: "#372a29" },
-      2: { base: "#332525", shadow: "#201717", highlight: "#412f2f" },
-      3: { base: "#432c29", shadow: "#2a1b19", highlight: "#563834" },
-      4: { base: "#5a352d", shadow: "#38211c", highlight: "#73443a" },
-      5: { base: "#744134", shadow: "#482820", highlight: "#945343" },
-      6: { base: "#8e513b", shadow: "#583225", highlight: "#b6684c" },
-      7: { base: "#ae6447", shadow: "#6c3e2c", highlight: "#df805b" },
-      8: { base: "#d87b56", shadow: "#864c35", highlight: "#ff9d6e" },
-      9: { base: "#ea9473", shadow: "#915c47", highlight: "#ffbd93" },
-      10: { base: "#f5af94", shadow: "#986c5c", highlight: "#ffe0bd" },
+      1: { base: "#2c2220", shadow: "#1c1312", highlight: "#332927" },
+      2: { base: "#352526", shadow: "#231516", highlight: "#3d2c2d" },
+      3: { base: "#462c2a", shadow: "#311917", highlight: "#503532" },
+      4: { base: "#603330", shadow: "#451c1a", highlight: "#6d3d3a" },
+      5: { base: "#7d3d37", shadow: "#5b201c", highlight: "#8d4943" },
+      6: { base: "#974c3f", shadow: "#6f2a1f", highlight: "#aa5b4d" },
+      7: { base: "#b85e4c", shadow: "#883525", highlight: "#cf705c" },
+      8: { base: "#e0735c", shadow: "#a7422e", highlight: "#fc886f" },
+      9: { base: "#f29079", shadow: "#b35945", highlight: "#ffa890" },
+      10: { base: "#fcae99", shadow: "#b8715e", highlight: "#ffcab3" },
     },
   },
 
@@ -103,8 +104,8 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
       6: { base: "#754e65", shadow: "#49303f", highlight: "#966481" },
       7: { base: "#8c617b", shadow: "#573c4c", highlight: "#b37c9d" },
       8: { base: "#a6789e", shadow: "#674a62", highlight: "#d49aca" },
-      9: { base: "#bd97ba", shadow: "#755e73", highlight: "#f2c1ee" },
-      10: { base: "#d1b6d1", shadow: "#827182", highlight: "#ffe9ff" },
+      9: { base: "#bd97ba", shadow: "#755e73", highlight: "#d3abd0" },
+      10: { base: "#d1b6d1", shadow: "#827182", highlight: "#eaceea" },
     },
   },
 
@@ -119,8 +120,8 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
       6: { base: "#844d4f", shadow: "#523031", highlight: "#a96365" },
       7: { base: "#a05f60", shadow: "#633b3c", highlight: "#cd7a7b" },
       8: { base: "#c17476", shadow: "#784849", highlight: "#f79497" },
-      9: { base: "#d89093", shadow: "#86595b", highlight: "#ffb8bc" },
-      10: { base: "#e8aeb0", shadow: "#906c6d", highlight: "#ffdfe1" },
+      9: { base: "#d89093", shadow: "#86595b", highlight: "#f0a4a7" },
+      10: { base: "#e8aeb0", shadow: "#906c6d", highlight: "#ffc5c7" },
     },
   },
 
@@ -135,8 +136,8 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
       6: { base: "#706050", shadow: "#453c32", highlight: "#8f7b66" },
       7: { base: "#867862", shadow: "#544938", highlight: "#b4a691" },
       8: { base: "#9e967b", shadow: "#625d4c", highlight: "#cac09d" },
-      9: { base: "#b7b39a", shadow: "#716f5f", highlight: "#eae5c5" },
-      10: { base: "#cecdb7", shadow: "#807f71", highlight: "#ffffea" },
+      9: { base: "#b7b39a", shadow: "#716f5f", highlight: "#cec9af" },
+      10: { base: "#cecdb7", shadow: "#807f71", highlight: "#e8e6cf" },
     },
   },
 
@@ -151,8 +152,8 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
       6: { base: "#675c61", shadow: "#40393c", highlight: "#84767c" },
       7: { base: "#7b7377", shadow: "#4c474a", highlight: "#9d9398" },
       8: { base: "#90919a", shadow: "#595a5f", highlight: "#b8bac5" },
-      9: { base: "#aaafb8", shadow: "#696c72", highlight: "#dae0ec" },
-      10: { base: "#c5c9d0", shadow: "#7a7d81", highlight: "#fcffff" },
+      9: { base: "#aaafb8", shadow: "#696c72", highlight: "#c0c5cf" },
+      10: { base: "#c5c9d0", shadow: "#7a7d81", highlight: "#dee2e9" },
     },
   },
 
@@ -167,8 +168,8 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
       6: { base: "#596250", shadow: "#373d32", highlight: "#727d66" },
       7: { base: "#6a7c62", shadow: "#424d3d", highlight: "#889f7d" },
       8: { base: "#7b9f7a", shadow: "#4c634c", highlight: "#9dcc9c" },
-      9: { base: "#98bb9a", shadow: "#5e745f", highlight: "#c3efc5" },
-      10: { base: "#b6d2b7", shadow: "#718271", highlight: "#e9ffea" },
+      9: { base: "#98bb9a", shadow: "#5e745f", highlight: "#add2af" },
+      10: { base: "#b6d2b7", shadow: "#718271", highlight: "#ceeccf" },
     },
   },
 
@@ -183,8 +184,8 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
       6: { base: "#795f49", shadow: "#4b3b2d", highlight: "#9b7a5d" },
       7: { base: "#927759", shadow: "#5b4a37", highlight: "#bb9872" },
       8: { base: "#ad946e", shadow: "#6b5c44", highlight: "#ddbd8d" },
-      9: { base: "#c5b08d", shadow: "#7a6d57", highlight: "#fce1b4" },
-      10: { base: "#d9c9ac", shadow: "#877d6b", highlight: "#ffffdc" },
+      9: { base: "#c5b08d", shadow: "#7a6d57", highlight: "#ddc6a2" },
+      10: { base: "#d9c9ac", shadow: "#877d6b", highlight: "#f3e2c4" },
     },
   },
 
@@ -199,8 +200,8 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
       6: { base: "#4e5a68", shadow: "#303840", highlight: "#647385" },
       7: { base: "#5b727f", shadow: "#38474f", highlight: "#7492a3" },
       8: { base: "#6493a5", shadow: "#3e5b66", highlight: "#80bcd3" },
-      9: { base: "#81b2c2", shadow: "#506e78", highlight: "#a5e4f8" },
-      10: { base: "#a6cbd8", shadow: "#677e86", highlight: "#d4ffff" },
+      9: { base: "#81b2c2", shadow: "#506e78", highlight: "#95c8d9" },
+      10: { base: "#a6cbd8", shadow: "#677e86", highlight: "#bde4f2" },
     },
   },
 
@@ -215,8 +216,8 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
       6: { base: "#836133", shadow: "#513c20", highlight: "#a87c41" },
       7: { base: "#a17a3e", shadow: "#644c26", highlight: "#ce9c4f" },
       8: { base: "#c79a4b", shadow: "#7b5f2e", highlight: "#ffc560" },
-      9: { base: "#dbb36c", shadow: "#886f43", highlight: "#ffe58a" },
-      10: { base: "#e9c991", shadow: "#907d5a", highlight: "#ffffba" },
+      9: { base: "#dbb36c", shadow: "#886f43", highlight: "#f4ca80" },
+      10: { base: "#e9c991", shadow: "#907d5a", highlight: "#ffe3a8" },
     },
   },
 
@@ -231,8 +232,8 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
       6: { base: "#8d512f", shadow: "#57321d", highlight: "#b4683c" },
       7: { base: "#ad6438", shadow: "#6b3e23", highlight: "#dd8048" },
       8: { base: "#d67c44", shadow: "#854d2a", highlight: "#ff9f57" },
-      9: { base: "#e99462", shadow: "#905c3d", highlight: "#ffbd7d" },
-      10: { base: "#f4af85", shadow: "#976c52", highlight: "#ffe0aa" },
+      9: { base: "#e99462", shadow: "#905c3d", highlight: "#f8a975" },
+      10: { base: "#f4af85", shadow: "#976c52", highlight: "#fdc69a" },
     },
   },
 
@@ -247,8 +248,8 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
       6: { base: "#874a5c", shadow: "#542e39", highlight: "#ad5f76" },
       7: { base: "#a45c70", shadow: "#663945", highlight: "#d2768f" },
       8: { base: "#c7718c", shadow: "#7b4657", highlight: "#ff91b3" },
-      9: { base: "#dc8da8", shadow: "#885768", highlight: "#ffb4d7" },
-      10: { base: "#eaabc2", shadow: "#916a78", highlight: "#ffdbf8" },
+      9: { base: "#dc8da8", shadow: "#885768", highlight: "#f4a1bd" },
+      10: { base: "#eaabc2", shadow: "#916a78", highlight: "#fbc2da" },
     },
   },
 
@@ -264,7 +265,7 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
       7: { base: "#916189", shadow: "#5e3958", highlight: "#bc8eb3" },
       8: { base: "#a67ba0", shadow: "#6a4865", highlight: "#d9b0d2" },
       9: { base: "#ba99b5", shadow: "#745a70", highlight: "#f5d6f0" },
-      10: { base: "#cbb5c8", shadow: "#7c6b79", highlight: "#ffeeff" },
+      10: { base: "#cbb5c8", shadow: "#7c6b79", highlight: "#e3cce0" },
     },
   },
 
@@ -286,22 +287,21 @@ export const TONE_CURVES: Record<ToneFamily, ToneColorCurve> = {
 };
 
 /**
- * Exposed pigment preview. Levels 2–10 use RGB samples from the marker
- * centres of Wella's Brazilian Illuminage Technical Folder, PDF page 4.
- * Level 1 extends the black end of the chart. Strand shading is derived
- * from these digital anchors.
+ * Exposed underlying pigment (NRP) progression calibrated for display-accurate
+ * eumelanin/pheomelanin readability (strictly L*-monotonic, no crushed black
+ * L1–L3 and no green-shifted L10 yellow highlight).
  */
 const EXPOSED_PIGMENT: Record<UniversalLevel, { base: string; name: string; toneFamily: ToneFamily }> = {
-  1: { base: "#010101", name: "Deep Black", toneFamily: "NATURAL" },
-  2: { base: "#020203", name: "Black", toneFamily: "NATURAL" },
-  3: { base: "#140e0b", name: "Brown", toneFamily: "NATURAL" },
-  4: { base: "#281c10", name: "Red-Brown", toneFamily: "RED" },
-  5: { base: "#4e3114", name: "Red-Orange", toneFamily: "COPPER" },
-  6: { base: "#8a4921", name: "Orange", toneFamily: "COPPER" },
-  7: { base: "#ad562e", name: "Orange-Yellow", toneFamily: "GOLD" },
-  8: { base: "#be7734", name: "Yellow", toneFamily: "YELLOW" },
-  9: { base: "#cc9b41", name: "Pale Yellow", toneFamily: "YELLOW" },
-  10: { base: "#e8df92", name: "Very Pale Yellow", toneFamily: "YELLOW" },
+  1: { base: "#1d1514", name: "Dark Red-Violet / Black", toneFamily: "NATURAL" },
+  2: { base: "#281915", name: "Darkest Red-Brown", toneFamily: "NATURAL" },
+  3: { base: "#3a1e16", name: "Deep Red", toneFamily: "RED" },
+  4: { base: "#572517", name: "Red", toneFamily: "RED" },
+  5: { base: "#7c3417", name: "Red-Orange", toneFamily: "COPPER" },
+  6: { base: "#a54f20", name: "Orange", toneFamily: "COPPER" },
+  7: { base: "#c47429", name: "Yellow-Orange", toneFamily: "GOLD" },
+  8: { base: "#d99d38", name: "Yellow (Gold)", toneFamily: "YELLOW" },
+  9: { base: "#e6c360", name: "Pale Yellow", toneFamily: "YELLOW" },
+  10: { base: "#f4e3ac", name: "Very Pale Yellow", toneFamily: "YELLOW" },
 };
 
 export function getUndertoneColor(level: UniversalLevel) {
@@ -310,8 +310,8 @@ export function getUndertoneColor(level: UniversalLevel) {
   return {
     ...pigment,
     referenceColour: true,
-    shadow: adjustLightness(pigment.base, 0.6),
-    highlight: blendHex(pigment.base, "#d8c6a8", 0.89),
+    shadow: adjustLightness(pigment.base, 0.72),
+    highlight: adjustLightness(pigment.base, 1.18),
     nameHi: pigment.name,
   };
 }
@@ -337,6 +337,45 @@ export interface HairShadeSpec {
   customColor?: string;
   isBleached?: boolean;
   blendShades?: BlendShadeSpec[];
+}
+
+export const STARTING_HAIR_NATURAL_PALETTE: Readonly<
+  Record<UniversalLevel, { base: string; shadow: string; highlight: string }>
+> = {
+  // Derived from consensus of the 3 salon natural-level charts (neutral daylight, no muddy L7-L10 crush).
+  1: { base: "#121212", shadow: "#070707", highlight: "#2b2a2a" }, // L*  5.5, a*  0.0, b*  0.0
+  2: { base: "#1e1a18", shadow: "#0e0c0b", highlight: "#38322f" }, // L*  9.6, a* +1.5, b* +2.1
+  3: { base: "#2f241d", shadow: "#1b130f", highlight: "#46372d" }, // L* 15.2, a* +3.9, b* +6.7
+  4: { base: "#3f2e21", shadow: "#251a12", highlight: "#5a4332" }, // L* 20.5, a* +5.7, b* +11.4
+  5: { base: "#523b2a", shadow: "#322217", highlight: "#72553d" }, // L* 27.0, a* +7.7, b* +14.5
+  6: { base: "#71543d", shadow: "#4c3727", highlight: "#8e6c50" }, // L* 38.2, a* +8.8, b* +18.1
+  7: { base: "#986e48", shadow: "#6b4c30", highlight: "#b5865a" }, // L* 49.9, a* +12.0, b* +27.7
+  8: { base: "#bc9468", shadow: "#8b6c4a", highlight: "#d6ac7d" }, // L* 64.1, a* +9.3, b* +29.0
+  9: { base: "#d6b68f", shadow: "#a28868", highlight: "#e8ca9f" }, // L* 75.9, a* +5.9, b* +24.1
+  10: { base: "#e7d3b6", shadow: "#b2a086", highlight: "#f6e7d0" }, // L* 85.5, a* +2.4, b* +16.9
+};
+
+export function getStartingHairPreviewShade(spec: HairShadeSpec): {
+  base: string;
+  shadow: string;
+  highlight: string;
+  referenceColour?: boolean;
+  exactChartColour?: boolean;
+} {
+  if (
+    !spec.isBleached &&
+    !spec.customColor &&
+    (!spec.blendShades || spec.blendShades.length === 0) &&
+    spec.primaryTone === "NATURAL" &&
+    !spec.secondaryTone &&
+    (!spec.intensity || spec.intensity === "STANDARD")
+  ) {
+    const swatch = STARTING_HAIR_NATURAL_PALETTE[spec.level];
+    if (swatch) {
+      return { ...swatch, referenceColour: true, exactChartColour: true };
+    }
+  }
+  return getHairPreviewShade(spec);
 }
 
 export function getHairPreviewShade(spec: HairShadeSpec) {
@@ -525,8 +564,8 @@ export function buildShadeFromHex(baseHex: string): {
 } {
   return {
     base: baseHex,
-    shadow: adjustLightness(baseHex, 0.62),
-    highlight: adjustLightness(baseHex, 1.32),
+    shadow: adjustLightness(baseHex, 0.68),
+    highlight: adjustLightness(baseHex, 1.22),
     referenceColour: true,
   };
 }
@@ -606,19 +645,30 @@ export function ciede2000Hex(hex1: string, hex2: string): number {
 // Helpers
 // ---------------------------------------------------------------------------
 
-export function getGreyFibreColor(mode: "DAYLIGHT" | "WARM" | "COOL"): string {
-  return applyMetamerism("#a49f98", mode);
+export const DISPLAY_EXPOSURE = 0.7225; // Cumulative -15% then -15% linear-light darkening (0.85 * 0.85)
+
+function scaleLinearHex(hex: string, factor: number): string {
+  if (factor === 1) return hex;
+  const [rb, gb, bb] = hexToRgb(hex);
+  const r = linearToSrgbByte(srgbByteToLinear(rb) * factor);
+  const g = linearToSrgbByte(srgbByteToLinear(gb) * factor);
+  const b = linearToSrgbByte(srgbByteToLinear(bb) * factor);
+  return rgbToHex(r, g, b);
 }
 
-// Applies illuminant adaptation without artificial darkening/desaturation so
-// screen swatches stay aligned with calibrated CIELAB reference measurements.
+export function getGreyFibreColor(mode: "DAYLIGHT" | "WARM" | "COOL"): string {
+  return scaleLinearHex(applyMetamerism("#a49f98", mode), DISPLAY_EXPOSURE);
+}
+
+// Applies illuminant adaptation + uniform linear-light DISPLAY_EXPOSURE (0.85 = 15% darker)
+// across swatches, strands, palette, and confirmed colour boxes while keeping TONE_CURVES on lab anchors.
 export function getDisplayedHairColor(
   hex: string,
   mode: Parameters<typeof applyMetamerism>[1],
   referenceColour = false
 ): string {
   void referenceColour;
-  return applyMetamerism(hex, mode);
+  return scaleLinearHex(applyMetamerism(hex, mode), DISPLAY_EXPOSURE);
 }
 
 /**

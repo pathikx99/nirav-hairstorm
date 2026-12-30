@@ -265,14 +265,15 @@ export default function TargetColourPage() {
               <span>{level - startingLevel > 0 ? `+${level - startingLevel} Lift` : level - startingLevel < 0 ? `${level - startingLevel} Dark` : "Same"}</span>
               <ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
             </span>
-            <div
-              className="h-7 w-7 rounded-lg border border-white/25 shrink-0"
-              style={{
-                backgroundColor: lightPhotoShade(targetPreviewShade, lightingMode).base,
-                forcedColorAdjust: "none",
-              }}
-              aria-hidden="true"
-            />
+            <span className="inline-flex rounded-lg bg-[#767676] p-0.5 border border-neutral-500/60 shrink-0" aria-hidden="true">
+              <span
+                className="h-6 w-6 rounded-md border border-black/25 block"
+                style={{
+                  backgroundColor: lightPhotoShade(targetPreviewShade, lightingMode).base,
+                  forcedColorAdjust: "none",
+                }}
+              />
+            </span>
             <span className="text-xs font-black text-white truncate max-w-[180px] sm:max-w-[240px]">
               {isMultiBlend
                 ? `${wheelBlend.length}-Colour Mix (L${level})`

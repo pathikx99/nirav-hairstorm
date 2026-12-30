@@ -341,3 +341,14 @@ test('HairColourWheel universal badge uses slash notation matching getSalonShade
   // Brand-specific L'Oréal dot format stays preserved
   assert.match(src, /loreal:\s*`\$\{level\}\.\$\{sec\.lorealCode\}`/);
 });
+
+test('HairColourWheel maps COPPER/GOLD and RED/GOLD to .43 sector-honey-copper and syncs strandTexture', () => {
+  const src = fs.readFileSync(
+    path.join(frontendDir, 'components', 'visual', 'HairColourWheel.tsx'),
+    'utf8'
+  );
+  assert.match(src, /\(tone === "COPPER" \|\| tone === "RED"\) && secondaryTone === "GOLD"/);
+  assert.match(src, /sector-honey-copper/);
+  assert.match(src, /source=\{HAIR_PHOTOS\[strandTexture\]\}/);
+  assert.match(src, /coily=\{strandTexture === "COILY"\}/);
+});

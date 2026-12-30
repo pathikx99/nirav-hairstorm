@@ -19,10 +19,11 @@ const ts = require('typescript');
 
 let tmpDir;
 let hairColorimetry;
+let uhcrTypes;
 
 before(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hairstorm-colorimetry-'));
-  const files = ['services/hairColorimetryService.ts'];
+  const files = ['services/hairColorimetryService.ts', 'types/uhcr.ts'];
 
   for (const rel of files) {
     const srcPath = path.join(frontendDir, rel);
@@ -41,6 +42,7 @@ before(() => {
   }
 
   hairColorimetry = require(path.join(tmpDir, 'services/hairColorimetryService.js'));
+  uhcrTypes = require(path.join(tmpDir, 'types/uhcr.js'));
 });
 
 after(() => {
@@ -128,9 +130,10 @@ test('Production TONE_CURVES & compound blend match physical spectrophotometric 
   assert.ok(meanDe00 <= 0.35, `Mean physical CIEDE2000 (${meanDe00.toFixed(3)}) exceeds 0.35`);
 });
 
-test('cielabD65ToHex round-trips accurately and getDisplayedHairColor applies no darkening bias', () => {
-  const { TONE_CURVES, cielabD65ToHex, hexToCielab, ciede2000Lab, getDisplayedHairColor } = hairColorimetry;
+test('cielabD65ToHex round-trips accurately and getDisplayedHairColor applies uniform 15% linear darkening', () => {
+  const { TONE_CURVES, DISPLAY_EXPOSURE, cielabD65ToHex, hexToCielab, ciede2000Lab, getDisplayedHairColor } = hairColorimetry;
 
+  assert.equal(DISPLAY_EXPOSURE, 0.7225);
   for (const tone of ['NATURAL', 'GOLD', 'COPPER', 'RED', 'VIOLET', 'ASH']) {
     for (const lvl of [2, 4, 6, 8, 10]) {
       const hex = TONE_CURVES[tone].levels[lvl].base;
@@ -139,7 +142,54 @@ test('cielabD65ToHex round-trips accurately and getDisplayedHairColor applies no
       const [L2, a2, b2] = hexToCielab(roundTripped);
       const err = ciede2000Lab(L, a, b, L2, a2, b2);
       assert.ok(err <= 0.5, `Round-trip CIEDE2000=${err.toFixed(3)} too high for ${tone} L${lvl} (${hex} -> ${roundTripped})`);
-      assert.equal(getDisplayedHairColor(hex, 'DAYLIGHT', false), hex);
+      const [Ld] = hexToCielab(getDisplayedHairColor(hex, 'DAYLIGHT', false));
+      assert.ok(Ld < L, `Expected DISPLAY_EXPOSURE=${DISPLAY_EXPOSURE} to darken ${tone} L${lvl} (${Ld.toFixed(1)} vs ${L.toFixed(1)})`);
     }
+  }
+});
+
+test('Single source of truth, RED/COPPER separation, non-clipping L10 highlights, and EXPOSED_PIGMENT monotonicity', () => {
+  const { TONE_CURVES, getUndertoneColor, hexToCielab, ciede2000Hex } = hairColorimetry;
+  const { UNIVERSAL_LEVEL_DETAILS, TONE_DETAILS } = uhcrTypes;
+
+  // 1. UNIVERSAL_LEVEL_DETAILS matches TONE_CURVES.NATURAL exactly
+  for (let lvl = 1; lvl <= 10; lvl++) {
+    assert.equal(
+      UNIVERSAL_LEVEL_DETAILS[lvl].hex.toLowerCase(),
+      TONE_CURVES.NATURAL.levels[lvl].base.toLowerCase(),
+      `UNIVERSAL_LEVEL_DETAILS L${lvl} drifted from TONE_CURVES.NATURAL`
+    );
+  }
+
+  // 2. TONE_DETAILS matches TONE_CURVES[tone].levels[7].base exactly
+  for (const tone of ['NATURAL', 'ASH', 'BLUE', 'GREEN', 'VIOLET', 'PEARL', 'BEIGE', 'GOLD', 'YELLOW', 'COPPER', 'ORANGE', 'RED', 'MAHOGANY', 'PINK']) {
+    assert.equal(
+      TONE_DETAILS[tone].hex.toLowerCase(),
+      TONE_CURVES[tone].levels[7].base.toLowerCase(),
+      `TONE_DETAILS.${tone} drifted from TONE_CURVES.${tone}.levels[7]`
+    );
+  }
+
+  // 3. COPPER vs RED are visibly distinct across mid-to-high levels (L4-L9)
+  for (let lvl = 4; lvl <= 9; lvl++) {
+    const de = ciede2000Hex(TONE_CURVES.COPPER.levels[lvl].base, TONE_CURVES.RED.levels[lvl].base);
+    assert.ok(de >= 5.0, `COPPER vs RED L${lvl} too close: ΔE00=${de.toFixed(2)}`);
+  }
+
+  // 4. L10 highlights stay free of RGB green/cyan channel clipping
+  for (const tone of ['NATURAL', 'GOLD', 'BEIGE', 'PEARL', 'YELLOW']) {
+    const [, a] = hexToCielab(TONE_CURVES[tone].levels[10].highlight);
+    assert.ok(a >= -2.0, `${tone} L10 highlight shifted greenish (a*=${a.toFixed(2)})`);
+  }
+
+  // 5. EXPOSED_PIGMENT progression is strictly L*-monotonic with no black crush or green L10
+  let prevL = -1;
+  for (let lvl = 1; lvl <= 10; lvl++) {
+    const p = getUndertoneColor(lvl);
+    const [L, a] = hexToCielab(p.base);
+    assert.ok(L > prevL, `EXPOSED_PIGMENT L${lvl} (${L.toFixed(1)}) must be lighter than L${lvl - 1} (${prevL.toFixed(1)})`);
+    if (lvl === 1) assert.ok(L >= 6.0, `EXPOSED_PIGMENT L1 crushed too dark (L*=${L.toFixed(1)})`);
+    if (lvl === 10) assert.ok(a >= -4.0, `EXPOSED_PIGMENT L10 shifted greenish (a*=${a.toFixed(1)})`);
+    prevL = L;
   }
 });

@@ -27,33 +27,54 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from validate_physical_swatches import (  # noqa: E402
     SWATCH_PATH,
-    load_known_manufacturers,
+    load_known_product_lines,
     validate_physical_swatches,
 )
 
 
 def print_coverage(path: Path = SWATCH_PATH) -> int:
-    errors, counts = validate_physical_swatches(path)
+    errors, _ = validate_physical_swatches(path)
     if errors:
         print("Validation errors:", file=sys.stderr)
         for err in errors:
             print(f"  - {err}", file=sys.stderr)
         return 1
-    known = sorted(load_known_manufacturers())
-    total = sum(counts.values())
-    print(f"Physical Swatch Coverage ({total} measured swatches):")
-    for mfg in known:
-        c = counts.get(mfg, 0)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    by_line: dict[tuple[str, str], int] = {}
+    for sw in payload.get("swatches", []):
+        key = (sw.get("manufacturer", "").strip(), sw.get("product_line", "").strip())
+        by_line[key] = by_line.get(key, 0) + 1
+
+    known_lines = load_known_product_lines()
+    all_keys = sorted(set(known_lines) | set(by_line.keys()))
+    total = sum(by_line.values())
+    print(f"Physical Swatch Coverage ({total} measured swatches across {len(all_keys)} product lines):")
+    for mfg, line in all_keys:
+        c = by_line.get((mfg, line), 0)
         status = "CALIBRATED" if c > 0 else "UNCALIBRATED (0 swatches)"
-        print(f"  - {mfg}: {c} [{status}]")
+        label = f"{mfg} — {line}" if line else mfg
+        print(f"  - {label}: {c} [{status}]")
+
+    id_warnings: list[str] = []
+    for sw in payload.get("swatches", []):
+        sid = str(sw.get("swatch_id", "")).strip()
+        code = str(sw.get("shade_code", "")).strip()
+        code_slug = "".join(ch if ch.isalnum() else "-" for ch in code.upper()).strip("-")
+        if sid and code_slug and not sid.upper().endswith(f"-{code_slug}"):
+            id_warnings.append(f"{sid} stores shade_code '{code}' (ID suffix does not match shade code)")
+    if id_warnings:
+        print("Warnings:")
+        for w in id_warnings:
+            print(f"  - {w}")
     return 0
 
 
-def _build_swatch_id(mfg: str, code: str) -> str:
-    slug = "".join(ch if ch.isalnum() else "-" for ch in mfg.upper()).strip("-")
-    slug_short = slug.split("-")[0]
+def _build_swatch_id(mfg: str, product_line: str, code: str) -> str:
+    mfg_slug = "".join(ch if ch.isalnum() else "-" for ch in mfg.upper()).strip("-").split("-")[0]
+    line_tokens = [tok for tok in "".join(ch if ch.isalnum() else " " for ch in product_line.upper()).split() if tok]
+    line_slug = "".join(tok[:3] for tok in line_tokens[:2]) if line_tokens else "STD"
     code_slug = "".join(ch if ch.isalnum() else "-" for ch in code.upper()).strip("-")
-    return f"SW-{slug_short}-{code_slug}"
+    return f"SW-{mfg_slug}-{line_slug}-{code_slug}"
 
 
 def import_csv(csv_path: Path, swatch_path: Path = SWATCH_PATH, dry_run: bool = False) -> int:
@@ -63,7 +84,11 @@ def import_csv(csv_path: Path, swatch_path: Path = SWATCH_PATH, dry_run: bool = 
     payload = json.loads(swatch_path.read_text(encoding="utf-8"))
     swatches = list(payload.get("swatches", []))
     by_key = {
-        (s.get("manufacturer", "").strip().lower(), s.get("shade_code", "").strip().upper()): i
+        (
+            s.get("manufacturer", "").strip().lower(),
+            s.get("product_line", "").strip().lower(),
+            s.get("shade_code", "").strip().upper(),
+        ): i
         for i, s in enumerate(swatches)
     }
 
@@ -89,6 +114,7 @@ def import_csv(csv_path: Path, swatch_path: Path = SWATCH_PATH, dry_run: bool = 
 
         for row in reader:
             mfg = row["manufacturer"].strip()
+            line = row["product_line"].strip()
             code = row["shade_code"].strip()
             l_star = round(float(row["l_star"]), 2)
             a_star = round(float(row["a_star"]), 2)
@@ -97,9 +123,9 @@ def import_csv(csv_path: Path, swatch_path: Path = SWATCH_PATH, dry_run: bool = 
             hue = round((math.degrees(math.atan2(b_star, a_star)) + 360.0) % 360.0, 2)
             sec_raw = (row.get("secondary_tone") or "").strip().upper()
             entry = {
-                "swatch_id": _build_swatch_id(mfg, code),
+                "swatch_id": _build_swatch_id(mfg, line, code),
                 "manufacturer": mfg,
-                "product_line": row["product_line"].strip(),
+                "product_line": line,
                 "shade_code": code,
                 "shade_name": row["shade_name"].strip(),
                 "uhcr_level": int(row["uhcr_level"]),
@@ -109,8 +135,10 @@ def import_csv(csv_path: Path, swatch_path: Path = SWATCH_PATH, dry_run: bool = 
                 "cielch": {"chroma_c": chroma, "hue_angle": hue},
                 "measurement_status": "VALID",
             }
-            key = (mfg.lower(), code.upper())
+            key = (mfg.lower(), line.lower(), code.upper())
             if key in by_key:
+                # Preserve existing lab swatch_id when updating an already-measured line/shade
+                entry["swatch_id"] = swatches[by_key[key]].get("swatch_id") or entry["swatch_id"]
                 swatches[by_key[key]] = entry
                 updated += 1
             else:

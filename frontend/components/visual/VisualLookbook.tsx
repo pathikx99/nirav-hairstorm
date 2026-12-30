@@ -191,7 +191,8 @@ export function VisualLookbook({
                   : "border-neutral-800 bg-neutral-900/70 hover:border-neutral-600 hover:bg-neutral-800"
               }`}
             >
-              <div className="relative h-40 w-full rounded-2xl overflow-hidden border border-neutral-700/60 mb-3">
+              <div className="rounded-2xl bg-[#767676] p-1 border border-neutral-600/50 mb-3">
+              <div className="relative h-40 w-full rounded-xl overflow-hidden border border-black/25">
                 <HairPhotoSwatch
                   source={HAIR_PHOTOS.WAVY}
                   shade={lightPhotoShade(shade, lightingMode)}
@@ -218,6 +219,7 @@ export function VisualLookbook({
                     ✓
                   </div>
                 )}
+              </div>
               </div>
 
               {/* Look Info & Technique Badges */}

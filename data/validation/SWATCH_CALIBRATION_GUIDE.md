@@ -2,23 +2,30 @@
 
 This project **never fabricates** spectrophotometer CIELAB coordinates. Unmeasured shades honestly display `"Estimated (Provisional Model — Strand Test Mandatory)"` until real lab measurements are added to `data/validation/physical_swatches.json`.
 
-## Current Coverage (Verified)
+## Current Coverage (Verified — 13 Product Lines, 1,251 Shades)
 
 Run at any time:
 ```bash
 .venv/bin/python scripts/import_physical_swatches.py --coverage
 ```
 
-| Manufacturer | Measured Swatches | Status |
-| :--- | ---: | :--- |
-| Wella Professionals | 11 | CALIBRATED |
-| L'Oréal Professionnel | 4 | CALIBRATED |
-| Alfaparf Milano Professional | 0 | UNCALIBRATED |
-| Goldwell Professional | 0 | UNCALIBRATED |
-| Keune Haircosmetics | 0 | UNCALIBRATED |
-| Matrix Professional | 0 | UNCALIBRATED |
-| Proads Professional | 0 | UNCALIBRATED |
-| Schwarzkopf Professional | 0 | UNCALIBRATED |
+| Manufacturer / Product Line | Catalogue Shades | Measured Swatches | Status |
+| :--- | ---: | ---: | :--- |
+| Wella Professionals — Koleston Perfect ME+ | 183 | 11 (`2/0`–`10/0`, `7/1`, `7/43`) | CALIBRATED *(no `1/0` yet; `SW-WELLA-1-0` holds `2/0`)* |
+| Wella Professionals — Color Touch | 101 | 0 | UNCALIBRATED |
+| Wella Professionals — Illumina Color | 49 | 0 | UNCALIBRATED |
+| Wella Professionals — Pure Perfection | 30 | 0 | UNCALIBRATED |
+| L'Oréal Professionnel — Majirel | 108 | 4 (`7.0`, `7.1`, `7.3`, `7.4`) | CALIBRATED |
+| L'Oréal Professionnel — Dia Light | 58 | 0 | UNCALIBRATED |
+| Alfaparf Milano Professional — Evolution of the Color | 119 | 0 | UNCALIBRATED |
+| Goldwell Professional — Topchic | 118 | 0 | UNCALIBRATED |
+| Keune Haircosmetics — Tinta Color | 89 | 0 | UNCALIBRATED |
+| Matrix Professional — SoColor Pre-Bonded | 128 | 0 | UNCALIBRATED |
+| Proads Professional — Absolute Premium | 118 | 0 | UNCALIBRATED |
+| Schwarzkopf Professional — Schwarzkopf Professional Colour *(IGORA Royal)* | 141 | 0 | UNCALIBRATED |
+| Schwarzkopf Professional — IGORA Vibrance | 9 | 0 | UNCALIBRATED |
+
+> **Recommended upgrade:** When capturing new CM-26dG exports, record **both SCI and SCE** CIELAB values plus raw **380–750 nm spectral reflectance** (10 nm steps) so Saunderson `k1` and `DYE_UNIT_KS` are grounded in physical spectra rather than 3-number Lab curve fits. Also measure Indian virgin Levels 1–3 lifted stepwise to L4–L10 to anchor exposed underlying pigment (NRP) previews.
 
 ## Required Measurement Protocol
 
@@ -38,11 +45,11 @@ Match `dataset_metadata.instrument_configuration` in `data/validation/physical_s
 
 ## CSV Import Format & Commands
 
-Use the exact manufacturer name reported by `--coverage` (e.g., `Matrix Professional`, not `Matrix`):
+Use the exact manufacturer and product-line names reported by `--coverage` (e.g., `Matrix Professional`, `SoColor Pre-Bonded`):
 
 ```csv
 manufacturer,product_line,shade_code,shade_name,uhcr_level,primary_tone,secondary_tone,l_star,a_star,b_star
-Matrix Professional,SoColor,7N,Medium Blonde,7,NATURAL,,51.20,4.10,16.50
+Matrix Professional,SoColor Pre-Bonded,7N,Medium Blonde,7,NATURAL,,51.20,4.10,16.50
 Alfaparf Milano Professional,Evolution of the Color,7,Medium Blonde,7,NATURAL,,50.80,4.30,15.90
 ```
 
@@ -64,7 +71,7 @@ Use `scripts/calibration_feedback.py` to log verified salon strand tests, track 
 .venv/bin/python scripts/calibration_feedback.py --status
 .venv/bin/python scripts/calibration_feedback.py --residuals
 .venv/bin/python scripts/calibration_feedback.py --log \
-  --manufacturer "Schwarzkopf Professional" --product-line "Igora Royal" \
+  --manufacturer "Schwarzkopf Professional" --product-line "Schwarzkopf Professional Colour" \
   --shade-code "7-1" --shade-name "Medium Blonde Cendré" \
   --uhcr-level 7 --primary-tone ASH --l-star 50.8 --a-star 1.4 --b-star 13.6
 .venv/bin/python scripts/calibration_feedback.py --export-csv /tmp/strand_export.csv

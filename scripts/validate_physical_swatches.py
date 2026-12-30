@@ -22,29 +22,36 @@ MFG_DIR = ROOT / "data" / "manufacturers"
 VALID_STATUSES = {"VALID", "PROVISIONAL", "INVALID", "NOT_AVAILABLE"}
 
 
-def load_known_manufacturers() -> set[str]:
-    names: set[str] = set()
-    if not MFG_DIR.exists():
-        return names
-    for mfg_file in MFG_DIR.glob("*/*_profile.json"):
-        try:
-            data = json.loads(mfg_file.read_text(encoding="utf-8"))
-            mfg = data.get("manufacturer")
-            name = (
-                (mfg.get("name") if isinstance(mfg, dict) else None)
-                or data.get("name")
-                or ""
-            ).strip()
-            if name:
-                names.add(name)
-        except Exception:
+def load_known_product_lines() -> list[tuple[str, str]]:
+    """Return sorted (manufacturer_name, product_line_name) pairs across all shade-bearing catalogue lines."""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from backend.app.catalogue.store import JsonCatalogueStore
+
+    store = JsonCatalogueStore.get()
+    store.ensure_loaded()
+    lines: set[tuple[str, str]] = set()
+    for pl in store.product_lines.values():
+        mfg = store.manufacturers.get(pl.manufacturer_id)
+        if not mfg:
             continue
-    return names
+        product_ids = {p.id for p in store.products.values() if p.product_line_id == pl.id}
+        if not any(s.product_id in product_ids for s in store.shades.values()):
+            continue
+        lines.add((mfg.name.strip(), pl.name.strip()))
+    return sorted(lines)
 
 
-def validate_physical_swatches(path: Path = SWATCH_PATH) -> tuple[list[str], dict[str, int]]:
+def load_known_manufacturers() -> set[str]:
+    return {mfg for mfg, _ in load_known_product_lines()}
+
+
+def validate_physical_swatches(
+    path: Path = SWATCH_PATH,
+) -> tuple[list[str], dict[str, int]]:
     errors: list[str] = []
     counts: dict[str, int] = {}
+    line_counts: dict[tuple[str, str], int] = {}
 
     if not path.exists():
         return [f"Missing file: {path}"], counts
@@ -60,6 +67,7 @@ def validate_physical_swatches(path: Path = SWATCH_PATH) -> tuple[list[str], dic
 
     known_mfgs = load_known_manufacturers()
     seen_ids: set[str] = set()
+    seen_keys: set[tuple[str, str, str]] = set()
 
     for idx, sw in enumerate(swatches):
         label = f"swatches[{idx}]"
@@ -75,16 +83,23 @@ def validate_physical_swatches(path: Path = SWATCH_PATH) -> tuple[list[str], dic
         seen_ids.add(sid)
 
         mfg = (sw.get("manufacturer") or "").strip()
+        line = (sw.get("product_line") or "").strip()
         if not mfg:
             errors.append(f"{label} ({sid}): missing manufacturer.")
         elif known_mfgs and mfg not in known_mfgs:
             errors.append(f"{label} ({sid}): unknown manufacturer '{mfg}' (known: {sorted(known_mfgs)}).")
         else:
             counts[mfg] = counts.get(mfg, 0) + 1
+            line_counts[(mfg, line)] = line_counts.get((mfg, line), 0) + 1
 
         code = (sw.get("shade_code") or "").strip()
         if not code:
             errors.append(f"{label} ({sid}): missing shade_code.")
+        elif mfg:
+            tkey = (mfg.lower(), line.lower(), code.upper())
+            if tkey in seen_keys:
+                errors.append(f"{label} ({sid}): duplicate (manufacturer, product_line, shade_code) '{mfg} / {line} / {code}'.")
+            seen_keys.add(tkey)
 
         lab = sw.get("cielab")
         if not isinstance(lab, dict):

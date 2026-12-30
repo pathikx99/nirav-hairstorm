@@ -243,3 +243,33 @@ def test_multi_illuminant_labs_and_product_line_swatch_keying():
     assert lookup_physical_swatch_lab("Wella Professionals", "7/1", product_line="Koleston Perfect ME+") is not None
     assert lookup_physical_swatch_lab("Wella Professionals", "7/1", product_line="Color Touch") is None
     assert lookup_physical_swatch_lab("Wella Professionals", "7/1") is not None
+
+
+def test_cie_1964_10deg_white_points_and_display_hexes():
+    """Verify official ISO/CIE 11664-1 10-deg observer white points and display hexes."""
+    from backend.app.universal_colour.kubelka_munk import get_white_point
+
+    xd, yd, zd = get_white_point("D65")
+    assert xd == pytest.approx(94.811, abs=0.1)
+    assert yd == pytest.approx(100.000, abs=1e-4)
+    assert zd == pytest.approx(107.304, abs=0.1)
+
+    xa, ya, za = get_white_point("A")
+    assert xa == pytest.approx(111.144, abs=0.1)
+    assert ya == pytest.approx(100.000, abs=1e-4)
+    assert za == pytest.approx(35.200, abs=0.1)
+
+    outcome = predict_formulation_spectral_outcome(
+        start_level=7,
+        target_level=7,
+        target_primary_tone="NATURAL",
+        target_secondary_tone=None,
+        target_intensity="STANDARD",
+        dye_components=[("NATURAL", None, 1.0)],
+        developer_pct=6.0,
+    )
+    dhex = outcome["illuminant_display_hexes"]
+    assert set(dhex.keys()) == {"D65", "A", "SALON_LED"}
+    assert dhex["D65"] == outcome["predicted_swatch_hex"]
+    assert dhex["A"] != dhex["D65"]
+    assert dhex["SALON_LED"] != dhex["D65"]

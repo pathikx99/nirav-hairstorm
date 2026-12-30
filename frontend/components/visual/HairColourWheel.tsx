@@ -13,8 +13,9 @@ import {
 import { ToneFamily, ToneIntensity, UniversalLevel } from "../../types/uhcr";
 import { useApp } from "../../context/AppContext";
 import { HeadingTooltip } from "../HeadingTooltip";
-import { lightPhotoShade } from "../../services/hairPhotoPreview";
-import { getHairPreviewShade } from "../../services/hairColorimetryService";
+import { HairPhotoSwatch } from "./HairPhotoSwatch";
+import { HAIR_PHOTOS, lightPhotoShade } from "../../services/hairPhotoPreview";
+import { getGreyFibreColor, getHairPreviewShade } from "../../services/hairColorimetryService";
 import {
   applyBlendRatioPreset,
   computeWheelBlendVector,
@@ -893,6 +894,10 @@ function findSectorForSelection(
   secondaryTone?: ToneFamily | null
 ): ColourWheelSector | null {
   if (tone === "NATURAL" && !secondaryTone) return null;
+  // .43 / /43 (Copper-Gold / Wella Red-Gold) maps to sector-honey-copper on the 24-wedge wheel
+  if ((tone === "COPPER" || tone === "RED") && secondaryTone === "GOLD") {
+    return WHEEL_SECTORS.find((s) => s.id === "sector-honey-copper") || WHEEL_SECTORS[0];
+  }
   return (
     WHEEL_SECTORS.find(
       (s) => s.tone === tone && (s.secondaryTone ?? null) === (secondaryTone ?? null)
@@ -1018,7 +1023,7 @@ export function HairColourWheel({
   onPreviewChange,
   className = "",
 }: HairColourWheelProps) {
-  const { lightingMode } = useApp();
+  const { lightingMode, strandTexture } = useApp();
 
   const confirmedSingle = useMemo<WheelBlendSelection>(() => {
     const matchedSector = findSectorForSelection(selectedPrimaryTone, selectedSecondaryTone);
@@ -1914,10 +1919,14 @@ export function HairColourWheel({
                 title={`Level ${lvl} ${metric.name}`}
               >
                 <span
-                  className="h-3 w-full max-w-[36px] rounded-md border border-black/30"
-                  style={{ backgroundColor: chipHex, forcedColorAdjust: "none" }}
+                  className="inline-flex w-full max-w-[40px] rounded-[7px] bg-[#767676] p-[2px] border border-black/25"
                   aria-hidden="true"
-                />
+                >
+                  <span
+                    className="h-3 w-full rounded-[5px] border border-black/25 block"
+                    style={{ backgroundColor: chipHex, forcedColorAdjust: "none" }}
+                  />
+                </span>
                 <span>L{lvl}</span>
               </button>
             );
@@ -2151,11 +2160,11 @@ export function HairColourWheel({
                       <circle
                         cx={oppX}
                         cy={oppY}
-                        r="9"
+                        r="7"
                         fill="none"
                         stroke="#38bdf8"
-                        strokeWidth="2.5"
-                        strokeDasharray="3,3"
+                        strokeWidth="2.0"
+                        strokeDasharray="3,2.5"
                       />
                     </>
                   )}
@@ -2194,11 +2203,11 @@ export function HairColourWheel({
                     <circle
                       cx={oppX}
                       cy={oppY}
-                      r="9.5"
+                      r="7.2"
                       fill="none"
                       stroke="#38bdf8"
-                      strokeWidth="3"
-                      strokeDasharray="3,3"
+                      strokeWidth="2.2"
+                      strokeDasharray="3,2.5"
                     />
                   </g>
                 )
@@ -2394,13 +2403,17 @@ export function HairColourWheel({
               ) : (
                 <>
                   <span
-                    className="h-8 w-8 rounded-xl border border-white/25 shrink-0"
-                    style={{
-                      backgroundColor: hasPreview ? previewShadeHex : confirmedSingleHex,
-                      forcedColorAdjust: "none",
-                    }}
+                    className="inline-flex rounded-xl bg-[#767676] p-0.5 border border-neutral-500/60 shrink-0"
                     aria-hidden="true"
-                  />
+                  >
+                    <span
+                      className="h-7 w-7 rounded-[10px] border border-black/25 block"
+                      style={{
+                        backgroundColor: hasPreview ? previewShadeHex : confirmedSingleHex,
+                        forcedColorAdjust: "none",
+                      }}
+                    />
+                  </span>
                   <div className="min-w-0">
                     <p className="text-xs font-black text-white truncate">
                       {previewBrandCodes.icc} · {previewBrandCodes.name}
@@ -2732,7 +2745,9 @@ export function HairColourWheel({
                 </p>
               </div>
             ) : (
-            <div className="rounded-xl border border-neutral-800 overflow-hidden">
+            <>
+              <div className="rounded-xl border border-neutral-600/60 bg-[#767676] p-1.5 overflow-hidden">
+                <div className="rounded-lg overflow-hidden border border-black/30">
               {!isMixMode && !previewMatchesSingle ? (
                 <div className="grid grid-cols-2 h-24 sm:h-28">
                   <div
@@ -2747,10 +2762,10 @@ export function HairColourWheel({
                     </span>
                   </div>
                   <div
-                    className="relative p-2 flex flex-col justify-between border-l-2 border-amber-400"
+                    className="relative p-2 flex flex-col justify-between border-l-2 border-white/80"
                     style={{ backgroundColor: previewShadeHex, forcedColorAdjust: "none" }}
                   >
-                    <span className="self-start rounded-md bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-neutral-950 uppercase">
+                    <span className="self-start rounded-md bg-neutral-950 px-1.5 py-0.5 text-[9px] font-black text-amber-300 uppercase">
                       New Preview
                     </span>
                     <span className="self-start rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
@@ -2759,27 +2774,75 @@ export function HairColourWheel({
                   </div>
                 </div>
               ) : (
-                <div
-                  className="relative h-24 sm:h-28 w-full p-2.5 flex flex-col justify-between"
-                  style={{
-                    backgroundColor: isMixMode ? previewShadeHex : confirmedSingleHex,
-                    forcedColorAdjust: "none",
-                  }}
-                >
-                  <span
-                    className="self-start rounded-md px-2 py-0.5 text-[9px] font-black uppercase bg-black/70 text-white"
+                /* Dual Proofing Swatch: flat D65/active-light chip (left) + linear hair strand preview (right) */
+                <div className="grid grid-cols-2 h-24 sm:h-28 w-full">
+                  <div
+                    className="relative p-2 flex flex-col justify-between"
+                    style={{
+                      backgroundColor: isMixMode ? previewShadeHex : confirmedSingleHex,
+                      forcedColorAdjust: "none",
+                    }}
                   >
-                    {isMixMode
-                      ? `L${previewLevel} · ${previewIntensity}`
-                      : `✓ Confirmed · ${intensity}`}
+                    <span className="self-start rounded-md px-1.5 py-0.5 text-[9px] font-black uppercase bg-black/70 text-white">
+                      {isMixMode ? `L${previewLevel} Flat` : "✓ Flat Ref"}
+                    </span>
+                    <span className="self-start rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white border border-white/15">
+                      {(isMixMode ? previewShadeHex : confirmedSingleHex).toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="relative border-l border-black/30 overflow-hidden bg-neutral-900">
+                    <HairPhotoSwatch
+                      source={HAIR_PHOTOS[strandTexture]}
+                      coily={strandTexture === "COILY"}
+                      shade={lightPhotoShade(
+                        getHairPreviewShade({
+                          level: hasPreview ? previewLevel : selectedLevel,
+                          primaryTone: hasPreview ? previewTone : selectedPrimaryTone,
+                          secondaryTone: hasPreview ? previewSecondaryTone : selectedSecondaryTone,
+                          intensity: hasPreview ? previewIntensity : intensity,
+                        }),
+                        lightingMode
+                      )}
+                      silver={getGreyFibreColor(lightingMode)}
+                      className="block h-full w-full object-cover"
+                    />
+                    <span className="absolute top-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">
+                      Strand
+                    </span>
+                    <span className="absolute bottom-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 font-mono text-[9px] font-bold text-white/90 border border-white/15">
+                      {lightingMode === "WARM" ? "3000K" : lightingMode === "COOL" ? "4000K" : "D65"}
+                    </span>
+                  </div>
+                </div>
+              )}
+                </div>
+              </div>
+
+              {wheelColorMode === "BRAND_PIGMENT" && !isPreviewNatural && (
+                <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-neutral-800 bg-neutral-900/70 text-[10px] text-neutral-300">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="h-3 w-3 rounded-full border border-white/30 shrink-0"
+                      style={{
+                        backgroundColor: BRAND_WHEEL_PIGMENTS[hasPreview && previewSectorId ? previewSectorId : confirmedSectorId] ?? "#767676",
+                        forcedColorAdjust: "none",
+                      }}
+                    />
+                    <span>Pure wheel pigment</span>
                   </span>
-                  <span className="self-end rounded-md bg-black/75 px-2 py-0.5 font-mono text-[10px] font-bold text-white border border-white/15">
-                    {(isMixMode ? previewShadeHex : confirmedSingleHex).toUpperCase()}
+                  <span aria-hidden="true" className="text-neutral-500">→</span>
+                  <span className="inline-flex items-center gap-1.5 font-bold text-white">
+                    <span
+                      className="h-3 w-3 rounded-sm border border-white/30 shrink-0"
+                      style={{ backgroundColor: isMixMode ? previewShadeHex : confirmedSingleHex, forcedColorAdjust: "none" }}
+                    />
+                    <span>Result on L{hasPreview ? previewLevel : selectedLevel} hair</span>
                   </span>
                 </div>
               )}
 
-              <div className="px-3 py-2 bg-neutral-900/95 border-t border-neutral-800/80 flex items-center justify-between gap-2">
+              <div className="rounded-xl border border-neutral-800 overflow-hidden">
+              <div className="px-3 py-2 bg-neutral-900/95 flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-sm font-black text-white truncate">
                     {hasPreview
@@ -2787,11 +2850,12 @@ export function HairColourWheel({
                       : getSectorDisplayName(findSectorById(confirmedSectorId), selectedLevel)}
                   </p>
                   <p className="text-[11px] text-neutral-400">
-                    Level {previewLevel} · {LEVEL_METRICS[previewLevel].name} · {previewIntensity[0] + previewIntensity.slice(1).toLowerCase()}
+                    Level {previewLevel} · {LEVEL_METRICS[previewLevel].name} · {previewIntensity[0] + previewIntensity.slice(1).toLowerCase()} · 18% grey mat
                   </p>
                 </div>
               </div>
-            </div>
+              </div>
+            </>
             )}
 
             {/* Mix 2-3 single-tick confirmation (no separate Apply Mix button!) */}

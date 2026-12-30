@@ -50,30 +50,49 @@ def cmd_status(log_path: Path) -> int:
     store = JsonCatalogueStore.get()
     store.ensure_loaded()
     sw_payload = json.loads(SWATCH_PATH.read_text(encoding="utf-8"))
-    sw_counts: dict[str, int] = {}
+    sw_counts: dict[tuple[str, str], int] = {}
     for sw in sw_payload.get("swatches", []):
-        name = str(sw.get("manufacturer", "")).strip()
-        sw_counts[name] = sw_counts.get(name, 0) + 1
+        key = (
+            str(sw.get("manufacturer", "")).strip(),
+            str(sw.get("product_line", "")).strip(),
+        )
+        sw_counts[key] = sw_counts.get(key, 0) + 1
 
     log_entries = _load_log(log_path)
-    log_counts: dict[str, int] = {}
+    log_counts: dict[tuple[str, str], int] = {}
     for row in log_entries:
-        name = str(row.get("manufacturer", "")).strip()
-        log_counts[name] = log_counts.get(name, 0) + 1
+        key = (
+            str(row.get("manufacturer", "")).strip(),
+            str(row.get("product_line", "")).strip(),
+        )
+        log_counts[key] = log_counts.get(key, 0) + 1
 
-    print(f"Calibration Status ({len(sw_payload.get('swatches', []))} physical swatches, {len(log_entries)} logged strand tests):")
-    for mfg in sorted(store.manufacturers.values(), key=lambda m: m.name):
-        shades_n = len(store.get_manufacturer_shades(mfg.id, market="IN"))
-        sw_n = sw_counts.get(mfg.name, 0)
+    print(
+        f"Calibration Status ({len(sw_payload.get('swatches', []))} physical swatches, "
+        f"{len(log_entries)} logged strand tests):"
+    )
+    rows: list[tuple[str, str, int, int, int]] = []
+    for pl in store.product_lines.values():
+        mfg = store.manufacturers.get(pl.manufacturer_id)
+        if not mfg:
+            continue
+        product_ids = {p.id for p in store.products.values() if p.product_line_id == pl.id}
+        shades_n = sum(1 for s in store.shades.values() if s.product_id in product_ids)
+        if shades_n == 0:
+            continue
+        key = (mfg.name.strip(), pl.name.strip())
+        rows.append((key[0], key[1], sw_counts.get(key, 0), shades_n, log_counts.get(key, 0)))
+
+    for mfg_name, line_name, sw_n, shades_n, lg_n in sorted(rows):
         pct = (100.0 * sw_n / shades_n) if shades_n else 0.0
-        lg_n = log_counts.get(mfg.name, 0)
-        print(f"  - {mfg.name:30s}: {sw_n:2d}/{shades_n:3d} ({pct:4.1f}%) swatches | {lg_n:2d} logged tests")
+        label = f"{mfg_name} — {line_name}"
+        print(f"  - {label:60s}: {sw_n:2d}/{shades_n:3d} ({pct:4.1f}%) swatches | {lg_n:2d} logged tests")
     return 0
 
 
 def cmd_residuals(log_path: Path) -> int:
     sw_payload = json.loads(SWATCH_PATH.read_text(encoding="utf-8"))
-    by_brand: dict[str, list[tuple[float, float, float, float]]] = {}
+    by_line: dict[tuple[str, str], list[tuple[float, float, float, float]]] = {}
 
     for sw in sw_payload.get("swatches", []):
         lab = sw.get("cielab") or {}
@@ -89,9 +108,11 @@ def cmd_residuals(log_path: Path) -> int:
         ma = float(lab["a_star"])
         mb = float(lab["b_star"])
         de = ciede2000(*pred, ml, ma, mb)
-        by_brand.setdefault(str(sw.get("manufacturer", "Unknown")), []).append(
-            (ml - pred[0], ma - pred[1], mb - pred[2], de)
+        key = (
+            str(sw.get("manufacturer", "Unknown")).strip(),
+            str(sw.get("product_line", "")).strip(),
         )
+        by_line.setdefault(key, []).append((ml - pred[0], ma - pred[1], mb - pred[2], de))
 
     for row in _load_log(log_path):
         ml_raw = row.get("measured_lab")
@@ -101,24 +122,27 @@ def cmd_residuals(log_path: Path) -> int:
         ml, ma, mb = (float(x) for x in ml_raw)
         pl, pa, pb = (float(x) for x in pl_raw)
         de = ciede2000(pl, pa, pb, ml, ma, mb)
-        by_brand.setdefault(str(row.get("manufacturer", "Unknown")), []).append(
-            (ml - pl, ma - pa, mb - pb, de)
+        key = (
+            str(row.get("manufacturer", "Unknown")).strip(),
+            str(row.get("product_line", "")).strip(),
         )
+        by_line.setdefault(key, []).append((ml - pl, ma - pa, mb - pb, de))
 
-    if not by_brand:
+    if not by_line:
         print("No measured CIELAB entries found for residual computation.")
         return 0
 
-    print("Per-Brand CIELAB Residuals (Measured - Model):")
-    for brand in sorted(by_brand):
-        items = by_brand[brand]
+    print("Per-Product-Line CIELAB Residuals (Measured - Model):")
+    for mfg_name, line_name in sorted(by_line):
+        items = by_line[(mfg_name, line_name)]
         n = len(items)
         avg_dl = sum(x[0] for x in items) / n
         avg_da = sum(x[1] for x in items) / n
         avg_db = sum(x[2] for x in items) / n
         avg_de = sum(x[3] for x in items) / n
+        label = f"{mfg_name} — {line_name}" if line_name else mfg_name
         print(
-            f"  - {brand:30s} (n={n:2d}): ΔL*={avg_dl:+5.2f} Δa*={avg_da:+5.2f} Δb*={avg_db:+5.2f} | mean ΔE₀₀={avg_de:.2f}"
+            f"  - {label:60s} (n={n:2d}): ΔL*={avg_dl:+5.2f} Δa*={avg_da:+5.2f} Δb*={avg_db:+5.2f} | mean ΔE₀₀={avg_de:.2f}"
         )
     return 0
 

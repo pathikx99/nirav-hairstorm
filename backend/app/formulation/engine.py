@@ -1006,8 +1006,37 @@ class FormulationEngine:
                                         updated_dev = updated_dev.model_copy(
                                             update={"weight_grams": scaled_dev_g, "parts": scaled_dev_p}
                                         )
+                                updated_instructions = stg.application_instructions
+                                if updated_instructions and "Step 2 • DIGITAL SCALE MIXING:" in updated_instructions:
+                                    updated_mix_summary = " + ".join(
+                                        f"{p.weight_grams}g of {p.shade_code or p.product_name}"
+                                        for p in merged_products
+                                    )
+                                    updated_dev_text = (
+                                        f"{updated_dev.weight_grams:g}g"
+                                        if updated_dev is not None and updated_dev.weight_grams is not None
+                                        else ""
+                                    )
+                                    updated_dev_name = (
+                                        updated_dev.developer_name
+                                        if updated_dev is not None and updated_dev.developer_name
+                                        else "developer"
+                                    )
+                                    new_step2 = (
+                                        f"Step 2 • DIGITAL SCALE MIXING: Place bowl on digital scale, tare to 0.0g. "
+                                        f"Weigh {updated_mix_summary} and {updated_dev_text} of {updated_dev_name} "
+                                        f"({stg.mixing_ratio_text} ratio). Whisk with colour whisk until completely homogeneous."
+                                    )
+                                    updated_instructions = "\n".join(
+                                        new_step2 if line.startswith("Step 2 • DIGITAL SCALE MIXING:") else line
+                                        for line in updated_instructions.splitlines()
+                                    )
                                 stages[stg_idx] = stg.model_copy(
-                                    update={"products": merged_products, "developer": updated_dev}
+                                    update={
+                                        "products": merged_products,
+                                        "developer": updated_dev,
+                                        "application_instructions": updated_instructions,
+                                    }
                                 )
 
                             stages_by_num = {s.stage_number: s for s in stages}
@@ -4920,6 +4949,7 @@ class FormulationEngine:
             delta_c_star=spec.get("delta_c_star"),
             delta_h_star=spec.get("delta_h_star"),
             predicted_swatch_hex=spec.get("predicted_swatch_hex"),
+            illuminant_display_hexes=spec.get("illuminant_display_hexes"),
             metamerism_d65_to_a=meta_a,
             metamerism_d65_to_led=meta_led,
             metamerism_risk=meta_risk,

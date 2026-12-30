@@ -11,7 +11,12 @@ interface HairPhotoSwatchProps {
   greyPercentage?: number;
   technique?: string;
   caliber?: "FINE" | "MEDIUM" | "COARSE_RESISTANT";
+  porosity?: "LOW" | "NORMAL" | "HIGH" | "EXTREME" | "UNKNOWN";
+  condition?: "VIRGIN" | "HEALTHY" | "MODERATELY_DAMAGED" | "SEVERELY_DAMAGED" | "UNKNOWN";
+  undercoatHex?: string;
+  bleached?: boolean;
   coily?: boolean;
+  lightAngle?: number;
   className?: string;
   maxSize?: number;
   exposure?: number;
@@ -25,7 +30,12 @@ export function HairPhotoSwatch({
   greyPercentage,
   technique,
   caliber,
+  porosity,
+  condition,
+  undercoatHex,
+  bleached = false,
   coily = false,
+  lightAngle = 0,
   className,
   maxSize = 240,
   exposure,
@@ -41,9 +51,9 @@ export function HairPhotoSwatch({
     let current = true;
     loadHairPhoto(source, maxSize).then((photo) => {
       if (!current) return;
-      if (canvas.width !== photo.pixels.width || canvas.height !== photo.pixels.height) {
-        canvas.width = photo.pixels.width;
-        canvas.height = photo.pixels.height;
+      if (canvas.width !== photo.width || canvas.height !== photo.height) {
+        canvas.width = photo.width;
+        canvas.height = photo.height;
       }
       paintHairPhoto(
         canvas,
@@ -51,13 +61,13 @@ export function HairPhotoSwatch({
         { base, shadow, highlight, greyShare: effectiveGreyShare, technique },
         silver,
         glossy,
-        { technique, caliber, coily, exposure },
+        { technique, caliber, porosity, condition, undercoatHex, bleached, coily, lightAngle, exposure },
       );
     }).catch(() => {
       if (current) canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
     });
     return () => { current = false; };
-  }, [base, shadow, highlight, effectiveGreyShare, technique, caliber, coily, exposure, source, silver, glossy, maxSize]);
+  }, [base, shadow, highlight, effectiveGreyShare, technique, caliber, porosity, condition, undercoatHex, bleached, coily, lightAngle, exposure, source, silver, glossy, maxSize]);
 
   return <canvas ref={ref} aria-hidden="true" className={className} style={{ backgroundColor: base }} />;
 }

@@ -166,6 +166,12 @@ export interface PredictedResult {
   delta_c_star?: number | null;
   delta_h_star?: number | null;
   predicted_swatch_hex?: string | null;
+  illuminant_display_hexes?: {
+    D65?: string;
+    A?: string;
+    SALON_LED?: string;
+    [key: string]: string | undefined;
+  } | null;
   metamerism_d65_to_a?: number | null;
   metamerism_d65_to_led?: number | null;
   metamerism_risk?: "LOW" | "MODERATE" | "HIGH" | null;

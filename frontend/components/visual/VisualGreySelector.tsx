@@ -2,14 +2,17 @@
 
 import { UserRound } from "lucide-react";
 import { useApp } from "../../context/AppContext";
-import { getGreyFibreColor, getHairPreviewShade, type HairShadeSpec } from "../../services/hairColorimetryService";
+import { getGreyFibreColor, getStartingHairPreviewShade, type HairShadeSpec } from "../../services/hairColorimetryService";
 import { lightPhotoShade } from "../../services/hairPhotoPreview";
-import { HairPhotoSwatch } from "./HairPhotoSwatch";
+import type { StrandCaliber, StrandCondition, StrandPorosity } from "./GeneratedHairStrands";
 import { HeadingTooltip } from "../HeadingTooltip";
 
 interface VisualGreySelectorProps {
   value: number;
   hair: HairShadeSpec;
+  caliber?: StrandCaliber;
+  porosity?: StrandPorosity;
+  condition?: StrandCondition;
   onChange: (greyPct: number) => void;
 }
 
@@ -18,38 +21,38 @@ const GREY_PRESETS = [
     pct: 0,
     label: "0%",
     title: "None",
-    sublabel: "No white hair",
+    sublabel: "Full pigment",
   },
   {
     pct: 25,
     label: "25%",
-    title: "A few",
-    sublabel: "Some strands",
+    title: "Mild",
+    sublabel: "Scattered & clusters",
   },
   {
     pct: 50,
     label: "50%",
-    title: "Half",
-    sublabel: "Half white",
+    title: "Salt & pepper",
+    sublabel: "Even blend",
   },
   {
     pct: 75,
     label: "75%",
-    title: "Mostly",
-    sublabel: "Mostly white",
+    title: "Mostly silver",
+    sublabel: "Few dark strands",
   },
   {
     pct: 100,
     label: "100%",
     title: "All white",
-    sublabel: "Full white",
+    sublabel: "Full canities",
   },
 ];
 
 export function VisualGreySelector({ value, hair, onChange }: VisualGreySelectorProps) {
   const { lightingMode, mode } = useApp();
   const isChemist = mode === "CHEMIST";
-  const shade = lightPhotoShade(getHairPreviewShade(hair), lightingMode);
+  const shade = lightPhotoShade(getStartingHairPreviewShade(hair), lightingMode);
   const silver = getGreyFibreColor(lightingMode);
   return (
     <div className="rounded-2xl border border-neutral-800 bg-neutral-900/80 p-4 sm:p-5 shadow-lg space-y-4">
@@ -98,21 +101,28 @@ export function VisualGreySelector({ value, hair, onChange }: VisualGreySelector
                   : "border-neutral-800 bg-neutral-950/80 hover:border-neutral-700 hover:bg-neutral-800/60"
               }`}
             >
-              {/* Hair visual representation swatch */}
-              <div
-                className="w-full h-12 rounded-xl border border-white/20 shadow-inner overflow-hidden mb-2 relative"
-              >
-                <HairPhotoSwatch
-                  shade={{ ...shade, greyShare: opt.pct / 100 }}
-                  silver={silver}
-                  exposure={0.36}
-                  className="block h-full w-full object-cover"
-                />
-                {isSelected && (
-                  <div className="absolute top-1 right-1 flex items-center justify-center h-4 w-4 rounded-full bg-amber-400 text-neutral-950 font-black text-[9px] shadow-sm">
-                    ✓
-                  </div>
-                )}
+              {/* Hair visual representation swatch inside neutral L*50 proofing surround */}
+              <div className="w-full rounded-xl bg-[#767676] p-1 border border-neutral-600/50 mb-2">
+                <div className="w-full h-12 rounded-lg border border-black/25 shadow-inner overflow-hidden relative">
+                  <div
+                    aria-hidden="true"
+                    className="block h-full w-full"
+                    style={{
+                      background:
+                        opt.pct === 0
+                          ? shade.base
+                          : opt.pct === 100
+                            ? silver
+                            : `linear-gradient(to right, ${shade.base} 0% ${100 - opt.pct}%, ${silver} ${100 - opt.pct}% 100%)`,
+                      forcedColorAdjust: "none",
+                    }}
+                  />
+                  {isSelected && (
+                    <div className="absolute top-1 right-1 flex items-center justify-center h-4 w-4 rounded-full bg-amber-400 text-neutral-950 font-black text-[9px] shadow-sm">
+                      ✓
+                    </div>
+                  )}
+                </div>
               </div>
 
               <span className="text-xs font-black text-white block">

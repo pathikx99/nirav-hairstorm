@@ -411,19 +411,21 @@ export function EasyStylistRecipeView({
 
                     <div className="flex items-center justify-between gap-2.5">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="h-9 w-9 rounded-xl border border-white/30 shadow-inner shrink-0"
-                          style={
-                            p.component_role === "CLEAR"
-                              ? {
-                                  backgroundImage:
-                                    "repeating-conic-gradient(#cbd5e1 0% 25%, #f8fafc 0% 50%)",
-                                  backgroundSize: "10px 10px",
-                                }
-                              : { backgroundColor: p.swatchHex }
-                          }
-                          title={`Colour preview for ${p.shade_code}`}
-                        />
+                        <span className="inline-flex rounded-xl bg-[#767676] p-1 border border-neutral-500/50 shrink-0">
+                          <span
+                            className="h-8 w-8 rounded-lg border border-black/25 shadow-inner block"
+                            style={
+                              p.component_role === "CLEAR"
+                                ? {
+                                    backgroundImage:
+                                      "repeating-conic-gradient(#cbd5e1 0% 25%, #f8fafc 0% 50%)",
+                                    backgroundSize: "10px 10px",
+                                  }
+                                : { backgroundColor: p.swatchHex, forcedColorAdjust: "none" }
+                            }
+                            title={`Colour preview for ${p.shade_code} on 18% grey proofing mat`}
+                          />
+                        </span>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-baseline gap-2">
                             <span className="text-lg font-mono font-black text-white">

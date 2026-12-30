@@ -687,6 +687,10 @@ class PredictedResult(BaseModel):
         default=None,
         description="D65 sRGB hex representation of the predicted mixed bowl outcome.",
     )
+    illuminant_display_hexes: dict[str, str] | None = Field(
+        default=None,
+        description="Display-referred sRGB hexes per illuminant (D65, A, SALON_LED) using partial Bradford chromatic adaptation.",
+    )
     metamerism_d65_to_a: float | None = Field(
         default=None,
         description="Predicted CIEDE2000 colour shift between D65 daylight and 2856K warm incandescent (Illuminant A).",

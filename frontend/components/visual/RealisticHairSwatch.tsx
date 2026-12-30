@@ -1,8 +1,7 @@
 "use client";
 
 import { Building2, Lightbulb, Sun } from "lucide-react";
-import { HairPhotoSwatch } from "./HairPhotoSwatch";
-import { getHairPreviewShade } from "../../services/hairColorimetryService";
+import { getStartingHairPreviewShade } from "../../services/hairColorimetryService";
 import { lightPhotoShade } from "../../services/hairPhotoPreview";
 import { UniversalLevel } from "../../types/uhcr";
 import { useApp } from "../../context/AppContext";
@@ -55,7 +54,7 @@ export function RealisticHairSwatch({
     ? UNDERTONE_NAMES[level] || `Undertone ${level}`
     : LEVEL_NAMES[level] || `Level ${level}`;
 
-  const shade = lightPhotoShade(getHairPreviewShade({ level, primaryTone: "NATURAL", isBleached }), activeLight);
+  const shade = lightPhotoShade(getStartingHairPreviewShade({ level, primaryTone: "NATURAL", isBleached }), activeLight);
 
   return (
     <button
@@ -68,45 +67,51 @@ export function RealisticHairSwatch({
       }`}
       aria-pressed={selected}
     >
-      <div className="relative w-full h-24 rounded-xl overflow-hidden border border-neutral-700/50">
-        <HairPhotoSwatch shade={shade} exposure={0.36} className="block h-full w-full object-cover" />
+      <div className="relative w-full rounded-xl bg-[#767676] p-1 border border-neutral-600/50">
+        <div className="relative w-full h-24 rounded-lg overflow-hidden border border-black/25">
+          <div
+            aria-hidden="true"
+            className="block h-full w-full"
+            style={{ backgroundColor: shade.base, forcedColorAdjust: "none" }}
+          />
 
-        {/* Level Badge Overlay */}
-        <div className="absolute top-2 left-2 flex items-center justify-center h-8 w-8 rounded-full bg-black/80 backdrop-blur-md border border-white/20 text-white font-black text-sm shadow-md">
-          {level}
-        </div>
-
-        {selected && (
-          <div className="absolute top-2 right-2 flex items-center justify-center h-7 w-7 rounded-full bg-amber-400 text-neutral-950 font-black text-xs shadow-lg animate-pulse">
-            ✓
+          {/* Level Badge Overlay */}
+          <div className="absolute top-2 left-2 flex items-center justify-center h-8 w-8 rounded-full bg-black/80 backdrop-blur-md border border-white/20 text-white font-black text-sm shadow-md">
+            {level}
           </div>
-        )}
 
-        {/* Bleached / Undertone Indicator Tag */}
-        {isBleached && (
-          <div className="absolute bottom-1 left-1.5 px-1.5 py-0.5 rounded bg-amber-500/90 text-[8px] font-black text-neutral-950 uppercase tracking-tighter">
-            Undertone
-          </div>
-        )}
-
-        {/* Ambient Light Indicator Tag */}
-        <div className="absolute bottom-1 right-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/60 text-[9px] font-mono text-neutral-300 backdrop-blur-xs">
-          {activeLight === "WARM" ? (
-            <>
-              <Lightbulb className="h-2.5 w-2.5 text-amber-300 shrink-0" aria-hidden="true" />
-              <span>3000K</span>
-            </>
-          ) : activeLight === "COOL" ? (
-            <>
-              <Building2 className="h-2.5 w-2.5 text-sky-300 shrink-0" aria-hidden="true" />
-              <span>4000K</span>
-            </>
-          ) : (
-            <>
-              <Sun className="h-2.5 w-2.5 text-amber-200 shrink-0" aria-hidden="true" />
-              <span>6500K</span>
-            </>
+          {selected && (
+            <div className="absolute top-2 right-2 flex items-center justify-center h-7 w-7 rounded-full bg-amber-400 text-neutral-950 font-black text-xs shadow-lg">
+              ✓
+            </div>
           )}
+
+          {/* Bleached / Undertone Indicator Tag */}
+          {isBleached && (
+            <div className="absolute bottom-1 left-1.5 px-1.5 py-0.5 rounded bg-amber-500/90 text-[8px] font-black text-neutral-950 uppercase tracking-tighter">
+              Undertone
+            </div>
+          )}
+
+          {/* Ambient Light Indicator Tag */}
+          <div className="absolute bottom-1 right-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/60 text-[9px] font-mono text-neutral-300 backdrop-blur-xs">
+            {activeLight === "WARM" ? (
+              <>
+                <Lightbulb className="h-2.5 w-2.5 text-amber-300 shrink-0" aria-hidden="true" />
+                <span>3000K</span>
+              </>
+            ) : activeLight === "COOL" ? (
+              <>
+                <Building2 className="h-2.5 w-2.5 text-sky-300 shrink-0" aria-hidden="true" />
+                <span>4000K</span>
+              </>
+            ) : (
+              <>
+                <Sun className="h-2.5 w-2.5 text-amber-200 shrink-0" aria-hidden="true" />
+                <span>6500K</span>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
