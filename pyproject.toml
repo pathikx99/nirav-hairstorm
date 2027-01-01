@@ -57,7 +57,7 @@ plugins = ["pydantic.mypy"]
 
 [tool.coverage.run]
 source = ["backend"]
-omit = ["backend/tests/*", "database/*"]
+omit = ["backend/tests/*"]
 
 [tool.coverage.report]
 show_missing = true
